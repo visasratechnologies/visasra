@@ -1,0 +1,211 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@500;600&display=swap');
+
+/* ===== Visasra welcome card =====
+   Fully fluid layout. Every size comes from the variables below, so it adapts to any screen:
+   phones, foldables, tablets (portrait + landscape), laptops, desktops, ultra-wide.            */
+
+#vl-launch{
+  position:fixed; inset:0; z-index:2147483000; overflow:hidden;
+  background:#0a2fb8; cursor:pointer;
+  touch-action:none; overscroll-behavior:contain; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+  opacity:1; transition:opacity .9s ease, visibility .9s, transform .9s cubic-bezier(.45,0,.7,.4);
+
+  --vh:1vh;                                                            /* real visible height (dvh: ignores phone address bar) */
+  --z:1;                                                               /* background zoom */
+  --sh:max(56.25vw, calc(100 * var(--vh) * var(--z)));                 /* background stage height (16:9, always covers the screen) */
+  --sw:calc(var(--sh) * 1.777778);                                     /* background stage width */
+  --u:calc(var(--sw) / 1600);                                          /* 1 unit = 1px of the 1600x900 design */
+  --sl:min(0px, max(calc(100vw - var(--sw)), calc(50vw - .8 * var(--sw))));   /* stage left: keeps the Charminar in view when cropped */
+  --st:calc((100 * var(--vh) - var(--sh)) / 2);                        /* stage top */
+  --bu:min(var(--u), .1667vw, calc((100vw - .505 * var(--sw)) / 489.6));      /* logo block unit (block width = 544 units) */
+  --bt:calc(50% - .3 * var(--sh));                                     /* logo block top */
+  --fh:min(calc(.65347 * var(--sh)), calc(66 * var(--vh)), 41.3vw);    /* left petal-fan height */
+  transform-origin:50% calc(var(--bt) + var(--bu) * 99);               /* exit zoom centres on the logo */
+}
+@supports (height:1dvh){ #vl-launch{ --vh:1dvh } }
+#vl-launch.vl-out{opacity:0;visibility:hidden;transform:scale(1.14)}
+
+/* PORTRAIT-ish screens (phones, foldables, tablets held upright, near-square): stacked layout.
+   Plane + logo block sit in the sky, Charminar stays visible below, petal fan sits bottom-left. */
+@media (max-aspect-ratio:5/4){
+  #vl-launch{
+    --z:1.12;
+    --st:0px;
+    --bu:calc(min(88vw, calc(47.3 * var(--vh)), 560px) / 544);
+    --bt:calc(14 * var(--vh));
+    --fh:min(calc(.65347 * var(--sh)), calc(52 * var(--vh)), 63.4vw);
+  }
+}
+
+/* background stage */
+#vl-launch .vl-stage{
+  position:absolute; left:var(--sl); top:var(--st); width:var(--sw); height:var(--sh);
+}
+#vl-launch .vl-bg{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  animation:vl-bg 6s cubic-bezier(.2,.6,.2,1) both;
+}
+@keyframes vl-bg{from{opacity:0;transform:scale(1.07)}18%{opacity:1}to{opacity:1;transform:scale(1)}}
+@keyframes vl-bgs{from{transform:scale(1.07)}to{transform:scale(1)}}
+
+/* left petal fan: one intact piece, pinned to the bottom-left of the SCREEN so it is always fully visible */
+#vl-launch .vl-fx{position:absolute; inset:0; pointer-events:none; animation:vl-bgs 6s cubic-bezier(.2,.6,.2,1) both}
+#vl-launch .vl-fanbox{position:absolute; left:0; bottom:0; height:var(--fh); aspect-ratio:683/941}
+#vl-launch .vl-lp{
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; will-change:transform,opacity;
+  transform:translate3d(0,0,0); backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  transform-origin:-14.64% 100%;
+  animation:vl-bloom 1.4s .15s cubic-bezier(.25,1.25,.45,1) both;
+}
+/* starts swung up toward the top, drifts down around its base and settles with a soft bounce */
+@keyframes vl-bloom{
+  0%  {opacity:0; transform:translateY(calc(var(--fh) * -.153)) rotate(-30deg) scale(.9)}
+  28% {opacity:1}
+  100%{opacity:1; transform:none}
+}
+
+/* soft sparkles drifting up from the fan, after it has landed */
+#vl-launch .vl-sp{
+  position:absolute; border-radius:50%; pointer-events:none; opacity:0;
+  width:max(7px, calc(var(--fh) * .0187)); height:max(7px, calc(var(--fh) * .0187));
+  background:radial-gradient(circle,#fff 0,rgba(255,255,255,.85) 25%,rgba(255,255,255,0) 70%);
+  animation:vl-sp 2.8s var(--sd) ease-out 2;
+}
+@keyframes vl-sp{
+  0%  {opacity:0; transform:translate(0,0) scale(.3)}
+  25% {opacity:1; transform:translate(calc(var(--fh) * .0102), calc(var(--fh) * -.0306)) scale(1)}
+  100%{opacity:0; transform:translate(calc(var(--fh) * var(--dx)), calc(var(--fh) * -.145)) scale(.5)}
+}
+
+/* Charminar + shoreline lights switching on (brightened, blurred copy of the picture, masked to those areas) */
+#vl-launch .vl-glow{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none;
+  mix-blend-mode:screen; opacity:0; will-change:transform,opacity;
+  filter:blur(calc(var(--u) * 7)) brightness(1.35) saturate(1.15);
+  animation:vl-bgs 6s cubic-bezier(.2,.6,.2,1) both, vl-glow-on 2.2s 1.2s ease-out both, vl-glow-breathe 3s 3.4s ease-in-out infinite alternate;
+}
+#vl-launch .vl-glow.m{
+  -webkit-mask-image:radial-gradient(ellipse 15% 30% at 84% 58%,#000 25%,transparent 100%);
+          mask-image:radial-gradient(ellipse 15% 30% at 84% 58%,#000 25%,transparent 100%);
+}
+#vl-launch .vl-glow.s{
+  -webkit-mask-image:linear-gradient(to bottom,transparent 68%,#000 76%,#000 80%,transparent 86%);
+          mask-image:linear-gradient(to bottom,transparent 68%,#000 76%,#000 80%,transparent 86%);
+  animation-delay:0s,1.8s,4s;
+}
+@keyframes vl-glow-on{from{opacity:0}to{opacity:.6}}
+@keyframes vl-glow-breathe{from{opacity:.6}to{opacity:.35}}
+
+/* plane: body flies in and tilts up as it climbs; its trail draws itself behind it */
+#vl-launch .vl-plane{
+  position:absolute; left:calc(65.05vw - var(--sl)); top:13.55%; width:18%; aspect-ratio:370/200;
+  transform-origin:70% 40%;
+  animation:vl-plane 1.9s .7s cubic-bezier(.16,.7,.25,1) both;
+  filter:drop-shadow(0 2px 8px rgba(255,255,255,.25));
+}
+@media (max-aspect-ratio:5/4){
+  #vl-launch .vl-plane{
+    left:calc(58vw - var(--sl));
+    top:max(calc(3.5 * var(--vh)), calc(env(safe-area-inset-top, 0px) + 10px));
+    width:clamp(104px, 30vw, 200px);
+  }
+}
+#vl-launch .vl-plane img{position:absolute; inset:0; width:100%; height:100%; display:block}
+#vl-launch .vl-trail{animation:vl-trail 1.9s .7s cubic-bezier(.3,.6,.3,1) both}
+@keyframes vl-plane{
+  from{opacity:0;transform:translate(-130%,82%) rotate(7deg)}
+  35%{opacity:1}
+  to{opacity:1;transform:none}
+}
+@keyframes vl-trail{
+  from{clip-path:inset(0 0 0 50%)}
+  to{clip-path:inset(0 0 0 0)}
+}
+
+/* centre block: logo + wordmark + tagline */
+#vl-launch .vl-block{
+  position:absolute; left:50%; top:var(--bt);
+  width:calc(var(--bu) * 544); transform:translateX(-50%);
+  container-type:inline-size;
+}
+#vl-launch .vl-logo{
+  position:relative; width:calc(var(--bu) * 400); margin:calc(var(--bu) * 14) auto 0;
+  filter:drop-shadow(0 6px 20px rgba(0,20,120,.35));
+  transform:translate3d(0,0,0); backface-visibility:hidden; -webkit-backface-visibility:hidden;
+}
+/* peacock-fan: every petal starts folded toward the centre and swings open around the lotus apex */
+#vl-launch .vl-petal{
+  position:absolute; display:block; opacity:0; will-change:transform,opacity;
+  transform:translate3d(0,0,0); backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  animation:
+    vl-open 1.15s var(--d) cubic-bezier(.22,1.25,.36,1) both,
+    vl-flutter 2.6s 2.4s ease-in-out infinite alternate;
+}
+@keyframes vl-open{
+  0%  {opacity:0; transform:translate3d(0,0,0) rotate(calc(var(--a) * -.88deg)) scale(.35)}
+  25% {opacity:1}
+  100%{opacity:1; transform:translate3d(0,0,0) rotate(0) scale(1)}
+}
+@keyframes vl-flutter{
+  from{transform:translate3d(0,0,0) rotate(0) scale(1)}
+  to  {transform:translate3d(0,0,0) rotate(calc(var(--a) * .018deg)) scale(1)}
+}
+#vl-launch svg.vl-text{display:block;width:100%;height:auto;overflow:visible;margin-top:calc(var(--bu) * 4)}
+#vl-launch .vl-word{
+  font-family:'Cinzel','Trajan Pro','Times New Roman',serif; font-weight:700; fill:#fff; font-size:78px;
+  filter:drop-shadow(0 0 10px rgba(255,255,255,.35));
+  animation:vl-word 0.9s 1.25s cubic-bezier(.22,1,.36,1) both;
+}
+#vl-launch .vl-wclip{font-family:'Cinzel','Trajan Pro','Times New Roman',serif; font-weight:700; font-size:78px}
+#vl-launch .vl-shine{animation:vl-shine 1.2s 2.2s cubic-bezier(.4,0,.3,1) both}
+@keyframes vl-shine{from{transform:translateX(-140px);opacity:1}to{transform:translateX(560px);opacity:1}}
+@keyframes vl-word{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+#vl-launch .vl-tag{
+  font-family:'Montserrat','Plus Jakarta Sans',Arial,sans-serif; font-weight:600; font-size:14.5px; fill:#dfe8ff;
+  animation:vl-fade 0.8s 1.6s ease-out both;
+}
+/* small screens: the block is narrow, so make the tagline a touch larger to stay readable */
+@container (max-width:440px){ .vl-tag{font-size:17px} }
+#vl-launch .vl-rule{stroke:rgba(255,255,255,.75);stroke-width:1.3;
+  stroke-dasharray:60;stroke-dashoffset:60;animation:vl-rule .8s 1.6s ease-out forwards}
+#vl-launch .vl-rule.r{animation-name:vl-rule-r}
+@keyframes vl-fade{from{opacity:0}to{opacity:1}}
+@keyframes vl-rule{to{stroke-dashoffset:0}}
+@keyframes vl-rule-r{from{stroke-dashoffset:-60}to{stroke-dashoffset:0}}
+
+
+/* ===== v13: PHONE / UPRIGHT-TABLET LAYOUT (aspect <= 4:5), matches the reference artwork =====
+   Tall background (background-portrait.jpg): plane top-right, logo block upper-middle, Charminar fully in view
+   lower-right, water below, petal fan bottom-left. The tall picture is pinned to the screen's right edge, so narrower
+   phones trim the left side of the sky/skyline and the Charminar always stays whole. */
+@media (max-aspect-ratio:4/5){
+  #vl-launch{
+    --z:1;
+    --sh:calc(100 * var(--vh));
+    --sw:calc(var(--sh) * .8);                      /* tall picture is 4:5 (2048x2560) */
+    --sl:calc(100vw - var(--sw));                   /* pinned right */
+    --st:0px;
+    --u:calc(var(--sw) / 1600);
+    --bu:calc(min(70vw, calc(43.4 * var(--vh)), 440px) / 544);   /* logo block: ~70% of width, never taller than ~24% of screen */
+    --bt:calc(20.5 * var(--vh));
+    --fh:min(calc(46 * var(--vh)), 85vw);           /* petal fan: ~46% of screen height, max ~62% of width */
+  }
+  #vl-launch .vl-fanbox{bottom:0}
+  #vl-launch .vl-plane{
+    left:auto; right:4.5vw; width:min(36vw, 300px);
+    top:max(calc(10.8 * var(--vh)), calc(env(safe-area-inset-top, 0px) + 10px));
+  }
+  #vl-launch .vl-glow.m{
+    -webkit-mask-image:radial-gradient(ellipse 17% 19% at 82.6% 59.3%,#000 25%,transparent 100%);
+            mask-image:radial-gradient(ellipse 17% 19% at 82.6% 59.3%,#000 25%,transparent 100%);
+  }
+  #vl-launch .vl-glow.s{
+    -webkit-mask-image:linear-gradient(to bottom,transparent 66%,#000 74%,#000 78%,transparent 84%);
+            mask-image:linear-gradient(to bottom,transparent 66%,#000 74%,#000 78%,transparent 84%);
+  }
+}
+@container (max-width:440px){ .vl-tag{font-size:19px} }
+
+@media (prefers-reduced-motion:reduce){
+  #vl-launch *{animation-duration:.01s!important;animation-delay:0s!important}
+}

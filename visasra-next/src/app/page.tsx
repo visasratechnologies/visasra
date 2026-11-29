@@ -269,7 +269,6 @@ export default function CustomerApp() {
   const [mounted, setMounted] = useState<boolean>(false);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState(false);
-  const [showInitialSplash, setShowInitialSplash] = useState<boolean>(false);
 
   const getCustomerToken = () => {
     try {
@@ -303,23 +302,10 @@ export default function CustomerApp() {
     } catch { }
   };
 
-  // Load saved session, active tab, cart & splash on mount (runs strictly client-side post-hydration)
+  // Load saved session, active tab & cart on mount (runs strictly client-side post-hydration)
   useEffect(() => {
-    let splashTimer: NodeJS.Timeout | null = null;
     try {
-      // 1. Zero-latency session hydration: only show brief splash once per cold session if desired
-      const hasSeenSplash = typeof window !== 'undefined' ? sessionStorage.getItem('visasra_splash_seen') : '1';
-      if (!hasSeenSplash) {
-        sessionStorage.setItem('visasra_splash_seen', '1');
-        setShowInitialSplash(true);
-        splashTimer = setTimeout(() => {
-          setShowInitialSplash(false);
-        }, 500);
-      } else {
-        setShowInitialSplash(false);
-      }
-
-      // 2. Restore local cart
+      // 1. Restore local cart
       const savedCart = localStorage.getItem('visasra_customer_cart_v1');
       if (savedCart) {
         const parsedCart = JSON.parse(savedCart);
@@ -328,7 +314,7 @@ export default function CustomerApp() {
         }
       }
 
-      // 3. Restore active tab from URL path, query params, or localStorage
+      // 2. Restore active tab from URL path, query params, or localStorage
       const path = typeof window !== 'undefined' ? window.location.pathname.replace(/^\//, '').toLowerCase() : '';
       const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const tabParam = urlParams?.get('tab');
@@ -385,10 +371,6 @@ export default function CustomerApp() {
       setAuthChecking(false);
       setMounted(true);
     }
-
-    return () => {
-      if (splashTimer) clearTimeout(splashTimer);
-    };
   }, []);
 
   // Live Auto-Save cart to localStorage (protected against initial mount wipe)
@@ -2311,61 +2293,9 @@ export default function CustomerApp() {
     }
   };
 
-  // Branded splash screen (Image 4): displays for 3.5s on every page load while backend data reloads
-  // Ensures 100% identical SSR & client initial render with zero login flicker
-  if (!mounted || showInitialSplash) {
-    return (
-      <div
-        id="initialSplash"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          width: '100vw',
-          height: '100vh',
-          zIndex: 9999999,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'linear-gradient(180deg, #071E3D 0%, #0A3A6B 100%)',
-          color: '#fff',
-        }}
-      >
-        <img
-          src="/images/logo/visasra-logo.png"
-          alt="Visasra"
-          style={{
-            width: 320,
-            maxWidth: '82vw',
-            height: 'auto',
-            marginBottom: 20,
-            filter: 'drop-shadow(0 6px 30px rgba(0,0,0,0.4))',
-            imageRendering: '-webkit-optimize-contrast' as any,
-          }}
-        />
-        <div style={{ fontFamily: "var(--font-bodoni, 'Bodoni Moda', serif)", fontSize: 36, fontWeight: 700, letterSpacing: '0.04em', color: '#FFFFFF' }}>Visasra</div>
-        <div
-          style={{
-            fontSize: 13.5,
-            color: '#BFDBFE',
-            marginTop: 14,
-            fontWeight: 600,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            opacity: 0.95,
-          }}
-        >
-          <span>You choose</span>
-          <span style={{ opacity: 0.4 }}>•</span>
-          <span>We shop</span>
-          <span style={{ opacity: 0.4 }}>•</span>
-          <span>We ship</span>
-        </div>
-      </div>
-    );
+  // Prevent SSR/client hydration flicker before session is restored (covered smoothly by launch animation)
+  if (!mounted) {
+    return null;
   }
 
   // If Logged Out: Show Customer Authentication Screen

@@ -66,6 +66,15 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${bodoni.variable} ${fraunces.variable} ${plusJakartaSans.variable}`}>
+      <head>
+        <link rel="stylesheet" href="/visasra-launch/launch.css" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.VISASRA_LAUNCH = { duration: 4800, oncePerSession: false, allowTapToSkip: true };`,
+          }}
+        />
+        <script src="/visasra-launch/launch.js" />
+      </head>
       <body>
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
