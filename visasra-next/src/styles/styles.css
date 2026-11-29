@@ -7817,66 +7817,80 @@ html.logged-out body {
 /* ===== Mobile bottom nav: matching authentic local UI with uniform pastel blue icon discs ===== */
 @media (max-width: 719px) {
   #bottomnav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: 100%;
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    width: 100% !important;
+    max-width: 480px !important;
     background: #FFFFFF !important;
     border-top: 1px solid #E6EEF8 !important;
-    box-shadow: 0 -4px 20px rgba(7, 29, 58, 0.08) !important;
-    border-radius: 22px 22px 0 0 !important;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    box-shadow: 0 -4px 18px rgba(7, 29, 58, 0.08) !important;
+    border-radius: 20px 20px 0 0 !important;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-around !important;
     z-index: 1000 !important;
+    box-sizing: border-box !important;
   }
 
   #bottomnav .nav-btn {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+    flex: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
     background: transparent !important;
     border: none !important;
     padding: 2px 0 !important;
-    gap: 5px !important;
+    gap: 3px !important;
     color: #64748B !important;
     font-size: 11px !important;
     font-weight: 600 !important;
-    cursor: pointer;
-    text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    text-decoration: none;
-    transition: all 0.15s ease;
+    cursor: pointer !important;
+    text-decoration: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    transition: all 0.15s ease !important;
   }
 
   #bottomnav .nav-icon-disc {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    max-width: 36px !important;
+    max-height: 36px !important;
+    border-radius: 50% !important;
     background: #DCEAFB !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     color: #071D3A !important;
-    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease !important;
   }
 
-  #bottomnav .nav-icon-disc svg {
-    width: 21px;
-    height: 21px;
+  #bottomnav .nav-icon-disc svg,
+  #bottomnav .nav-btn svg {
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    min-height: 18px !important;
+    max-width: 18px !important;
+    max-height: 18px !important;
     stroke: #071D3A !important;
     fill: none !important;
-    display: block;
+    stroke-width: 2 !important;
+    display: block !important;
     background: transparent !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     padding: 0 !important;
+    margin: 0 !important;
   }
 
   #bottomnav .nav-btn.active {
@@ -7886,12 +7900,11 @@ html.logged-out body {
 
   #bottomnav .nav-btn.active .nav-icon-disc {
     background: #D2E3FA !important;
-    box-shadow: 0 4px 12px -2px rgba(11, 79, 156, 0.22);
-    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(11, 79, 156, 0.18) !important;
   }
 
   #bottomnav .nav-btn:active .nav-icon-disc {
-    transform: scale(0.92);
+    transform: scale(0.92) !important;
   }
 }
 
