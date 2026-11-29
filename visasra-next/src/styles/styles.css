@@ -7813,100 +7813,159 @@ html.logged-out body {
 
 
 /* ===== Mobile bottom nav: colourful icon circles (Home blue, Categories pink, Book Slot yellow, Orders green, Profile orange) =====
-   Mobile only (<900px); the desktop side nav is untouched. Kept last so it wins over the earlier nav rules. */
+   Mobile only (<720px); desktop side nav is untouched. */
 @media (max-width: 719px) {
   #bottomnav {
-    background: #fff;
-    border-top: 1px solid #E6EEF8;
-    box-shadow: 0 -6px 22px -10px rgba(9, 43, 85, .22);
-    border-radius: 22px 22px 0 0;
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    background: #FFFFFF !important;
+    border-top: 1px solid #E2E8F0 !important;
+    box-shadow: 0 -6px 24px -6px rgba(7, 29, 58, 0.12) !important;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: space-around !important;
+    z-index: 1000 !important;
   }
 
   #bottomnav .nav-btn {
-    color: #6B7A90;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: none !important;
+    border: none !important;
+    padding: 3px 2px;
+    gap: 5px;
+    color: #64748B;
+    font-size: 11px;
     font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    text-decoration: none;
+    transition: all 0.15s ease;
   }
 
-  /* each tab: a tinted circle with a matching strong icon colour */
-  #bottomnav .nav-btn[data-nav="home"]:not(.nav-btn-fab) {
-    --ic: #1261B5;
-    --ibg: #DCEAFB;
-    --glow: rgba(18, 97, 181, .38);
-    --lbl: #1261B5;
+  #bottomnav .nav-icon-disc {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ibg, #F1F5F9);
+    color: var(--ic, #475569);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
 
-  #bottomnav .nav-btn[data-nav="categories"]:not(.nav-btn-fab) {
-    --ic: #D6248A;
-    --ibg: #FCE1F0;
-    --glow: rgba(214, 36, 138, .34);
-    --lbl: #B01A70;
+  #bottomnav .nav-icon-disc svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+    background: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
-  #bottomnav .nav-btn[data-nav="orders"]:not(.nav-btn-fab) {
-    --ic: #2E9B3F;
-    --ibg: #DDF3DB;
-    --glow: rgba(46, 155, 63, .34);
-    --lbl: #23782F;
+  #bottomnav .nav-btn:active .nav-icon-disc {
+    transform: scale(0.92);
   }
 
-  #bottomnav .nav-btn[data-nav="profile"]:not(.nav-btn-fab) {
-    --ic: #F26A1B;
-    --ibg: #FFE6D4;
-    --glow: rgba(242, 106, 27, .34);
-    --lbl: #C2500F;
+  /* 1. Home (Blue) */
+  #bottomnav .nav-btn[data-nav="home"] {
+    --ic: #024CD8;
+    --ibg: #DBEAFE;
+    --glow: rgba(2, 76, 216, 0.35);
+    --lbl: #024CD8;
+  }
+  #bottomnav .nav-btn[data-nav="home"].active {
+    color: var(--lbl) !important;
+    font-weight: 800;
+  }
+  #bottomnav .nav-btn[data-nav="home"].active .nav-icon-disc {
+    box-shadow: 0 4px 12px -2px var(--glow);
+    transform: translateY(-2px);
   }
 
-  #bottomnav .nav-btn-fab {
-    --ic: #F28A00;
-    --ibg: #FFF0B3;
-    --glow: rgba(242, 138, 0, .38);
-    --lbl: #0D2A4D;
+  /* 2. Categories (Pink) */
+  #bottomnav .nav-btn[data-nav="categories"] {
+    --ic: #99076D;
+    --ibg: #FCE7F3;
+    --glow: rgba(153, 7, 109, 0.32);
+    --lbl: #99076D;
+  }
+  #bottomnav .nav-btn[data-nav="categories"].active {
+    color: var(--lbl) !important;
+    font-weight: 800;
+  }
+  #bottomnav .nav-btn[data-nav="categories"].active .nav-icon-disc {
+    box-shadow: 0 4px 12px -2px var(--glow);
+    transform: translateY(-2px);
   }
 
-  #bottomnav .nav-btn:not(.nav-btn-fab) svg {
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: none;
-  }
-
-  /* active tab: keeps its own colour (no navy fill), gets a soft glow and a bold coloured label */
-  #bottomnav .nav-btn:not(.nav-btn-fab).active svg {
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: 0 5px 12px -3px var(--glow), 0 0 0 3px color-mix(in srgb, var(--ibg) 70%, #fff);
-  }
-
-  #bottomnav .nav-btn:not(.nav-btn-fab).active {
+  /* 3. Book Slot / Uploads (Yellow FAB) */
+  #bottomnav .nav-btn-fab,
+  #bottomnav .nav-btn[data-nav="bookslot"] {
+    --ic: #F59E0B;
+    --ibg: #FEF08A;
+    --glow: rgba(245, 158, 11, 0.42);
+    --lbl: #071D3A;
     color: var(--lbl);
     font-weight: 800;
   }
-
-  /* Book Slot: the raised yellow circle with a pale halo; label always bold and dark */
-  #bottomnav .nav-btn-fab {
-    color: var(--lbl);
-    font-weight: 800;
-  }
-
-  #bottomnav .nav-btn-fab .nav-fab-circle,
-  #bottomnav .nav-btn-fab.active .nav-fab-circle {
+  #bottomnav .nav-btn[data-nav="bookslot"] .nav-fab-circle {
     width: 52px;
     height: 52px;
-    margin-top: -28px;
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: 0 8px 16px -6px var(--glow), 0 0 0 5px #FFF8DB, 0 0 0 7px #fff;
+    margin-top: -24px;
+    background: var(--ibg) !important;
+    color: var(--ic) !important;
+    box-shadow: 0 6px 16px -4px var(--glow), 0 0 0 4.5px #FFFBEB, 0 0 0 7px #FFFFFF !important;
   }
-
-  #bottomnav .nav-btn-fab .nav-fab-circle svg {
+  #bottomnav .nav-btn[data-nav="bookslot"] .nav-fab-circle svg {
     width: 25px;
     height: 25px;
-    background: none;
-    padding: 0;
-    box-shadow: none;
+  }
+  #bottomnav .nav-btn[data-nav="bookslot"].active .nav-fab-circle {
+    transform: translateY(-2px) scale(1.04);
+    box-shadow: 0 8px 20px -3px var(--glow), 0 0 0 4.5px #FFFBEB, 0 0 0 7px #FFFFFF !important;
   }
 
-  #bottomnav .nav-btn-fab.active {
-    color: var(--lbl);
+  /* 4. Orders (Green) */
+  #bottomnav .nav-btn[data-nav="orders"] {
+    --ic: #0C8207;
+    --ibg: #DCFCE7;
+    --glow: rgba(12, 130, 7, 0.32);
+    --lbl: #0C8207;
+  }
+  #bottomnav .nav-btn[data-nav="orders"].active {
+    color: var(--lbl) !important;
+    font-weight: 800;
+  }
+  #bottomnav .nav-btn[data-nav="orders"].active .nav-icon-disc {
+    box-shadow: 0 4px 12px -2px var(--glow);
+    transform: translateY(-2px);
+  }
+
+  /* 5. Profile (Orange) */
+  #bottomnav .nav-btn[data-nav="profile"] {
+    --ic: #FC5D07;
+    --ibg: #FFEDD5;
+    --glow: rgba(252, 93, 7, 0.32);
+    --lbl: #FC5D07;
+  }
+  #bottomnav .nav-btn[data-nav="profile"].active {
+    color: var(--lbl) !important;
+    font-weight: 800;
+  }
+  #bottomnav .nav-btn[data-nav="profile"].active .nav-icon-disc {
+    box-shadow: 0 4px 12px -2px var(--glow);
+    transform: translateY(-2px);
   }
 }
 
