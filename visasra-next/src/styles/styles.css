@@ -6416,7 +6416,9 @@ html.logged-out body {
   }
 }
 
-.flow-decor, .fd-leaves, .fd-fan {
+.flow-decor,
+.fd-leaves,
+.fd-fan {
   display: none !important;
 }
 
@@ -7812,101 +7814,84 @@ html.logged-out body {
 
 
 
-/* ===== Mobile bottom nav: colourful icon circles (Home blue, Categories pink, Book Slot yellow, Orders green, Profile orange) =====
-   Mobile only (<900px); the desktop side nav is untouched. Kept last so it wins over the earlier nav rules. */
+/* ===== Mobile bottom nav: matching authentic local UI with uniform pastel blue icon discs ===== */
 @media (max-width: 719px) {
   #bottomnav {
-    background: #fff;
-    border-top: 1px solid #E6EEF8;
-    box-shadow: 0 -6px 22px -10px rgba(9, 43, 85, .22);
-    border-radius: 22px 22px 0 0;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    background: #FFFFFF !important;
+    border-top: 1px solid #E6EEF8 !important;
+    box-shadow: 0 -4px 20px rgba(7, 29, 58, 0.08) !important;
+    border-radius: 22px 22px 0 0 !important;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-around !important;
+    z-index: 1000 !important;
   }
 
   #bottomnav .nav-btn {
-    color: #6B7A90;
-    font-weight: 600;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    border: none !important;
+    padding: 2px 0 !important;
+    gap: 5px !important;
+    color: #64748B !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    text-decoration: none;
+    transition: all 0.15s ease;
   }
 
-  /* each tab: a tinted circle with a matching strong icon colour */
-  #bottomnav .nav-btn[data-nav="home"]:not(.nav-btn-fab) {
-    --ic: #1261B5;
-    --ibg: #DCEAFB;
-    --glow: rgba(18, 97, 181, .38);
-    --lbl: #1261B5;
+  #bottomnav .nav-icon-disc {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #DCEAFB !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #071D3A !important;
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   }
 
-  #bottomnav .nav-btn[data-nav="categories"]:not(.nav-btn-fab) {
-    --ic: #D6248A;
-    --ibg: #FCE1F0;
-    --glow: rgba(214, 36, 138, .34);
-    --lbl: #B01A70;
+  #bottomnav .nav-icon-disc svg {
+    width: 21px;
+    height: 21px;
+    stroke: #071D3A !important;
+    fill: none !important;
+    display: block;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
   }
 
-  #bottomnav .nav-btn[data-nav="orders"]:not(.nav-btn-fab) {
-    --ic: #2E9B3F;
-    --ibg: #DDF3DB;
-    --glow: rgba(46, 155, 63, .34);
-    --lbl: #23782F;
+  #bottomnav .nav-btn.active {
+    color: #071D3A !important;
+    font-weight: 800 !important;
   }
 
-  #bottomnav .nav-btn[data-nav="profile"]:not(.nav-btn-fab) {
-    --ic: #F26A1B;
-    --ibg: #FFE6D4;
-    --glow: rgba(242, 106, 27, .34);
-    --lbl: #C2500F;
+  #bottomnav .nav-btn.active .nav-icon-disc {
+    background: #D2E3FA !important;
+    box-shadow: 0 4px 12px -2px rgba(11, 79, 156, 0.22);
+    transform: translateY(-1px);
   }
 
-  #bottomnav .nav-btn-fab {
-    --ic: #F28A00;
-    --ibg: #FFF0B3;
-    --glow: rgba(242, 138, 0, .38);
-    --lbl: #0D2A4D;
-  }
-
-  #bottomnav .nav-btn:not(.nav-btn-fab) svg {
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: none;
-  }
-
-  /* active tab: keeps its own colour (no navy fill), gets a soft glow and a bold coloured label */
-  #bottomnav .nav-btn:not(.nav-btn-fab).active svg {
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: 0 5px 12px -3px var(--glow), 0 0 0 3px color-mix(in srgb, var(--ibg) 70%, #fff);
-  }
-
-  #bottomnav .nav-btn:not(.nav-btn-fab).active {
-    color: var(--lbl);
-    font-weight: 800;
-  }
-
-  /* Book Slot: the raised yellow circle with a pale halo; label always bold and dark */
-  #bottomnav .nav-btn-fab {
-    color: var(--lbl);
-    font-weight: 800;
-  }
-
-  #bottomnav .nav-btn-fab .nav-fab-circle,
-  #bottomnav .nav-btn-fab.active .nav-fab-circle {
-    width: 52px;
-    height: 52px;
-    margin-top: -28px;
-    background: var(--ibg);
-    color: var(--ic);
-    box-shadow: 0 8px 16px -6px var(--glow), 0 0 0 5px #FFF8DB, 0 0 0 7px #fff;
-  }
-
-  #bottomnav .nav-btn-fab .nav-fab-circle svg {
-    width: 25px;
-    height: 25px;
-    background: none;
-    padding: 0;
-    box-shadow: none;
-  }
-
-  #bottomnav .nav-btn-fab.active {
-    color: var(--lbl);
+  #bottomnav .nav-btn:active .nav-icon-disc {
+    transform: scale(0.92);
   }
 }
 
@@ -9079,7 +9064,7 @@ html.logged-out body {
     justify-content: center !important;
   }
 
-  .lux-dur-card > div:first-child {
+  .lux-dur-card>div:first-child {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
@@ -13590,8 +13575,10 @@ html.logged-out body {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   padding: 4px 2px 8px 2px;
-  scrollbar-width: none !important; /* Firefox */
-  -ms-overflow-style: none !important; /* IE 10+ / Edge */
+  scrollbar-width: none !important;
+  /* Firefox */
+  -ms-overflow-style: none !important;
+  /* IE 10+ / Edge */
 }
 
 .bookslot-cat-scroll::-webkit-scrollbar {
@@ -13704,10 +13691,12 @@ html.logged-out body {
     max-width: 1080px !important;
     margin: 20px auto 60px !important;
   }
+
   .bookslot-catalog-grid {
     grid-template-columns: repeat(4, 1fr) !important;
     gap: 16px !important;
   }
+
   .bookslot-sticky-footer {
     left: calc(50% + 120px) !important;
     right: auto !important;
@@ -13723,6 +13712,7 @@ html.logged-out body {
     background: #FFFFFF !important;
     z-index: 1000 !important;
   }
+
   .screen[data-screen="bookslot"] {
     max-width: 1180px !important;
     padding-bottom: 120px !important;
@@ -13733,10 +13723,12 @@ html.logged-out body {
   .booking-wizard {
     max-width: 1140px !important;
   }
+
   .bookslot-catalog-grid {
     grid-template-columns: repeat(4, 1fr) !important;
     gap: 18px !important;
   }
+
   .bookslot-sticky-footer {
     max-width: 600px !important;
   }
@@ -13746,6 +13738,7 @@ html.logged-out body {
   .bookslot-step1-wrap {
     padding-bottom: 180px !important;
   }
+
   .screen[data-screen="bookslot"] {
     padding-bottom: 180px !important;
   }
@@ -14030,10 +14023,12 @@ html.logged-out body {
     width: 96% !important;
     max-height: 94vh !important;
   }
+
   .tracking-grid-2col {
     grid-template-columns: 1fr;
     gap: 16px;
   }
+
   .tracking-mobile-progress-card {
     display: block;
     background: #FFFFFF;
@@ -14042,9 +14037,11 @@ html.logged-out body {
     padding: 16px;
     margin-bottom: 16px;
   }
+
   .tracking-desktop-shopper-card {
     display: none !important;
   }
+
   .tracking-header-stage-pill {
     display: none !important;
   }

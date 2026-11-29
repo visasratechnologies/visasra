@@ -3999,31 +3999,87 @@ export default function CustomerApp() {
 
         {/* Mobile Bottom Navigation */}
         <nav className="bottomnav" id="bottomnav">
-          <button className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`} onClick={() => navigateToTab('home')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11L12 4l8 7" /><path d="M6 10v9h5v-5h2v5h5v-9" /></svg>
-            Home
-          </button>
-          <button className={`nav-btn ${activeTab === 'categories' ? 'active' : ''}`} onClick={() => navigateToTab('categories')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2" /><rect x="13" y="4" width="7" height="7" rx="1.2" /><rect x="4" y="13" width="7" height="7" rx="1.2" /><rect x="13" y="13" width="7" height="7" rx="1.2" /></svg>
-            Categories
-          </button>
-          <button className={`nav-btn ${activeTab === 'bookslot' ? 'active' : ''}`} onClick={() => navigateToTab('bookslot')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
-            Uploads
-          </button>
           <button
+            type="button"
+            className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+            data-nav="home"
+            onClick={() => navigateToTab('home')}
+          >
+            <span className="nav-icon-disc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 11L12 4l8 7" />
+                <path d="M6 10v9h5v-5h2v5h5v-9" />
+              </svg>
+            </span>
+            <span>Home</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${activeTab === 'categories' ? 'active' : ''}`}
+            data-nav="categories"
+            onClick={() => navigateToTab('categories')}
+          >
+            <span className="nav-icon-disc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="4" width="7" height="7" rx="1.5" />
+                <rect x="13" y="4" width="7" height="7" rx="1.5" />
+                <rect x="4" y="13" width="7" height="7" rx="1.5" />
+                <rect x="13" y="13" width="7" height="7" rx="1.5" />
+              </svg>
+            </span>
+            <span>Categories</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${activeTab === 'bookslot' ? 'active' : ''}`}
+            data-nav="uploads"
+            onClick={() => navigateToTab('bookslot')}
+          >
+            <span className="nav-icon-disc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </span>
+            <span>Uploads</span>
+          </button>
+
+          <button
+            type="button"
             className={`nav-btn ${activeTab === 'orders' ? 'active' : ''}`}
+            data-nav="orders"
             onClick={() => {
               navigateToTab('orders');
               loadData(user);
             }}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /><line x1="8" y1="8" x2="16" y2="8" /><line x1="8" y1="12" x2="16" y2="12" /><line x1="8" y1="16" x2="13" y2="16" /></svg>
-            Orders
+            <span className="nav-icon-disc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="3" width="14" height="18" rx="2" />
+                <line x1="8" y1="8" x2="16" y2="8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+                <line x1="8" y1="16" x2="13" y2="16" />
+              </svg>
+            </span>
+            <span>Orders</span>
           </button>
-          <button className={`nav-btn ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => navigateToTab('profile')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 4-6 8-6s8 2 8 6" /></svg>
-            Profile
+
+          <button
+            type="button"
+            className={`nav-btn ${activeTab === 'profile' ? 'active' : ''}`}
+            data-nav="profile"
+            onClick={() => navigateToTab('profile')}
+          >
+            <span className="nav-icon-disc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 4-6 8-6s8 2 8 6" />
+              </svg>
+            </span>
+            <span>Profile</span>
           </button>
         </nav>
       </div>
