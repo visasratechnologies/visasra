@@ -1004,99 +1004,78 @@ export default function DevPortalPage() {
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-              {specialCategories.map((sc) => {
-                let themeClass = 'theme-amber';
-                if (sc.slug.includes('event') || (sc.bgGradient && sc.bgGradient.includes('#A855F7')) || sc.bgGradient === 'purple') {
-                  themeClass = 'theme-purple';
-                } else if (sc.slug.includes('custom') || (sc.bgGradient && sc.bgGradient.includes('#0284C7')) || sc.bgGradient === 'cyan') {
-                  themeClass = 'theme-cyan';
-                } else if ((sc.bgGradient && sc.bgGradient.includes('#FB7185')) || sc.bgGradient === 'rose') {
-                  themeClass = 'theme-rose';
-                } else if ((sc.bgGradient && sc.bgGradient.includes('#34D399')) || sc.bgGradient === 'emerald') {
-                  themeClass = 'theme-emerald';
-                }
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
+              {specialCategories.map((sc) => (
+                <div key={sc.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  {/* Admin Card Image Header (matches Standard Categories compact height) */}
+                  <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
+                    <img
+                      src={sc.image || '/images/placeholders/placeholder-category.svg'}
+                      alt={sc.title}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        if (!target.src.includes('placeholder-category.svg')) {
+                          target.src = '/images/placeholders/placeholder-category.svg';
+                        }
+                      }}
+                    />
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(10,25,47,0.85) 100%)' }} />
+                    <span style={{
+                      position: 'absolute',
+                      top: 10,
+                      right: 10,
+                      padding: '3px 8px',
+                      borderRadius: 6,
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      background: sc.isActive ? 'rgba(16, 185, 129, 0.9)' : 'rgba(239, 68, 68, 0.9)',
+                      color: '#FFFFFF',
+                    }}>
+                      {sc.isActive ? '● Active Live' : '○ Inactive'}
+                    </span>
+                    {sc.mobileImage && (
+                      <span style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(2, 132, 199, 0.85)', color: '#FFFFFF', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 5 }}>
+                        📱 Mobile Crop
+                      </span>
+                    )}
+                  </div>
 
-                const customGradientStyle: React.CSSProperties = sc.bgGradient && sc.bgGradient.startsWith('linear-gradient')
-                  ? { background: sc.bgGradient }
-                  : {};
-
-                return (
-                  <div key={sc.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                    {/* Live Card Mini-Preview */}
-                    <div style={{ padding: 16, background: '#070F1E', borderBottom: '1px solid #1E3A66' }}>
-                      <div
-                        className="special-cat-card"
-                        style={{ cursor: 'default' }}
-                      >
-                        <img
-                          src={sc.image || '/images/placeholders/placeholder-category.svg'}
-                          alt={sc.title}
-                          className="special-cat-bg-img"
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            if (!target.src.includes('placeholder-category.svg')) {
-                              target.src = '/images/placeholders/placeholder-category.svg';
-                            }
-                          }}
-                        />
-                        <div className="cat-tile-body">
-                          <div className="name">{sc.title}</div>
-                        </div>
+                  {/* Metadata & Controls */}
+                  <div style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div>
+                      <h3 style={{ fontSize: 16, fontWeight: 800, color: '#FFFFFF', margin: '0 0 6px' }}>{sc.title}</h3>
+                      <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 4 }}>
+                        Slug: <code style={{ color: '#38BDF8' }}>/categories?filter={sc.slug}</code>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 12 }}>
+                        Sort Order: <span style={{ color: '#F1F5F9', fontWeight: 700 }}>#{sc.sort}</span>
                       </div>
                     </div>
 
-                    {/* Metadata & Controls */}
-                    <div style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                          <span style={{ fontSize: 15, fontWeight: 800, color: '#FFFFFF' }}>{sc.title}</span>
-                          <span style={{
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: sc.isActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)',
-                            color: sc.isActive ? '#34D399' : '#F87171',
-                          }}>
-                            {sc.isActive ? '● Active Live' : '○ Inactive'}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 4 }}>
-                          <b>Slug:</b> <code style={{ color: '#38BDF8' }}>{sc.slug}</code>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 4 }}>
-                          <b>Filter / Target:</b> {sc.linkUrl || `Filter: ${sc.slug}`}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 12 }}>
-                          <b>Sort Order:</b> #{sc.sort}
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid #1E3A66', paddingTop: 12 }}>
-                        <button
-                          onClick={() => handleOpenSpecialModal(sc)}
-                          style={{ flex: 1, padding: '7px 12px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          ✏️ Edit &amp; Preview
-                        </button>
-                        <button
-                          onClick={() => handleToggleSpecialActive(sc)}
-                          style={{ padding: '7px 12px', borderRadius: 8, background: '#1E3A66', color: '#94A3B8', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          {sc.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteSpecial(sc)}
-                          style={{ padding: '7px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          Delete
-                        </button>
-                      </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid #1E3A66', paddingTop: 12 }}>
+                      <button
+                        onClick={() => handleOpenSpecialModal(sc)}
+                        style={{ flex: 1, padding: '7px 12px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✏️ Edit &amp; Preview
+                      </button>
+                      <button
+                        onClick={() => handleToggleSpecialActive(sc)}
+                        style={{ padding: '7px 12px', borderRadius: 8, background: '#1E3A66', color: '#94A3B8', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {sc.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSpecial(sc)}
+                        style={{ padding: '7px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           </div>
         )}
