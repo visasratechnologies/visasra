@@ -201,6 +201,23 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <span className="account-menu-arrow">›</span>
           </div>
 
+          <a
+            href="https://visasra.blogspot.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="account-menu-row"
+            style={{ textDecoration: 'none' }}
+          >
+            <div className="account-menu-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </div>
+            <span className="account-menu-label">Blogs</span>
+            <span className="account-menu-arrow">↗</span>
+          </a>
+
           <div className="account-menu-row" onClick={() => setShowPolicies(!showPolicies)}>
             <div className="account-menu-icon">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -240,7 +257,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <span className="account-menu-arrow">↗</span>
             </a>
             <a href="https://visasra.blogspot.com/" target="_blank" rel="noopener noreferrer" className="account-menu-row">
-              <span className="account-menu-label" style={{ fontSize: 13, color: '#475569' }}>Visasra Blog</span>
+              <span className="account-menu-label" style={{ fontSize: 13, color: '#475569' }}>Blogs</span>
               <span className="account-menu-arrow">↗</span>
             </a>
           </div>
