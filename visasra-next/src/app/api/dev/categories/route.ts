@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getFounderFromRequest } from '@/lib/jwt';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function GET() {
   try {
@@ -79,6 +83,12 @@ export async function POST(req: Request) {
       },
     });
 
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
+
     return NextResponse.json({ success: true, category });
   } catch (err: unknown) {
     console.error('[Categories API POST Error]:', err);
@@ -122,6 +132,12 @@ export async function PUT(req: Request) {
       },
     });
 
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
+
     return NextResponse.json({ success: true, category });
   } catch (err: unknown) {
     console.error('[Categories API PUT Error]:', err);
@@ -148,6 +164,12 @@ export async function DELETE(req: Request) {
     await prisma.category.delete({
       where: { id },
     });
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, message: 'Category and all associated products deleted successfully' });
   } catch (err: unknown) {

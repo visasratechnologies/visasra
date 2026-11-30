@@ -172,6 +172,14 @@ export interface SpecialCategory {
   bgGradient?: string | null;
   sort: number;
   isActive: boolean;
+  categoryIds?: string[];
+  assignedCategories?: {
+    id: string;
+    name: string;
+    slug: string;
+    image?: string;
+    productCount: number;
+  }[];
 }
 
 export interface CartItem {

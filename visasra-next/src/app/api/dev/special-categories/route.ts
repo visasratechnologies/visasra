@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getFounderFromRequest } from '@/lib/jwt';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function GET(req: Request) {
   try {
@@ -9,11 +13,46 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Unauthorized: Master founder privileges required' }, { status: 401 });
     }
 
-    const specialCategories = await prisma.specialCategory.findMany({
-      orderBy: { sort: 'asc' },
+    const [specialCategories, categories] = await Promise.all([
+      prisma.specialCategory.findMany({
+        orderBy: { sort: 'asc' },
+      }),
+      prisma.category.findMany({
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          group: true,
+          image: true,
+          products: {
+            select: { id: true },
+          },
+        },
+        orderBy: { sort: 'asc' },
+      }),
+    ]);
+
+    const formatted = specialCategories.map((sc) => {
+      const assigned = categories.filter((c) => {
+        if (!c.group) return false;
+        const groups = c.group.split(',').map((g) => g.trim().toLowerCase());
+        return groups.includes(sc.slug.toLowerCase());
+      });
+
+      return {
+        ...sc,
+        categoryIds: assigned.map((c) => c.id),
+        assignedCategories: assigned.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          image: c.image,
+          productCount: c.products.length,
+        })),
+      };
     });
 
-    return NextResponse.json({ specialCategories });
+    return NextResponse.json({ specialCategories: formatted });
   } catch (err: unknown) {
     console.error('[Dev SpecialCategories GET Error]:', err);
     return NextResponse.json({ specialCategories: [] }, { status: 500 });
@@ -28,7 +67,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive } = body;
+    const { title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive, categoryIds } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Title is required' }, { status: 400 });
@@ -54,14 +93,41 @@ export async function POST(req: Request) {
         slug: cleanSlug,
         tagline: (tagline || '').trim(),
         buttonText: (buttonText || 'Explore →').trim(),
-        linkUrl: (linkUrl || '').trim(),
+        linkUrl: (linkUrl || `/categories?filter=${cleanSlug}`).trim(),
         image: image.trim(),
         mobileImage: mobileImage ? mobileImage.trim() : null,
-        bgGradient: (bgGradient || 'amber').trim(),
+        bgGradient: (bgGradient || 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)').trim(),
         sort: Number(sort) || 0,
         isActive: isActive !== undefined ? Boolean(isActive) : true,
       },
     });
+
+    // Assign categories if provided
+    if (Array.isArray(categoryIds) && categoryIds.length > 0) {
+      for (const catId of categoryIds) {
+        const cat = await prisma.category.findUnique({ where: { id: catId } });
+        if (cat) {
+          const currentGroups = (cat.group || '')
+            .split(',')
+            .map((g) => g.trim())
+            .filter((g) => g && g !== 'general');
+          if (!currentGroups.includes(cleanSlug)) {
+            currentGroups.push(cleanSlug);
+          }
+          await prisma.category.update({
+            where: { id: catId },
+            data: { group: currentGroups.join(',') || cleanSlug },
+          });
+        }
+      }
+    }
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/special-categories');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, specialCategory });
   } catch (err: unknown) {
@@ -79,10 +145,15 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive } = body;
+    const { id, title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive, categoryIds } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Special Category ID is required' }, { status: 400 });
+    }
+
+    const existing = await prisma.specialCategory.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: 'Special category not found' }, { status: 404 });
     }
 
     const cleanSlug = slug
@@ -92,6 +163,8 @@ export async function PUT(req: Request) {
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/(^-|-$)+/g, '')
       : undefined;
+
+    const effectiveSlug = cleanSlug || existing.slug;
 
     const specialCategory = await prisma.specialCategory.update({
       where: { id },
@@ -108,6 +181,57 @@ export async function PUT(req: Request) {
         ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
       },
     });
+
+    // Handle Category Linkage if categoryIds is provided
+    if (Array.isArray(categoryIds)) {
+      // 1. Remove this special category slug from categories that were unselected
+      const oldAssigned = await prisma.category.findMany({
+        where: {
+          OR: [
+            { group: { contains: existing.slug } },
+            { group: { contains: effectiveSlug } },
+          ],
+        },
+      });
+
+      for (const cat of oldAssigned) {
+        if (!categoryIds.includes(cat.id)) {
+          const remaining = (cat.group || '')
+            .split(',')
+            .map((g) => g.trim())
+            .filter((g) => g && g !== existing.slug && g !== effectiveSlug);
+          await prisma.category.update({
+            where: { id: cat.id },
+            data: { group: remaining.length > 0 ? remaining.join(',') : 'general' },
+          });
+        }
+      }
+
+      // 2. Add effectiveSlug to all selected categories
+      for (const catId of categoryIds) {
+        const cat = await prisma.category.findUnique({ where: { id: catId } });
+        if (cat) {
+          const currentGroups = (cat.group || '')
+            .split(',')
+            .map((g) => g.trim())
+            .filter((g) => g && g !== 'general');
+          if (!currentGroups.includes(effectiveSlug)) {
+            currentGroups.push(effectiveSlug);
+          }
+          await prisma.category.update({
+            where: { id: catId },
+            data: { group: currentGroups.join(',') || effectiveSlug },
+          });
+        }
+      }
+    }
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/special-categories');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, specialCategory });
   } catch (err: unknown) {
@@ -131,9 +255,35 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: 'Special Category ID is required' }, { status: 400 });
     }
 
-    await prisma.specialCategory.delete({
-      where: { id },
-    });
+    const existing = await prisma.specialCategory.findUnique({ where: { id } });
+    if (existing) {
+      // Detach all categories that were assigned to this special category
+      const assigned = await prisma.category.findMany({
+        where: { group: { contains: existing.slug } },
+      });
+
+      for (const cat of assigned) {
+        const remaining = (cat.group || '')
+          .split(',')
+          .map((g) => g.trim())
+          .filter((g) => g && g !== existing.slug);
+        await prisma.category.update({
+          where: { id: cat.id },
+          data: { group: remaining.length > 0 ? remaining.join(',') : 'general' },
+        });
+      }
+
+      await prisma.specialCategory.delete({
+        where: { id },
+      });
+    }
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/special-categories');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, message: 'Special category deleted successfully' });
   } catch (err: unknown) {

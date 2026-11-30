@@ -1494,8 +1494,8 @@ export default function CustomerApp() {
   const fetchCatalog = async () => {
     try {
       const [catRes, specialRes] = await Promise.all([
-        fetch('/api/categories'),
-        fetch('/api/special-categories'),
+        fetch('/api/categories', { cache: 'no-store' }),
+        fetch('/api/special-categories', { cache: 'no-store' }),
       ]);
       const catData = await catRes.json();
       if (catData.categories) {
@@ -2571,15 +2571,7 @@ export default function CustomerApp() {
                           key={sc.id}
                           className="special-cat-card"
                           onClick={() => {
-                            if (sc.slug === 'customization') {
-                              setActiveCategoryFilter('customization');
-                            } else if (sc.slug === 'festivals') {
-                              setActiveCategoryFilter('festivals');
-                            } else if (sc.slug === 'events') {
-                              setActiveCategoryFilter('events');
-                            } else {
-                              setActiveCategoryFilter(sc.slug);
-                            }
+                            setActiveCategoryFilter(sc.slug);
                           }}
                         >
                           <img
@@ -2618,27 +2610,17 @@ export default function CustomerApp() {
                     >
                       📦 Products
                     </button>
-                    <button
-                      type="button"
-                      className={`cat-filter-chip ${activeCategoryFilter === 'festivals' ? 'active' : ''}`}
-                      onClick={() => setActiveCategoryFilter('festivals')}
-                    >
-                      🪔 Festivals
-                    </button>
-                    <button
-                      type="button"
-                      className={`cat-filter-chip ${activeCategoryFilter === 'events' ? 'active' : ''}`}
-                      onClick={() => setActiveCategoryFilter('events')}
-                    >
-                      🌸 Events
-                    </button>
-                    <button
-                      type="button"
-                      className={`cat-filter-chip ${activeCategoryFilter === 'customization' ? 'active' : ''}`}
-                      onClick={() => setActiveCategoryFilter('customization')}
-                    >
-                      ✂️ Customization
-                    </button>
+                    {specialCategories.filter(sc => sc.isActive).map(sc => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        className={`cat-filter-chip ${activeCategoryFilter === sc.slug ? 'active' : ''}`}
+                        onClick={() => setActiveCategoryFilter(sc.slug)}
+                      >
+                        {sc.slug === 'festivals' ? '🪔 ' : sc.slug === 'events' ? '🌸 ' : sc.slug === 'customization' ? '✂️ ' : '🌟 '}
+                        {sc.title}
+                      </button>
+                    ))}
                   </div>
 
                   {/* ================= SHOP BY CATEGORY HEADER (Matches media_1796058589053_0c0dda3c.png) ================= */}
@@ -2660,6 +2642,8 @@ export default function CustomerApp() {
                     {(() => {
                       const filtered = categories.filter(c => {
                         if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') return true;
+                        const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim());
+                        if (cGroups.includes(activeCategoryFilter.toLowerCase())) return true;
                         if (activeCategoryFilter === 'festivals') {
                           return c.group === 'festivals' || c.slug.includes('pooja') || c.slug.includes('sweet') || c.slug.includes('festiv');
                         }
@@ -2669,12 +2653,29 @@ export default function CustomerApp() {
                         if (activeCategoryFilter === 'customization') {
                           return c.group === 'customization' || c.slug.includes('custom') || c.slug.includes('tailor') || c.slug.includes('furnish');
                         }
-                        return c.group === activeCategoryFilter;
+                        return false;
                       });
 
-                      const listToRender = filtered.length > 0 ? filtered : categories;
+                      if (filtered.length === 0) {
+                        return (
+                          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#64748B', gridColumn: '1 / -1' }}>
+                            <div style={{ fontSize: 36, marginBottom: 10 }}>🛍️</div>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>No categories linked to this collection yet</div>
+                            <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                              You can assign categories to this Special Collection anytime in the Master Dev Studio.
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveCategoryFilter('all')}
+                              style={{ marginTop: 16, background: '#0284C7', color: '#fff', border: 'none', padding: '8px 20px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Browse All Categories
+                            </button>
+                          </div>
+                        );
+                      }
 
-                      return listToRender.map(c => (
+                      return filtered.map(c => (
                         <div
                           key={c.id}
                           className="cat-tile home-cat"

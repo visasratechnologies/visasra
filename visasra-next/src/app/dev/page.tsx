@@ -39,6 +39,14 @@ interface SpecialCategory {
   bgGradient?: string | null;
   sort: number;
   isActive: boolean;
+  categoryIds?: string[];
+  assignedCategories?: {
+    id: string;
+    name: string;
+    slug: string;
+    image?: string;
+    productCount: number;
+  }[];
 }
 
 interface Product {
@@ -105,7 +113,19 @@ export default function DevPortalPage() {
   // Special Categories State
   const [specialModalOpen, setSpecialModalOpen] = useState(false);
   const [editingSpecial, setEditingSpecial] = useState<SpecialCategory | null>(null);
-  const [specialForm, setSpecialForm] = useState({
+  const [specialForm, setSpecialForm] = useState<{
+    title: string;
+    slug: string;
+    tagline: string;
+    buttonText: string;
+    linkUrl: string;
+    image: string;
+    mobileImage: string;
+    bgGradient: string;
+    sort: number;
+    isActive: boolean;
+    categoryIds: string[];
+  }>({
     title: '',
     slug: '',
     tagline: '',
@@ -116,7 +136,9 @@ export default function DevPortalPage() {
     bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
     sort: 0,
     isActive: true,
+    categoryIds: [],
   });
+  const [specialCategorySearch, setSpecialCategorySearch] = useState('');
   const [specialPreviewDevice, setSpecialPreviewDevice] = useState<'laptop' | 'tablet' | 'mobile'>('laptop');
 
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
@@ -361,17 +383,25 @@ export default function DevPortalPage() {
   const handleOpenSpecialModal = (special?: SpecialCategory) => {
     if (special) {
       setEditingSpecial(special);
+      // Determine initial categoryIds
+      const initialCatIds = special.categoryIds || categories.filter(c => {
+        if (!c.group) return false;
+        const groups = c.group.split(',').map(g => g.trim().toLowerCase());
+        return groups.includes(special.slug.toLowerCase());
+      }).map(c => c.id);
+
       setSpecialForm({
         title: special.title,
         slug: special.slug,
         tagline: special.tagline,
         buttonText: special.buttonText || 'Explore →',
-        linkUrl: special.linkUrl || '',
+        linkUrl: special.linkUrl || `/categories?filter=${special.slug}`,
         image: special.image,
         mobileImage: special.mobileImage || '',
         bgGradient: special.bgGradient || 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
         sort: special.sort,
         isActive: special.isActive,
+        categoryIds: initialCatIds,
       });
     } else {
       setEditingSpecial(null);
@@ -386,8 +416,10 @@ export default function DevPortalPage() {
         bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
         sort: specialCategories.length + 1,
         isActive: true,
+        categoryIds: [],
       });
     }
+    setSpecialCategorySearch('');
     setSpecialModalOpen(true);
   };
 
@@ -427,6 +459,9 @@ export default function DevPortalPage() {
   };
 
   const handleToggleSpecialActive = async (sc: SpecialCategory) => {
+    const nextActive = !sc.isActive;
+    // Optimistic UI update
+    setSpecialCategories(prev => prev.map(item => item.id === sc.id ? { ...item, isActive: nextActive } : item));
     try {
       const res = await fetch('/api/dev/special-categories', {
         method: 'PUT',
@@ -434,30 +469,42 @@ export default function DevPortalPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ id: sc.id, isActive: !sc.isActive }),
+        body: JSON.stringify({ id: sc.id, isActive: nextActive }),
       });
       if (res.ok) {
-        showToast(`✓ Marked "${sc.title}" as ${!sc.isActive ? 'Active' : 'Inactive'}`);
+        showToast(`✓ Marked "${sc.title}" as ${nextActive ? 'Active Live' : 'Inactive'}`);
+        loadAllData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'Failed to update status', 'error');
         loadAllData();
       }
     } catch {
       showToast('Failed to update status', 'error');
+      loadAllData();
     }
   };
 
   const handleDeleteSpecial = async (sc: SpecialCategory) => {
-    if (!confirm(`Permanently delete special category "${sc.title}"?`)) return;
+    if (!confirm(`Permanently delete special category "${sc.title}"?\n\nAssigned store categories will be unlinked back to general catalog.`)) return;
+    // Optimistic UI update
+    setSpecialCategories(prev => prev.filter(item => item.id !== sc.id));
     try {
       const res = await fetch(`/api/dev/special-categories?id=${sc.id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (res.ok) {
-        showToast('✓ Special category deleted');
+        showToast(`✓ Special category "${sc.title}" deleted live`);
+        loadAllData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'Failed to delete special category', 'error');
         loadAllData();
       }
     } catch {
-      showToast('Failed to delete special category', 'error');
+      showToast('Network error deleting special category', 'error');
+      loadAllData();
     }
   };
 
@@ -1048,9 +1095,59 @@ export default function DevPortalPage() {
                       <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 4 }}>
                         Slug: <code style={{ color: '#38BDF8' }}>/categories?filter={sc.slug}</code>
                       </div>
-                      <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 10 }}>
                         Sort Order: <span style={{ color: '#F1F5F9', fontWeight: 700 }}>#{sc.sort}</span>
                       </div>
+
+                      {/* Linked Categories Pill Box */}
+                      {(() => {
+                        const linked = sc.assignedCategories && sc.assignedCategories.length > 0
+                          ? sc.assignedCategories
+                          : categories.filter(c => {
+                              if (!c.group) return false;
+                              const groups = c.group.split(',').map(g => g.trim().toLowerCase());
+                              return groups.includes(sc.slug.toLowerCase());
+                            });
+
+                        return (
+                          <div style={{ background: '#070F1E', padding: '8px 10px', borderRadius: 8, border: '1px solid #1E3A66', marginBottom: 12 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: linked.length > 0 ? 6 : 0 }}>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                                📂 Linked Categories
+                              </span>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, color: linked.length > 0 ? '#34D399' : '#F59E0B' }}>
+                                {linked.length} linked
+                              </span>
+                            </div>
+                            {linked.length > 0 ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                {linked.map(c => (
+                                  <span
+                                    key={c.id}
+                                    style={{
+                                      fontSize: 11,
+                                      padding: '2px 7px',
+                                      borderRadius: 5,
+                                      background: '#1E3A66',
+                                      color: '#E2E8F0',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                    }}
+                                  >
+                                    <span>{c.name}</span>
+                                    <span style={{ color: '#38BDF8', fontSize: 10 }}>({c.productCount || 0})</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: 11, color: '#64748B', fontStyle: 'italic' }}>
+                                No categories assigned yet. Click Edit to assign categories.
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid #1E3A66', paddingTop: 12 }}>
@@ -1831,20 +1928,22 @@ export default function DevPortalPage() {
 
                 <div style={{ marginBottom: 14 }}>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    Category Group / Collection
+                    Category Group / Special Collection
                   </label>
                   <select
                     value={categoryForm.group || 'general'}
                     onChange={(e) => setCategoryForm({ ...categoryForm, group: e.target.value })}
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   >
-                    <option value="general">📦 General Store Category</option>
-                    <option value="festivals">🪔 Festivals (Indian Festivals &amp; Pooja)</option>
-                    <option value="events">🌸 Events (Weddings &amp; Celebrations)</option>
-                    <option value="customization">✂️ Customization (Custom Tailoring &amp; Craft)</option>
+                    <option value="general">📦 General Store Category (Standard Catalog)</option>
+                    {specialCategories.map(sc => (
+                      <option key={sc.id} value={sc.slug}>
+                        🌟 {sc.title} ({sc.slug})
+                      </option>
+                    ))}
                   </select>
                   <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                    Links this category to the top Special Category filter chips.
+                    Assigns this category to a Special Collection banner &amp; filter chip.
                   </div>
                 </div>
 
@@ -2446,6 +2545,119 @@ export default function DevPortalPage() {
                   />
                 </div>
 
+                {/* ================= ASSIGN STORE CATEGORIES & SUB-PRODUCTS ================= */}
+                <div style={{ marginBottom: 18, background: '#070F1E', padding: 14, borderRadius: 12, border: '1px solid #1E3A66' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                    <div>
+                      <label style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        📂 Assign Categories &amp; Sub-Products
+                      </label>
+                      <span style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#0284C7', color: '#FFFFFF' }}>
+                        {specialForm.categoryIds.length} selected
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => setSpecialForm(prev => ({ ...prev, categoryIds: categories.map(c => c.id) }))}
+                        style={{ background: '#1E3A66', color: '#94A3B8', border: 'none', padding: '3px 8px', borderRadius: 5, fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSpecialForm(prev => ({ ...prev, categoryIds: [] }))}
+                        style={{ background: '#1E3A66', color: '#94A3B8', border: 'none', padding: '3px 8px', borderRadius: 5, fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+
+                  <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 10px', lineHeight: 1.4 }}>
+                    Choose which categories (and all their products) belong to this collection. Customers clicking this banner will browse these categories.
+                  </p>
+
+                  <div style={{ marginBottom: 8 }}>
+                    <input
+                      type="text"
+                      value={specialCategorySearch}
+                      onChange={(e) => setSpecialCategorySearch(e.target.value)}
+                      placeholder="Search store categories to link..."
+                      style={{
+                        width: '100%',
+                        padding: '7px 10px',
+                        borderRadius: 7,
+                        background: '#0E1B33',
+                        border: '1px solid #1E3A66',
+                        color: '#FFFFFF',
+                        fontSize: 12,
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                    {categories
+                      .filter(cat => !specialCategorySearch || cat.name.toLowerCase().includes(specialCategorySearch.toLowerCase()) || cat.slug.toLowerCase().includes(specialCategorySearch.toLowerCase()))
+                      .map(cat => {
+                        const isSelected = specialForm.categoryIds.includes(cat.id);
+                        return (
+                          <label
+                            key={cat.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '7px 9px',
+                              borderRadius: 8,
+                              background: isSelected ? 'rgba(2, 132, 199, 0.18)' : '#0E1B33',
+                              border: isSelected ? '1px solid #0284C7' : '1px solid #1E3A66',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSpecialForm(prev => ({ ...prev, categoryIds: [...prev.categoryIds, cat.id] }));
+                                  } else {
+                                    setSpecialForm(prev => ({ ...prev, categoryIds: prev.categoryIds.filter(id => id !== cat.id) }));
+                                  }
+                                }}
+                                style={{ width: 15, height: 15, accentColor: '#0284C7', cursor: 'pointer' }}
+                              />
+                              <img
+                                src={cat.image || '/images/placeholders/placeholder-category.svg'}
+                                alt={cat.name}
+                                style={{ width: 30, height: 30, borderRadius: 6, objectFit: 'cover' }}
+                                onError={(e) => {
+                                  const target = e.currentTarget;
+                                  if (!target.src.includes('placeholder-category.svg')) {
+                                    target.src = '/images/placeholders/placeholder-category.svg';
+                                  }
+                                }}
+                              />
+                              <div>
+                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#FFFFFF' }}>{cat.name}</div>
+                                <div style={{ fontSize: 10.5, color: '#64748B' }}>
+                                  slug: <code style={{ color: '#38BDF8' }}>{cat.slug}</code>
+                                </div>
+                              </div>
+                            </div>
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 5, background: '#1E3A66', color: '#38BDF8' }}>
+                              {cat.productCount || 0} items
+                            </span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18, alignItems: 'center' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
@@ -2597,9 +2809,12 @@ export default function DevPortalPage() {
                   onChange={(e) => setProductForm({ ...productForm, categoryId: e.target.value })}
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                 >
-                  {categories.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  {categories.map(c => {
+                    const groupLabel = c.group && c.group !== 'general' ? ` (Collection: ${c.group})` : '';
+                    return (
+                      <option key={c.id} value={c.id}>{c.name}{groupLabel}</option>
+                    );
+                  })}
                 </select>
               </div>
 

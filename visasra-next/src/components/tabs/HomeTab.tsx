@@ -119,7 +119,7 @@ export function HomeTab({
     if (specialCategories && specialCategories.length > 0) {
       setLocalSpecialCategories(specialCategories);
     } else {
-      fetch('/api/special-categories')
+      fetch('/api/special-categories', { cache: 'no-store' })
         .then(r => r.json())
         .then(d => {
           if (d.specialCategories && Array.isArray(d.specialCategories)) {
@@ -131,7 +131,7 @@ export function HomeTab({
   }, [specialCategories]);
 
   useEffect(() => {
-    fetch('/api/dev/banners?activeOnly=1')
+    fetch('/api/dev/banners?activeOnly=1', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : { banners: [] })
       .then(d => {
         if (d.banners && d.banners.length > 0) {
