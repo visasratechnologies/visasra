@@ -2457,19 +2457,6 @@ export default function CustomerApp() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 4-6 8-6s8 2 8 6" /></svg>
           Profile
         </button>
-        <a
-          href="https://visasra.blogspot.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="nav-btn"
-          style={{ textDecoration: 'none' }}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-          </svg>
-          Blogs
-        </a>
       </nav>
 
       {/* Main #app Container */}
