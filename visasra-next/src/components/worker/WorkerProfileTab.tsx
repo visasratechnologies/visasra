@@ -168,8 +168,11 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
                   }}
                 >
                   <img src="/images/icons/star.png" alt="" style={{ width: 11, height: 11, objectFit: 'contain' }} />
-                  {worker?.rating?.toFixed(1) || '5.0'} Rating
+                  {worker?.ordersDone && worker.ordersDone > 0 && worker?.rating && worker.rating > 0 ? `${worker.rating.toFixed(1)} Rating` : 'New Shopper (Unrated)'}
                 </span>
+
+
+
 
                 <span
                   style={{

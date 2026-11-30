@@ -86,7 +86,7 @@ export async function POST(req: Request) {
           email: cleanEmail,
           phone: formattedPhone,
           password: hashedPassword,
-          rating: 4.8,
+          rating: 0,
           ordersDone: 0,
           status: 'offline',
           kycStatus: 'none', // Strictly requires application form submission post-login

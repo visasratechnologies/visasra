@@ -103,7 +103,7 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
               </h2>
               <span className="shopper-rating-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="#F59E0B" stroke="#F59E0B"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-                <span>{liveSessionData?.shopper?.rating || '4.9'} · Verified Personal Shopper</span>
+                <span>{liveSessionData?.shopper?.rating && Number(liveSessionData.shopper.rating) > 0 ? `${Number(liveSessionData.shopper.rating).toFixed(1)} ★ · ` : ''}Verified Personal Shopper</span>
               </span>
             </div>
             <div style={{ color: '#BAE6FD', fontSize: 13, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>

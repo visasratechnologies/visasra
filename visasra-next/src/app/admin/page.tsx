@@ -1440,7 +1440,9 @@ export default function AdminCockpit() {
 
                         {/* Performance */}
                         <td>
-                          <div style={{ fontWeight: 700, color: '#092B55' }}>Rating: {w.rating.toFixed(1)} / 5.0</div>
+                          <div style={{ fontWeight: 700, color: '#092B55' }}>
+                            {w.ordersDone > 0 && w.rating > 0 ? `Rating: ${w.rating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
+                          </div>
                           <div style={{ fontSize: 12, color: '#4C6180' }}>{w.ordersDone} completed trip(s)</div>
                         </td>
 
@@ -1624,7 +1626,7 @@ export default function AdminCockpit() {
                         {selectedOrder.liveSession.worker.name}
                       </div>
                       <div style={{ fontSize: 12, color: '#0369A1', marginTop: 2 }}>
-                        Phone: {selectedOrder.liveSession.worker.phone} &bull; Rating: {selectedOrder.liveSession.worker.rating.toFixed(1)} / 5.0
+                        Phone: {selectedOrder.liveSession.worker.phone} &bull; {selectedOrder.liveSession.worker.rating > 0 ? `Rating: ${selectedOrder.liveSession.worker.rating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
                       </div>
                     </div>
                     <button
@@ -1993,7 +1995,7 @@ export default function AdminCockpit() {
                   .filter((w) => w.status === 'active' || w.kycStatus === 'verified')
                   .map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name} ({w.phone}) - Rating: {w.rating.toFixed(1)}
+                      {w.name} ({w.phone}) - {w.ordersDone > 0 && w.rating > 0 ? `Rating: ${w.rating.toFixed(1)}` : 'New Shopper (Unrated)'}
                     </option>
                   ))}
               </select>

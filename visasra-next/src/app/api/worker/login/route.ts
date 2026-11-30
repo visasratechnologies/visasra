@@ -115,7 +115,7 @@ export async function POST(req: Request) {
             name: name ? name.trim() : 'Partner',
             phone: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
             email: `${digits}@shopper.visasra.com`,
-            rating: 5.0,
+            rating: 0,
             ordersDone: 0,
             status: 'offline',
             kycStatus: 'none',

@@ -1100,8 +1100,8 @@ export default function CustomerApp() {
         shopper: existing.liveSession?.worker
           ? {
               name: existing.liveSession.worker.name,
-              rating: existing.liveSession.worker.rating ?? 4.9,
-              ordersDone: existing.liveSession.worker.ordersDone ?? 12,
+              rating: existing.liveSession.worker.rating ?? 0,
+              ordersDone: existing.liveSession.worker.ordersDone ?? 0,
               phone: existing.liveSession.worker.phone,
               photo: existing.liveSession.worker.photo,
             }
