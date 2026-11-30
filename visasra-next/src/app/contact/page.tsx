@@ -30,6 +30,27 @@ export default function ContactPage() {
             </div>
 
             <div style={{ padding: 24, borderRadius: 14, background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', color: '#1B5AA6', marginBottom: 6 }}>USA Support Desk</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#09254A', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <a href="tel:+16172748098" style={{ color: '#09254A', textDecoration: 'none' }}>+1 (617) 274-8098</a>
+                <a href="tel:+16172748101" style={{ color: '#09254A', textDecoration: 'none' }}>+1 (617) 274-8101</a>
+              </div>
+              <p style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Direct US phone lines for customer inquiries &amp; concierge support
+              </p>
+            </div>
+
+            <div style={{ padding: 24, borderRadius: 14, background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', color: '#1B5AA6', marginBottom: 6 }}>India Support Desk</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#09254A' }}>
+                <a href="tel:+917036697223" style={{ color: '#09254A', textDecoration: 'none' }}>+91 70366 97223</a>
+              </div>
+              <p style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Operations, store sourcing &amp; order fulfillment
+              </p>
+            </div>
+
+            <div style={{ padding: 24, borderRadius: 14, background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
               <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', color: '#1B5AA6', marginBottom: 6 }}>Email Support</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: '#09254A' }}>
                 <a href="mailto:visasratechnologies@gmail.com" style={{ color: '#09254A', textDecoration: 'none' }}>visasratechnologies@gmail.com</a>
@@ -46,6 +67,16 @@ export default function ContactPage() {
               </div>
               <p style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
                 Global Concierge &amp; Personal Shopping
+              </p>
+            </div>
+
+            <div style={{ padding: 24, borderRadius: 14, background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', color: '#1B5AA6', marginBottom: 6 }}>Official Blog</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#09254A' }}>
+                <a href="https://visasra.blogspot.com/" target="_blank" rel="noopener noreferrer" style={{ color: '#1B5AA6', textDecoration: 'none' }}>visasra.blogspot.com ↗</a>
+              </div>
+              <p style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Stories, culture highlights &amp; shopping insights
               </p>
             </div>
           </div>

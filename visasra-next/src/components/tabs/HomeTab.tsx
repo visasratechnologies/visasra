@@ -349,6 +349,7 @@ export function HomeTab({
             <a href="/customs-policy" style={{ color: '#1B5AA6', textDecoration: 'none' }}>Customs &amp; Duty (DDP)</a>
             <a href="/acceptable-use" style={{ color: '#1B5AA6', textDecoration: 'none' }}>Acceptable Use</a>
             <a href="/contact" style={{ color: '#1B5AA6', textDecoration: 'none' }}>Contact Us</a>
+            <a href="https://visasra.blogspot.com/" target="_blank" rel="noopener noreferrer" style={{ color: '#1B5AA6', textDecoration: 'none' }}>Blog ↗</a>
           </div>
           <div style={{ fontSize: 12, color: '#94A3B8' }}>
             © {new Date().getFullYear()} <b><span className="visasra-name">Visasra</span> Technologies</b>. All rights reserved. · Sourcing &amp; Worldwide Delivery · Secured via <b>Razorpay Gateway</b>

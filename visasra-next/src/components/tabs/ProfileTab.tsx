@@ -239,6 +239,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <span className="account-menu-label" style={{ fontSize: 13, color: '#475569' }}>Contact Us</span>
               <span className="account-menu-arrow">↗</span>
             </a>
+            <a href="https://visasra.blogspot.com/" target="_blank" rel="noopener noreferrer" className="account-menu-row">
+              <span className="account-menu-label" style={{ fontSize: 13, color: '#475569' }}>Visasra Blog</span>
+              <span className="account-menu-arrow">↗</span>
+            </a>
           </div>
         )}
 
