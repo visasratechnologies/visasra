@@ -20,6 +20,7 @@ export async function GET() {
       image: c.image,
       bannerImage: c.bannerImage || null,
       bannerMobileImage: c.bannerMobileImage || null,
+      group: c.group || 'general',
       sort: c.sort,
       productCount: c.products.length,
       products: c.products.map(p => ({
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, slug, image, bannerImage, bannerMobileImage, sort } = body;
+    const { name, slug, image, bannerImage, bannerMobileImage, group, sort } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json({ error: 'Category name is required' }, { status: 400 });
@@ -73,6 +74,7 @@ export async function POST(req: Request) {
         image: image.trim(),
         bannerImage: bannerImage && typeof bannerImage === 'string' && bannerImage.trim() ? bannerImage.trim() : null,
         bannerMobileImage: bannerMobileImage && typeof bannerMobileImage === 'string' && bannerMobileImage.trim() ? bannerMobileImage.trim() : null,
+        group: (group || 'general').trim(),
         sort: Number(sort) || 0,
       },
     });
@@ -93,7 +95,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, name, slug, image, bannerImage, bannerMobileImage, sort } = body;
+    const { id, name, slug, image, bannerImage, bannerMobileImage, group, sort } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
@@ -115,6 +117,7 @@ export async function PUT(req: Request) {
         ...(image !== undefined ? { image: image.trim() } : {}),
         ...(bannerImage !== undefined ? { bannerImage: bannerImage && typeof bannerImage === 'string' && bannerImage.trim() ? bannerImage.trim() : null } : {}),
         ...(bannerMobileImage !== undefined ? { bannerMobileImage: bannerMobileImage && typeof bannerMobileImage === 'string' && bannerMobileImage.trim() ? bannerMobileImage.trim() : null } : {}),
+        ...(group !== undefined ? { group: group.trim() } : {}),
         ...(sort !== undefined ? { sort: Number(sort) || 0 } : {}),
       },
     });

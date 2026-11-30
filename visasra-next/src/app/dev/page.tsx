@@ -22,8 +22,23 @@ interface Category {
   image: string;
   bannerImage?: string | null;
   bannerMobileImage?: string | null;
+  group?: string | null;
   sort: number;
   productCount: number;
+}
+
+interface SpecialCategory {
+  id: string;
+  slug: string;
+  title: string;
+  tagline: string;
+  buttonText: string;
+  linkUrl?: string | null;
+  image: string;
+  mobileImage?: string | null;
+  bgGradient?: string | null;
+  sort: number;
+  isActive: boolean;
 }
 
 interface Product {
@@ -58,11 +73,12 @@ export default function DevPortalPage() {
   const [authError, setAuthError] = useState('');
 
   // Active Studio Tab
-  const [activeTab, setActiveTab] = useState<'banners' | 'categories' | 'products' | 'media'>('banners');
+  const [activeTab, setActiveTab] = useState<'banners' | 'special' | 'categories' | 'products' | 'media'>('banners');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Data States
   const [banners, setBanners] = useState<Banner[]>([]);
+  const [specialCategories, setSpecialCategories] = useState<SpecialCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [media, setMedia] = useState<MediaItem[]>([]);
@@ -86,6 +102,23 @@ export default function DevPortalPage() {
     tag: '',
   });
 
+  // Special Categories State
+  const [specialModalOpen, setSpecialModalOpen] = useState(false);
+  const [editingSpecial, setEditingSpecial] = useState<SpecialCategory | null>(null);
+  const [specialForm, setSpecialForm] = useState({
+    title: '',
+    slug: '',
+    tagline: '',
+    buttonText: 'Explore →',
+    linkUrl: '',
+    image: '',
+    mobileImage: '',
+    bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
+    sort: 0,
+    isActive: true,
+  });
+  const [specialPreviewDevice, setSpecialPreviewDevice] = useState<'laptop' | 'tablet' | 'mobile'>('laptop');
+
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [categoryForm, setCategoryForm] = useState({
@@ -94,6 +127,7 @@ export default function DevPortalPage() {
     image: '',
     bannerImage: '',
     bannerMobileImage: '',
+    group: 'general',
     sort: 0,
   });
 
@@ -130,7 +164,7 @@ export default function DevPortalPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw' | null>(null);
+  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'special_desktop' | 'special_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw' | null>(null);
 
   // Toast Helper
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -156,8 +190,9 @@ export default function DevPortalPage() {
     try {
       const headers = { Authorization: `Bearer ${authToken}` };
 
-      const [resBanners, resCategories, resProducts, resMedia] = await Promise.all([
+      const [resBanners, resSpecial, resCategories, resProducts, resMedia] = await Promise.all([
         fetch('/api/dev/banners', { headers }),
+        fetch('/api/dev/special-categories', { headers }),
         fetch('/api/dev/categories', { headers }),
         fetch('/api/dev/products', { headers }),
         fetch('/api/dev/media', { headers }),
@@ -166,6 +201,10 @@ export default function DevPortalPage() {
       if (resBanners.ok) {
         const d = await resBanners.json();
         setBanners(d.banners || []);
+      }
+      if (resSpecial.ok) {
+        const d = await resSpecial.json();
+        setSpecialCategories(d.specialCategories || []);
       }
       if (resCategories.ok) {
         const d = await resCategories.json();
@@ -286,6 +325,10 @@ export default function DevPortalPage() {
         setBannerForm(prev => ({ ...prev, desktopImage: uploadedUrl }));
       } else if (uploadTargetField === 'banner_mobile') {
         setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
+      } else if (uploadTargetField === 'special_desktop') {
+        setSpecialForm(prev => ({ ...prev, image: uploadedUrl }));
+      } else if (uploadTargetField === 'special_mobile') {
+        setSpecialForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
       } else if (uploadTargetField === 'category') {
         setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
       } else if (uploadTargetField === 'category_banner') {
@@ -309,9 +352,113 @@ export default function DevPortalPage() {
     }
   };
 
-  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw') => {
+  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'special_desktop' | 'special_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw') => {
     setUploadTargetField(target);
     fileInputRef.current?.click();
+  };
+
+  // Special Category Operations
+  const handleOpenSpecialModal = (special?: SpecialCategory) => {
+    if (special) {
+      setEditingSpecial(special);
+      setSpecialForm({
+        title: special.title,
+        slug: special.slug,
+        tagline: special.tagline,
+        buttonText: special.buttonText || 'Explore →',
+        linkUrl: special.linkUrl || '',
+        image: special.image,
+        mobileImage: special.mobileImage || '',
+        bgGradient: special.bgGradient || 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
+        sort: special.sort,
+        isActive: special.isActive,
+      });
+    } else {
+      setEditingSpecial(null);
+      setSpecialForm({
+        title: '',
+        slug: '',
+        tagline: '',
+        buttonText: 'Explore →',
+        linkUrl: '',
+        image: '',
+        mobileImage: '',
+        bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
+        sort: specialCategories.length + 1,
+        isActive: true,
+      });
+    }
+    setSpecialModalOpen(true);
+  };
+
+  const handleSaveSpecial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!specialForm.title.trim() || !specialForm.image.trim()) {
+      showToast('Title and desktop image are required', 'error');
+      return;
+    }
+
+    try {
+      const method = editingSpecial ? 'PUT' : 'POST';
+      const body = editingSpecial ? { id: editingSpecial.id, ...specialForm } : specialForm;
+
+      const res = await fetch('/api/dev/special-categories', {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const d = await res.json();
+        showToast(d.error || 'Failed to save special category', 'error');
+        return;
+      }
+
+      showToast(editingSpecial ? '✓ Special category updated live!' : '✓ Special category created live!');
+      setSpecialModalOpen(false);
+      setEditingSpecial(null);
+      loadAllData();
+    } catch {
+      showToast('Network error saving special category', 'error');
+    }
+  };
+
+  const handleToggleSpecialActive = async (sc: SpecialCategory) => {
+    try {
+      const res = await fetch('/api/dev/special-categories', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ id: sc.id, isActive: !sc.isActive }),
+      });
+      if (res.ok) {
+        showToast(`✓ Marked "${sc.title}" as ${!sc.isActive ? 'Active' : 'Inactive'}`);
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to update status', 'error');
+    }
+  };
+
+  const handleDeleteSpecial = async (sc: SpecialCategory) => {
+    if (!confirm(`Permanently delete special category "${sc.title}"?`)) return;
+    try {
+      const res = await fetch(`/api/dev/special-categories?id=${sc.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        showToast('✓ Special category deleted');
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to delete special category', 'error');
+    }
   };
 
   // Banner Operations
@@ -667,7 +814,8 @@ export default function DevPortalPage() {
       <nav style={{ background: '#0E1B33', borderBottom: '1px solid #1E3A66', padding: '0 24px', display: 'flex', gap: 6, overflowX: 'auto' }}>
         {[
           { id: 'banners', label: `🖼️ Banners & Promos (${banners.length})` },
-          { id: 'categories', label: `📂 Categories (${categories.length})` },
+          { id: 'special', label: `🌟 Special Collections (${specialCategories.length})` },
+          { id: 'categories', label: `📂 Standard Categories (${categories.length})` },
           { id: 'products', label: `🛍️ Products (${products.length})` },
           { id: 'media', label: `📸 All Images Gallery (${media.length})` },
         ].map(tab => (
@@ -834,7 +982,127 @@ export default function DevPortalPage() {
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* TAB 2: CATEGORIES & COLLECTIONS MANAGER */}
+        {/* TAB: SPECIAL CATEGORIES (FESTIVALS, EVENTS, CUSTOMIZATION) */}
+        {/* ------------------------------------------------------------- */}
+        {activeTab === 'special' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  🌟 Special Collections & Categories (Festivals, Events & Customization)
+                </h2>
+                <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+                  Manage top banner cards featured above the category catalog with live multi-device preview.
+                </p>
+              </div>
+
+              <button
+                onClick={() => handleOpenSpecialModal()}
+                style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                + Create Special Collection
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+              {specialCategories.map((sc) => {
+                let themeClass = 'theme-amber';
+                if (sc.slug.includes('event') || (sc.bgGradient && sc.bgGradient.includes('#A855F7')) || sc.bgGradient === 'purple') {
+                  themeClass = 'theme-purple';
+                } else if (sc.slug.includes('custom') || (sc.bgGradient && sc.bgGradient.includes('#0284C7')) || sc.bgGradient === 'cyan') {
+                  themeClass = 'theme-cyan';
+                } else if ((sc.bgGradient && sc.bgGradient.includes('#FB7185')) || sc.bgGradient === 'rose') {
+                  themeClass = 'theme-rose';
+                } else if ((sc.bgGradient && sc.bgGradient.includes('#34D399')) || sc.bgGradient === 'emerald') {
+                  themeClass = 'theme-emerald';
+                }
+
+                const customGradientStyle: React.CSSProperties = sc.bgGradient && sc.bgGradient.startsWith('linear-gradient')
+                  ? { background: sc.bgGradient }
+                  : {};
+
+                return (
+                  <div key={sc.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    {/* Live Card Mini-Preview */}
+                    <div style={{ padding: 16, background: '#070F1E', borderBottom: '1px solid #1E3A66' }}>
+                      <div
+                        className="special-cat-card"
+                        style={{ cursor: 'default' }}
+                      >
+                        <img
+                          src={sc.image || '/images/placeholders/placeholder-category.svg'}
+                          alt={sc.title}
+                          className="special-cat-bg-img"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.src.includes('placeholder-category.svg')) {
+                              target.src = '/images/placeholders/placeholder-category.svg';
+                            }
+                          }}
+                        />
+                        <div className="cat-tile-body">
+                          <div className="name">{sc.title}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Metadata & Controls */}
+                    <div style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <span style={{ fontSize: 15, fontWeight: 800, color: '#FFFFFF' }}>{sc.title}</span>
+                          <span style={{
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            background: sc.isActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                            color: sc.isActive ? '#34D399' : '#F87171',
+                          }}>
+                            {sc.isActive ? '● Active Live' : '○ Inactive'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 4 }}>
+                          <b>Slug:</b> <code style={{ color: '#38BDF8' }}>{sc.slug}</code>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 4 }}>
+                          <b>Filter / Target:</b> {sc.linkUrl || `Filter: ${sc.slug}`}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 12 }}>
+                          <b>Sort Order:</b> #{sc.sort}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid #1E3A66', paddingTop: 12 }}>
+                        <button
+                          onClick={() => handleOpenSpecialModal(sc)}
+                          style={{ flex: 1, padding: '7px 12px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✏️ Edit &amp; Preview
+                        </button>
+                        <button
+                          onClick={() => handleToggleSpecialActive(sc)}
+                          style={{ padding: '7px 12px', borderRadius: 8, background: '#1E3A66', color: '#94A3B8', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          {sc.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSpecial(sc)}
+                          style={{ padding: '7px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* TAB 3: CATEGORIES & COLLECTIONS MANAGER */}
         {/* ------------------------------------------------------------- */}
         {activeTab === 'categories' && (
           <div>
@@ -904,7 +1172,7 @@ export default function DevPortalPage() {
                 <button
                   onClick={() => {
                     setEditingCategory(null);
-                    setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', bannerMobileImage: '', sort: categories.length });
+                    setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', bannerMobileImage: '', group: 'general', sort: categories.length });
                     setCategoryModalOpen(true);
                   }}
                   style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
@@ -947,14 +1215,18 @@ export default function DevPortalPage() {
 
                   {/* CARDS VIEW ONLY */}
                   {studioCategoryView === 'cards' && (
-                    <div style={{ height: 170, background: '#070F1E', position: 'relative' }}>
-                      <img src={c.image} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <span style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(0,0,0,0.7)', color: '#34D399', fontSize: 10.5, fontWeight: 800, padding: '3px 7px', borderRadius: 5 }}>
-                        🎴 Card Grid
-                      </span>
-                      <span style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 6 }}>
-                        {c.productCount} products
-                      </span>
+                    <div
+                      className="cat-tile home-cat"
+                      style={{
+                        aspectRatio: '4 / 4.4',
+                        borderRadius: '16px 16px 0 0',
+                        cursor: 'default',
+                      }}
+                    >
+                      <img src={c.image} alt={c.name} className="cat-tile-bg-img" />
+                      <div className="cat-tile-body">
+                        <div className="name">{c.name}</div>
+                      </div>
                     </div>
                   )}
 
@@ -1015,6 +1287,7 @@ export default function DevPortalPage() {
                               image: c.image,
                               bannerImage: c.bannerImage || '',
                               bannerMobileImage: c.bannerMobileImage || '',
+                              group: c.group || 'general',
                               sort: c.sort,
                             });
                             setCategoryPreviewView('both');
@@ -1577,6 +1850,25 @@ export default function DevPortalPage() {
                   />
                 </div>
 
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Category Group / Collection
+                  </label>
+                  <select
+                    value={categoryForm.group || 'general'}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, group: e.target.value })}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  >
+                    <option value="general">📦 General Store Category</option>
+                    <option value="festivals">🪔 Festivals (Indian Festivals &amp; Pooja)</option>
+                    <option value="events">🌸 Events (Weddings &amp; Celebrations)</option>
+                    <option value="customization">✂️ Customization (Custom Tailoring &amp; Craft)</option>
+                  </select>
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                    Links this category to the top Special Category filter chips.
+                  </div>
+                </div>
+
                 {/* 1. Card Thumbnail (Grid View) */}
                 <div style={{ marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -1711,7 +2003,7 @@ export default function DevPortalPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      🖼️ Banner View
+                      🖼️ Category Header View
                     </button>
                     <button
                       type="button"
@@ -1727,7 +2019,7 @@ export default function DevPortalPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      🎴 Card Grid View
+                      🎴 Card in Grid View
                     </button>
                   </div>
 
@@ -1978,27 +2270,313 @@ export default function DevPortalPage() {
 
                   {/* PREVIEW: CARD IN GRID VIEW ONLY */}
                   {categoryPreviewView === 'card' && (
-                    <div style={{ width: '100%', maxWidth: 360 }}>
-                      <div style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ height: 140, background: '#070F1E', position: 'relative' }}>
-                          <img
-                            src={categoryForm.image || '/images/categories/cookware.jpg'}
-                            alt={categoryForm.name || 'Category'}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                          <span style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 5 }}>
-                            11 products
-                          </span>
-                        </div>
-                        <div style={{ padding: 12 }}>
-                          <div style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF' }}>{categoryForm.name || 'Category Title'}</div>
-                          <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
-                            Grid Card Preview ({modalPreviewDevice.toUpperCase()})
-                          </div>
+                    <div style={{ width: '100%', maxWidth: modalPreviewDevice === 'mobile' ? 220 : (modalPreviewDevice === 'tablet' ? 270 : 320) }}>
+                      <div
+                        className="cat-tile home-cat"
+                        style={{
+                          aspectRatio: '4 / 4.4',
+                          borderRadius: 18,
+                          cursor: 'default',
+                        }}
+                      >
+                        <img
+                          src={categoryForm.image || '/images/categories/cookware.jpg'}
+                          alt={categoryForm.name || 'Category'}
+                          className="cat-tile-bg-img"
+                        />
+                        <div className="cat-tile-body">
+                          <div className="name">{categoryForm.name || 'Category Title'}</div>
                         </div>
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: SPECIAL CATEGORY CREATOR / EDITOR (MULTI-DEVICE PREVIEW) */}
+      {/* ------------------------------------------------------------- */}
+      {specialModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.82)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 1040, background: '#0E1B33', borderRadius: 24, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 25px 60px rgba(0,0,0,0.85)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, borderBottom: '1px solid #1E3A66', paddingBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  {editingSpecial ? `Edit Special Collection: ${editingSpecial.title}` : 'Create New Special Collection'}
+                </h2>
+                <div style={{ fontSize: 12.5, color: '#94A3B8' }}>
+                  Featured top card with festive gradient themes, artwork, action button, and live multi-device preview.
+                </div>
+              </div>
+              <button
+                onClick={() => setSpecialModalOpen(false)}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 20, cursor: 'pointer', padding: 6 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 490px) 1fr', gap: 28, alignItems: 'start' }}>
+              {/* Left Column: Form Fields */}
+              <form onSubmit={handleSaveSpecial}>
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Title
+                  </label>
+                  <input
+                    type="text"
+                    value={specialForm.title}
+                    onChange={(e) => setSpecialForm({ ...specialForm, title: e.target.value })}
+                    placeholder="e.g. Festivals, Events, Customization"
+                    required
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Tagline / Subtitle
+                  </label>
+                  <input
+                    type="text"
+                    value={specialForm.tagline}
+                    onChange={(e) => setSpecialForm({ ...specialForm, tagline: e.target.value })}
+                    placeholder="e.g. Shop for Indian festivals and special occasions."
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Button Text
+                    </label>
+                    <input
+                      type="text"
+                      value={specialForm.buttonText}
+                      onChange={(e) => setSpecialForm({ ...specialForm, buttonText: e.target.value })}
+                      placeholder="e.g. Explore Festivals →"
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Link / Filter Target
+                    </label>
+                    <input
+                      type="text"
+                      value={specialForm.linkUrl}
+                      onChange={(e) => setSpecialForm({ ...specialForm, linkUrl: e.target.value })}
+                      placeholder="/categories?filter=festivals"
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Gradient Theme Picker */}
+                <div style={{ marginBottom: 16 }}>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 8, textTransform: 'uppercase' }}>
+                    🎨 Background Festive Gradient Theme
+                  </label>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                    {[
+                      { name: '🪔 Golden Amber', grad: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)' },
+                      { name: '🌸 Royal Events', grad: 'linear-gradient(135deg, #A855F7 0%, #7E22CE 50%, #581C87 100%)' },
+                      { name: '✂️ Ocean Tailor', grad: 'linear-gradient(135deg, #0284C7 0%, #0369A1 50%, #075985 100%)' },
+                      { name: '🌺 Rose Festive', grad: 'linear-gradient(135deg, #FB7185 0%, #E11D48 50%, #9F1239 100%)' },
+                      { name: '🌿 Emerald Green', grad: 'linear-gradient(135deg, #34D399 0%, #059669 50%, #064E3B 100%)' },
+                    ].map(preset => (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => setSpecialForm({ ...specialForm, bgGradient: preset.grad })}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          border: specialForm.bgGradient === preset.grad ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.2)',
+                          background: preset.grad,
+                          color: '#FFFFFF',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textShadow: '0 1px 2px rgba(0,0,0,0.5)',
+                        }}
+                      >
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={specialForm.bgGradient}
+                    onChange={(e) => setSpecialForm({ ...specialForm, bgGradient: e.target.value })}
+                    placeholder="Custom CSS linear-gradient(...)"
+                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#94A3B8', fontSize: 11.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                {/* Artwork Images (Desktop & Mobile) */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                      🖼️ Desktop Artwork Image
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('special_desktop')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload Artwork
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={specialForm.image}
+                    onChange={(e) => setSpecialForm({ ...specialForm, image: e.target.value })}
+                    placeholder="https://... or /images/..."
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
+                      📱 Mobile Artwork Crop (Optional)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('special_mobile')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload Mobile Crop
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={specialForm.mobileImage}
+                    onChange={(e) => setSpecialForm({ ...specialForm, mobileImage: e.target.value })}
+                    placeholder="Optional smartphone crop image"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18, alignItems: 'center' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Sort Order
+                    </label>
+                    <input
+                      type="number"
+                      value={specialForm.sort}
+                      onChange={(e) => setSpecialForm({ ...specialForm, sort: Number(e.target.value) || 0 })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div style={{ paddingTop: 18 }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#FFFFFF', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={specialForm.isActive}
+                        onChange={(e) => setSpecialForm({ ...specialForm, isActive: e.target.checked })}
+                        style={{ width: 16, height: 16 }}
+                      />
+                      Active Live on Store
+                    </label>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: '1px solid #1E3A66', paddingTop: 14 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSpecialModalOpen(false)}
+                    style={{ padding: '9px 16px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    style={{ padding: '9px 20px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {editingSpecial ? 'Save Changes' : 'Create Special Category'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Right Column: Live Interactive Multi-Device Preview */}
+              <div style={{ background: '#070F1E', borderRadius: 16, border: '1px solid #1E3A66', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    📱 Live Device Preview
+                  </span>
+                  <div style={{ display: 'inline-flex', background: '#0E1B33', borderRadius: 8, padding: 3, border: '1px solid #1E3A66' }}>
+                    {(['laptop', 'tablet', 'mobile'] as const).map(dev => (
+                      <button
+                        key={dev}
+                        type="button"
+                        onClick={() => setSpecialPreviewDevice(dev)}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: specialPreviewDevice === dev ? '#0284C7' : 'none',
+                          color: specialPreviewDevice === dev ? '#FFFFFF' : '#94A3B8',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textTransform: 'capitalize',
+                        }}
+                      >
+                        {dev === 'laptop' ? '💻 Laptop' : (dev === 'tablet' ? '📱 Tablet' : '📱 Mobile')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Preview Canvas */}
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 320,
+                  background: 'radial-gradient(ellipse at top, #0D1C38 0%, #050B16 100%)',
+                  borderRadius: 12,
+                  padding: 20,
+                  overflow: 'hidden',
+                }}>
+                  <div style={{
+                    width: '100%',
+                    maxWidth: specialPreviewDevice === 'mobile' ? 260 : (specialPreviewDevice === 'tablet' ? 320 : 380),
+                    transition: 'all 0.25s ease',
+                  }}>
+                    <div
+                      className="special-cat-card"
+                      style={{ cursor: 'default' }}
+                    >
+                      <img
+                        src={(specialPreviewDevice === 'mobile' && specialForm.mobileImage) ? specialForm.mobileImage : (specialForm.image || '/images/placeholders/placeholder-category.svg')}
+                        alt={specialForm.title || 'Artwork'}
+                        className="special-cat-bg-img"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (!target.src.includes('placeholder-category.svg')) {
+                            target.src = '/images/placeholders/placeholder-category.svg';
+                          }
+                        }}
+                      />
+                      <div className="cat-tile-body">
+                        <div className="name" style={{ fontSize: specialPreviewDevice === 'mobile' ? 14 : 16 }}>
+                          {specialForm.title || 'Special Category'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

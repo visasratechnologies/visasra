@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import type { User, CartItem, Order, Category, Product, CustomerTab } from '@/types/customer';
+import type { User, CartItem, Order, Category, Product, CustomerTab, SpecialCategory } from '@/types/customer';
 
 export interface HowItWorksStep {
   step: string;
@@ -78,6 +78,8 @@ interface HomeTabProps {
   cart: CartItem[];
   orders: Order[];
   categories: Category[];
+  specialCategories?: SpecialCategory[];
+  onSelectSpecialCategory?: (slug: string) => void;
   popularProducts?: Product[];
   addedFeedbackId: string | null;
   onNavigate: (tab: CustomerTab) => void;
@@ -93,6 +95,8 @@ export function HomeTab({
   cart,
   orders,
   categories,
+  specialCategories,
+  onSelectSpecialCategory,
   popularProducts,
   addedFeedbackId,
   onNavigate,
@@ -109,6 +113,22 @@ export function HomeTab({
     mobileImage?: string | null;
     linkUrl?: string | null;
   }>>([]);
+  const [localSpecialCategories, setLocalSpecialCategories] = useState<SpecialCategory[]>([]);
+
+  useEffect(() => {
+    if (specialCategories && specialCategories.length > 0) {
+      setLocalSpecialCategories(specialCategories);
+    } else {
+      fetch('/api/special-categories')
+        .then(r => r.json())
+        .then(d => {
+          if (d.specialCategories && Array.isArray(d.specialCategories)) {
+            setLocalSpecialCategories(d.specialCategories);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [specialCategories]);
 
   useEffect(() => {
     fetch('/api/dev/banners?activeOnly=1')
@@ -265,6 +285,56 @@ export function HomeTab({
           </div>
         </div>
       </div>
+
+      {/* Special Categories Featured Section (Festivals, Events, Customization) */}
+      {localSpecialCategories.length > 0 && (
+        <div style={{ marginBottom: 24 }}>
+          <div className="section-title row" style={{ marginBottom: 12 }}>
+            <span>Special Collections</span>
+            <span
+              className="see-all"
+              onClick={() => {
+                if (onSelectSpecialCategory) onSelectSpecialCategory('all');
+                else onNavigate('categories');
+              }}
+            >
+              See all
+            </span>
+          </div>
+
+          <div className="special-cat-grid" style={{ margin: '0 0 10px' }}>
+            {localSpecialCategories.filter(sc => sc.isActive).map(sc => (
+              <div
+                key={sc.id}
+                className="special-cat-card"
+                onClick={() => {
+                  if (onSelectSpecialCategory) {
+                    onSelectSpecialCategory(sc.slug);
+                  } else {
+                    onNavigate('categories');
+                  }
+                }}
+              >
+                <img
+                  src={sc.image || '/images/placeholders/placeholder-category.svg'}
+                  alt={sc.title}
+                  className="special-cat-bg-img"
+                  loading="eager"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    if (!target.src.includes('placeholder-category.svg')) {
+                      target.src = '/images/placeholders/placeholder-category.svg';
+                    }
+                  }}
+                />
+                <div className="cat-tile-body">
+                  <div className="name">{sc.title}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Shop By Category */}
       <div className="section-title row">

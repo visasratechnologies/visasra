@@ -6,13 +6,28 @@
  *  Nothing else is needed; the card builds itself.
  */
 (function () {
-  if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.pathname.startsWith('/worker'))) {
-    return;
+  // Never play launch screen on policy, terms, customer care, admin, worker, or dev pages
+  if (typeof window !== 'undefined') {
+    var p = window.location.pathname || '';
+    if (
+      p.startsWith('/admin') ||
+      p.startsWith('/worker') ||
+      p.startsWith('/dev') ||
+      p.startsWith('/contact') ||
+      p.startsWith('/privacy') ||
+      p.startsWith('/terms') ||
+      p.startsWith('/refund-policy') ||
+      p.startsWith('/shipping-policy') ||
+      p.startsWith('/customs-policy') ||
+      p.startsWith('/acceptable-use')
+    ) {
+      return;
+    }
   }
 
   var CONFIG = {
-    duration: 4800,          // ms the card stays before fading (fade itself takes 0.8s)
-    oncePerSession: false,   // false = plays on reload
+    duration: 3200,          // ms the card stays before fading (was 4800)
+    oncePerSession: true,    // true = only plays once per browser session
     allowTapToSkip: true
   };
   var cfg = window.VISASRA_LAUNCH || {};
@@ -44,9 +59,7 @@
     return '<img class="vl-petal" alt="" loading="eager" decoding="async" src="' + base + 'assets/petals/p' + p[0] + '.png" style="left:' + p[1] + '%;top:' + p[2] +
       '%;width:' + p[3] + '%;height:' + p[4] + '%;transform-origin:' + p[5] + '% ' + p[6] + '%;--a:' + p[7] + ';--d:' + delay + 's">';
   }).join('');
-  // left-hand petal fan: ONE intact image that swings down around the fan's base like a flower opening.
-  // It is pinned to the bottom-left of the screen (sized in CSS) so it is fully visible on every device.
-  // sparkles: [left% of fan, top% of fan, drift-x (fraction of fan height), delay s]  (a handful, after the fan lands)
+
   var sparkHTML = [[22.5,69.4,.017,2.2],[48.7,54.2,.024,2.5],[71.2,41.9,.0136,2.9],[33.7,84.7,-.0102,3.1],[78.7,66.3,.0204,3.4],[15,51,.0102,3.7],[56.2,78.6,-.0136,4.0],[90,35.8,.017,4.3]].map(function (q) {
     return '<span class="vl-sp" style="left:' + q[0] + '%;top:' + q[1] + '%;--dx:' + q[2] + ';--sd:' + q[3] + 's"></span>';
   }).join('');
@@ -56,6 +69,10 @@
   root.setAttribute('role', 'img');
   root.setAttribute('aria-label', 'Visasra – You choose, we shop, we ship');
   root.innerHTML =
+    '<button id="vl-skip" class="vl-skip-btn" type="button" aria-label="Skip launch intro">' +
+      '<span>Skip</span>' +
+      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>' +
+    '</button>' +
     '<div class="vl-stage">' +
       pic('vl-bg', ' decoding="async"') +
       pic('vl-glow m', '') +
@@ -78,17 +95,35 @@
   document.documentElement.appendChild(root);
 
   var done = false;
-  function finish() {
+  function finish(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
     if (done) return; done = true;
-    try { sessionStorage.setItem('vl_seen', '1'); } catch (e) {}
+    try { sessionStorage.setItem('vl_seen', '1'); } catch (err) {}
     root.classList.add('vl-out');
     setTimeout(function () {
       if (root.parentNode) root.parentNode.removeChild(root);
-      try { document.dispatchEvent(new Event('visasra:launch-done')); } catch (e) {}
-    }, 950);
+      try { document.dispatchEvent(new Event('visasra:launch-done')); } catch (err) {}
+    }, 400);
   }
-  if (CONFIG.allowTapToSkip) root.addEventListener('click', finish);
-  // start the timer once the background has loaded (or after 2s at most) so slow networks still see the full card
+
+  var skipBtn = root.querySelector('#vl-skip');
+  if (skipBtn) {
+    skipBtn.addEventListener('click', finish);
+    skipBtn.addEventListener('touchstart', finish, { passive: true });
+  }
+
+  function onKey(e) {
+    if (e && (e.key === 'Escape' || e.key === ' ' || e.code === 'Space')) {
+      window.removeEventListener('keydown', onKey);
+      finish(e);
+    }
+  }
+  window.addEventListener('keydown', onKey);
+
+  if (CONFIG.allowTapToSkip) {
+    root.addEventListener('click', finish);
+  }
+
   var bg = root.querySelector('.vl-bg'), started = false;
   function start() { if (started) return; started = true; setTimeout(finish, CONFIG.duration); }
   if (bg.complete) start(); else { bg.addEventListener('load', start); bg.addEventListener('error', start); setTimeout(start, 2000); }

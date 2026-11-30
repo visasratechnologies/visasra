@@ -70,7 +70,7 @@ export default function RootLayout({
         <link rel="stylesheet" href="/visasra-launch/launch.css" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.VISASRA_LAUNCH = { duration: 4800, oncePerSession: false, allowTapToSkip: true };`,
+            __html: `window.VISASRA_LAUNCH = { duration: 3200, oncePerSession: true, allowTapToSkip: true };`,
           }}
         />
         <script src="/visasra-launch/launch.js" />

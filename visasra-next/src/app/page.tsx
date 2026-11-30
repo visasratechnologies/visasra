@@ -158,8 +158,23 @@ interface Category {
   image: string;
   bannerImage?: string | null;
   bannerMobileImage?: string | null;
+  group?: string | null;
   desc?: string;
   products: Product[];
+}
+
+interface SpecialCategory {
+  id: string;
+  slug: string;
+  title: string;
+  tagline: string;
+  buttonText: string;
+  linkUrl?: string | null;
+  image: string;
+  mobileImage?: string | null;
+  bgGradient?: string | null;
+  sort: number;
+  isActive: boolean;
 }
 
 interface CartItem {
@@ -491,6 +506,8 @@ export default function CustomerApp() {
   };
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [specialCategories, setSpecialCategories] = useState<SpecialCategory[]>([]);
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>('all');
   const [popularProducts, setPopularProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1476,7 +1493,10 @@ export default function CustomerApp() {
   // Load Catalog Categories & Products from PostgreSQL once on mount
   const fetchCatalog = async () => {
     try {
-      const catRes = await fetch('/api/categories');
+      const [catRes, specialRes] = await Promise.all([
+        fetch('/api/categories'),
+        fetch('/api/special-categories'),
+      ]);
       const catData = await catRes.json();
       if (catData.categories) {
         setCategories(catData.categories);
@@ -1518,8 +1538,13 @@ export default function CustomerApp() {
           setPopularProducts(allProds.slice(0, 8));
         }
       }
+
+      const specialData = await specialRes.json();
+      if (specialData.specialCategories && Array.isArray(specialData.specialCategories)) {
+        setSpecialCategories(specialData.specialCategories);
+      }
     } catch (err) {
-      console.error('Failed to load categories:', err);
+      console.error('Failed to load categories/special:', err);
     }
   };
 
@@ -2496,6 +2521,11 @@ export default function CustomerApp() {
               cart={cart}
               orders={orders}
               categories={categories}
+              specialCategories={specialCategories}
+              onSelectSpecialCategory={(slug) => {
+                setActiveCategoryFilter(slug);
+                navigateToTab('categories');
+              }}
               popularProducts={popularProducts}
               addedFeedbackId={addedFeedbackId}
               onNavigate={(tab) => {
@@ -2531,41 +2561,146 @@ export default function CustomerApp() {
                     {renderSearchBar(false)}
                   </div>
                   <div className="page-title">Categories</div>
-                  <div className="page-sub">Browse authentic Indian categories, explore subcategories &amp; varieties, or tell us what you need.</div>
+                  <div className="page-sub">Explore products, festive collections, event essentials and customization — all in one place.</div>
 
-                  <div className="cat-page-grid" id="catPageGrid">
-                    {categories.map(c => (
-                      <div
-                        key={c.id}
-                        className="cat-tile"
-                        onClick={() => {
-                          handleSelectCategory(c);
-                        }}
-                      >
-                        <img
-                          src={c.image || '/images/placeholders/placeholder-category.svg'}
-                          alt={c.name}
-                          className="cat-tile-bg-img"
-                          loading="eager"
-                          decoding="async"
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            if (!target.src.includes('placeholder-category.svg')) {
-                              target.src = '/images/placeholders/placeholder-category.svg';
+                  {/* ================= SPECIAL CATEGORIES (FESTIVALS, EVENTS, CUSTOMIZATION) ================= */}
+                  {specialCategories.length > 0 && (
+                    <div className="special-cat-grid">
+                      {specialCategories.filter(sc => sc.isActive).map(sc => (
+                        <div
+                          key={sc.id}
+                          className="special-cat-card"
+                          onClick={() => {
+                            if (sc.slug === 'customization') {
+                              setActiveCategoryFilter('customization');
+                            } else if (sc.slug === 'festivals') {
+                              setActiveCategoryFilter('festivals');
+                            } else if (sc.slug === 'events') {
+                              setActiveCategoryFilter('events');
+                            } else {
+                              setActiveCategoryFilter(sc.slug);
                             }
                           }}
-                        />
-                        <div className="cat-tile-count">
-                          {(c.products || []).length} products
-                        </div>
-                        <div className="cat-tile-body">
-                          <div className="name">{c.name}</div>
-                          <div className="desc" style={{ display: 'block' }}>
-                            Browse {(c.products || []).length} items &amp; varieties →
+                        >
+                          <img
+                            src={sc.image || '/images/placeholders/placeholder-category.svg'}
+                            alt={sc.title}
+                            className="special-cat-bg-img"
+                            loading="eager"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              if (!target.src.includes('placeholder-category.svg')) {
+                                target.src = '/images/placeholders/placeholder-category.svg';
+                              }
+                            }}
+                          />
+                          <div className="cat-tile-body">
+                            <div className="name">{sc.title}</div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  )}
+
+                  {/* ================= CATEGORY FILTER CHIPS ================= */}
+                  <div className="cat-filter-chips">
+                    <button
+                      type="button"
+                      className={`cat-filter-chip ${activeCategoryFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => setActiveCategoryFilter('all')}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-filter-chip ${activeCategoryFilter === 'products' ? 'active' : ''}`}
+                      onClick={() => setActiveCategoryFilter('products')}
+                    >
+                      📦 Products
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-filter-chip ${activeCategoryFilter === 'festivals' ? 'active' : ''}`}
+                      onClick={() => setActiveCategoryFilter('festivals')}
+                    >
+                      🪔 Festivals
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-filter-chip ${activeCategoryFilter === 'events' ? 'active' : ''}`}
+                      onClick={() => setActiveCategoryFilter('events')}
+                    >
+                      🌸 Events
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-filter-chip ${activeCategoryFilter === 'customization' ? 'active' : ''}`}
+                      onClick={() => setActiveCategoryFilter('customization')}
+                    >
+                      ✂️ Customization
+                    </button>
+                  </div>
+
+                  {/* ================= SHOP BY CATEGORY HEADER (Matches media_1796058589053_0c0dda3c.png) ================= */}
+                  <div className="cat-section-header">
+                    <div className="cat-section-title">Shop by category</div>
+                    {activeCategoryFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveCategoryFilter('all')}
+                        style={{ background: 'none', border: 'none', color: '#0284C7', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        See all
+                      </button>
+                    )}
+                  </div>
+
+                  {/* ================= CATEGORY GRID (Matches media_1796058589053_0c0dda3c.png) ================= */}
+                  <div className="cat-page-grid" id="catPageGrid">
+                    {(() => {
+                      const filtered = categories.filter(c => {
+                        if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') return true;
+                        if (activeCategoryFilter === 'festivals') {
+                          return c.group === 'festivals' || c.slug.includes('pooja') || c.slug.includes('sweet') || c.slug.includes('festiv');
+                        }
+                        if (activeCategoryFilter === 'events') {
+                          return c.group === 'events' || c.slug.includes('jewel') || c.slug.includes('women') || c.slug.includes('decor') || c.slug.includes('men');
+                        }
+                        if (activeCategoryFilter === 'customization') {
+                          return c.group === 'customization' || c.slug.includes('custom') || c.slug.includes('tailor') || c.slug.includes('furnish');
+                        }
+                        return c.group === activeCategoryFilter;
+                      });
+
+                      const listToRender = filtered.length > 0 ? filtered : categories;
+
+                      return listToRender.map(c => (
+                        <div
+                          key={c.id}
+                          className="cat-tile home-cat"
+                          onClick={() => {
+                            handleSelectCategory(c);
+                          }}
+                        >
+                          <img
+                            src={c.image || '/images/placeholders/placeholder-category.svg'}
+                            alt={c.name}
+                            className="cat-tile-bg-img"
+                            loading="eager"
+                            decoding="async"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              if (!target.src.includes('placeholder-category.svg')) {
+                                target.src = '/images/placeholders/placeholder-category.svg';
+                              }
+                            }}
+                          />
+                          <div className="cat-tile-body">
+                            <div className="name">{c.name}</div>
+                          </div>
+                        </div>
+                      ));
+                    })()}
                   </div>
                 </div>
                 <div className="cat-leaves-decor" aria-hidden="true">

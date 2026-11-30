@@ -206,6 +206,54 @@
 }
 @container (max-width:440px){ .vl-tag{font-size:19px} }
 
+/* Visible Skip Button at Top-Right of Launch Screen */
+#vl-skip {
+  position: fixed;
+  top: max(20px, env(safe-area-inset-top, 20px));
+  right: max(20px, env(safe-area-inset-right, 20px));
+  z-index: 2147483647;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(8, 22, 54, 0.65);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #FFFFFF;
+  font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+  outline: none;
+}
+
+#vl-skip:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.85);
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+#vl-skip:active {
+  transform: scale(0.96);
+}
+
+#vl-skip svg {
+  transition: transform 0.16s ease;
+}
+
+#vl-skip:hover svg {
+  transform: translateX(2px);
+}
+
 @media (prefers-reduced-motion:reduce){
   #vl-launch *{animation-duration:.01s!important;animation-delay:0s!important}
 }

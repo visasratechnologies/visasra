@@ -112,8 +112,25 @@ model Category {
   image             String
   bannerImage       String?
   bannerMobileImage String?
+  group             String?          @default("general") // 'general' | 'festivals' | 'events' | 'customization'
   sort              Int              @default(0)
   products          ProductCatalog[]
+}
+
+model SpecialCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  tagline     String
+  buttonText  String   @default("Explore →")
+  linkUrl     String?  @default("")
+  image       String
+  mobileImage String?
+  bgGradient  String?  @default("amber") // 'amber' | 'purple' | 'cyan' | custom gradient
+  sort        Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model ProductCatalog {

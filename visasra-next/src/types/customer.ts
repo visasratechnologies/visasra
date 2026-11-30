@@ -155,8 +155,23 @@ export interface Category {
   image: string;
   bannerImage?: string | null;
   bannerMobileImage?: string | null;
+  group?: string | null;
   desc?: string;
   products: Product[];
+}
+
+export interface SpecialCategory {
+  id: string;
+  slug: string;
+  title: string;
+  tagline: string;
+  buttonText: string;
+  linkUrl?: string | null;
+  image: string;
+  mobileImage?: string | null;
+  bgGradient?: string | null;
+  sort: number;
+  isActive: boolean;
 }
 
 export interface CartItem {
