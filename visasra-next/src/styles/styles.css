@@ -7318,7 +7318,7 @@ html.logged-out body {
 @media (min-width: 720px) {
   .corner-leaf {
     top: 0;
-    right: -64px;
+    right: -94px;
     width: 210px;
   }
 
@@ -7326,7 +7326,7 @@ html.logged-out body {
   .screen[data-screen="orders"] .corner-leaf,
   .screen[data-screen="profile"] .corner-leaf {
     top: 0;
-    right: -64px;
+    right: -94px;
     width: 210px;
   }
 
@@ -7708,7 +7708,7 @@ html.logged-out body {
     width: 210px !important;
     max-width: 26vw !important;
     top: 0 !important;
-    right: -64px !important;
+    right: -94px !important;
   }
 
   .cat-leaves-decor {
@@ -12014,7 +12014,7 @@ html.logged-out body {
     width: 210px !important;
     max-width: 26vw !important;
     top: 0 !important;
-    right: -64px !important;
+    right: -94px !important;
   }
 }
 
@@ -12029,7 +12029,7 @@ html.logged-out body {
   .orders-inner .corner-leaf {
     width: 250px !important;
     top: 0 !important;
-    right: -64px !important;
+    right: -94px !important;
   }
 }
 
