@@ -2,7 +2,18 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import type { MapMarker } from '@/components/LeafletMap';
 import '@/styles/admin.css';
+
+const LeafletMap = dynamic(() => import('@/components/LeafletMap'), {
+  ssr: false,
+  loading: () => (
+    <div style={{ height: '230px', background: '#F1F5F9', borderRadius: 8, display: 'grid', placeItems: 'center', color: '#64748B', fontSize: 12 }}>
+      Loading OpenStreetMap...
+    </div>
+  ),
+});
 
 interface User {
   id: string;
@@ -121,6 +132,8 @@ interface Order {
     };
     storeName?: string;
     storeAddress?: string;
+    storeLat?: number | null;
+    storeLng?: number | null;
   };
 }
 
@@ -157,6 +170,67 @@ export default function AdminCockpit() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [assignModalOrder, setAssignModalOrder] = useState<Order | null>(null);
   const [selectedShopperIdForAssign, setSelectedShopperIdForAssign] = useState<string>('');
+
+  // Live GPS Tracking Coordinates (Auto-polled when drawer is open)
+  const [liveTrackerCoords, setLiveTrackerCoords] = useState<{
+    lat: number;
+    lng: number;
+    updatedAt: number;
+    storeLat?: number;
+    storeLng?: number;
+    storeName?: string;
+  } | null>(null);
+
+  // Live Shopper Movement Polling in Admin Drawer
+  useEffect(() => {
+    if (!selectedOrder?.liveSession?.worker) {
+      setLiveTrackerCoords(null);
+      return;
+    }
+
+    const initLat = selectedOrder.liveSession.workerLat ?? selectedOrder.liveSession.worker?.currentLat;
+    const initLng = selectedOrder.liveSession.workerLng ?? selectedOrder.liveSession.worker?.currentLng;
+    if (typeof initLat === 'number' && typeof initLng === 'number' && !isNaN(initLat) && !isNaN(initLng)) {
+      setLiveTrackerCoords({
+        lat: initLat,
+        lng: initLng,
+        updatedAt: Date.now(),
+        storeLat: selectedOrder.liveSession.storeLat ?? undefined,
+        storeLng: selectedOrder.liveSession.storeLng ?? undefined,
+        storeName: selectedOrder.liveSession.storeName ?? undefined,
+      });
+    }
+
+    // Only poll while this order details drawer is open with an assigned slot
+    const slotKey = selectedOrder.slotKey;
+    if (!slotKey) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.location?.lat && data.location?.lng) {
+            setLiveTrackerCoords((prev) => {
+              if (prev && prev.lat === data.location.lat && prev.lng === data.location.lng) {
+                return prev;
+              }
+              return {
+                lat: data.location.lat,
+                lng: data.location.lng,
+                updatedAt: data.location.updatedAt || Date.now(),
+                storeLat: data.store?.lat,
+                storeLng: data.store?.lng,
+                storeName: data.store?.name,
+              };
+            });
+          }
+        }
+      } catch { }
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [selectedOrder?.id, selectedOrder?.slotKey, selectedOrder?.liveSession?.worker?.id]);
 
   // Shipping form state inside drawer
   const [dispatchCarrier, setDispatchCarrier] = useState('DHL Express');
@@ -1527,19 +1601,50 @@ export default function AdminCockpit() {
                     </button>
                   </div>
 
-                  {/* Real-time GPS Tracker & Google Maps Link */}
+                  {/* Real-time GPS Tracker & OpenStreetMap */}
                   {(() => {
-                    const lat = selectedOrder.liveSession?.workerLat ?? selectedOrder.liveSession?.worker?.currentLat;
-                    const lng = selectedOrder.liveSession?.workerLng ?? selectedOrder.liveSession?.worker?.currentLng;
+                    const lat = liveTrackerCoords?.lat ?? selectedOrder.liveSession?.workerLat ?? selectedOrder.liveSession?.worker?.currentLat;
+                    const lng = liveTrackerCoords?.lng ?? selectedOrder.liveSession?.workerLng ?? selectedOrder.liveSession?.worker?.currentLng;
                     const hasGps = typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng);
+                    const shopperName = selectedOrder.liveSession?.worker?.name || 'Personal Shopper';
+                    const storeName = liveTrackerCoords?.storeName || selectedOrder.liveSession?.storeName;
+                    const storeLat = liveTrackerCoords?.storeLat ?? selectedOrder.liveSession?.storeLat;
+                    const storeLng = liveTrackerCoords?.storeLng ?? selectedOrder.liveSession?.storeLng;
+
+                    const markers: MapMarker[] = [];
+                    if (hasGps) {
+                      markers.push({
+                        id: 'worker',
+                        lat,
+                        lng,
+                        title: `${shopperName} (Shopper)`,
+                        description: 'Live location moving on road (>20m updates)',
+                        color: 'blue',
+                        openPopup: true,
+                      });
+                    }
+                    if (typeof storeLat === 'number' && typeof storeLng === 'number' && !isNaN(storeLat) && !isNaN(storeLng)) {
+                      markers.push({
+                        id: 'store',
+                        lat: storeLat,
+                        lng: storeLng,
+                        title: storeName || 'Target Store',
+                        description: selectedOrder.liveSession?.storeAddress || 'Sourcing destination',
+                        color: 'green',
+                      });
+                    }
 
                     return (
                       <div
                         style={{
-                          background: hasGps ? '#F8FAFC' : '#F1F5F9',
-                          border: `1px solid ${hasGps ? '#CBD5E1' : '#E2E8F0'}`,
-                          borderRadius: 8,
-                          padding: '10px 12px',
+                          background: '#FFFFFF',
+                          border: `1.5px solid ${hasGps ? '#BAE6FD' : '#E2E8F0'}`,
+                          borderRadius: 10,
+                          padding: '12px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          boxShadow: hasGps ? '0 2px 10px rgba(2, 132, 199, 0.08)' : 'none',
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -1550,14 +1655,20 @@ export default function AdminCockpit() {
                                 height: 8,
                                 borderRadius: '50%',
                                 background: hasGps ? '#16A34A' : '#94A3B8',
-                                boxShadow: hasGps ? '0 0 0 3px rgba(22, 163, 74, 0.2)' : 'none',
+                                boxShadow: hasGps ? '0 0 0 3px rgba(22, 163, 74, 0.25)' : 'none',
                                 display: 'inline-block',
                               }}
                             />
-                            <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>
-                              {hasGps ? `GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'GPS: Awaiting satellite fix'}
-                            </span>
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A' }}>
+                                {hasGps ? 'Live Shopper GPS (OpenStreetMap)' : 'Shopper GPS'}
+                              </div>
+                              <div style={{ fontSize: 11, color: '#64748B' }}>
+                                {hasGps ? `Transmits on movement (>20m) · ${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'Awaiting worker GPS satellite fix'}
+                              </div>
+                            </div>
                           </div>
+
                           {hasGps && (
                             <a
                               href={`https://maps.google.com/?q=${lat},${lng}`}
@@ -1567,23 +1678,53 @@ export default function AdminCockpit() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 4,
-                                background: '#123A69',
-                                color: '#FFFFFF',
-                                padding: '5px 10px',
+                                background: '#F0F9FF',
+                                color: '#0369A1',
+                                border: '1px solid #BAE6FD',
+                                padding: '4px 8px',
                                 borderRadius: 6,
-                                fontSize: 11.5,
+                                fontSize: 11,
                                 fontWeight: 700,
                                 textDecoration: 'none',
                               }}
+                              title="Open in Google Maps for turn-by-turn navigation"
                             >
-                              <span>View Live on Google Maps &rarr;</span>
+                              Google Maps &rarr;
                             </a>
                           )}
                         </div>
-                        {selectedOrder.liveSession?.storeName && (
-                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 6 }}>
-                            Store Target: <b>{selectedOrder.liveSession.storeName}</b>
-                            {selectedOrder.liveSession.storeAddress && ` &bull; ${selectedOrder.liveSession.storeAddress}`}
+
+                        {/* Embedded OpenStreetMap Container */}
+                        {hasGps ? (
+                          <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid #CBD5E1', height: 230, position: 'relative' }}>
+                            <LeafletMap
+                              center={[lat, lng]}
+                              zoom={15}
+                              markers={markers}
+                              height="230px"
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              height: 90,
+                              background: '#F8FAFC',
+                              borderRadius: 8,
+                              display: 'grid',
+                              placeItems: 'center',
+                              color: '#64748B',
+                              fontSize: 12,
+                              border: '1px dashed #CBD5E1',
+                            }}
+                          >
+                            Shopper has not broadcast live coordinates yet.
+                          </div>
+                        )}
+
+                        {storeName && (
+                          <div style={{ fontSize: 11.5, color: '#475569', display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <span>📍</span>
+                            <span>Target Store: <b>{storeName}</b>{selectedOrder.liveSession?.storeAddress ? ` &bull; ${selectedOrder.liveSession.storeAddress}` : ''}</span>
                           </div>
                         )}
                       </div>

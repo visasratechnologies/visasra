@@ -619,7 +619,7 @@ export default function WorkerApp() {
   };
 
   // -------------------------------------------------------------------
-  // LIVE GPS TRACKING (Active Fleet streaming to Admin Cockpit)
+  // LIVE GPS TRACKING (Movement-based streaming to Admin Cockpit)
   // -------------------------------------------------------------------
   const currentAssignedSlotKey = sessions.find(
     (s) => s.workerId === worker?.id && ['assigned', 'heading_to_store', 'shopping'].includes(s.stage)
@@ -632,12 +632,25 @@ export default function WorkerApp() {
       (p) => {
         const now = Date.now();
         const last = lastLocationSentRef.current;
-        const dist = Math.hypot(p.coords.latitude - last.lat, p.coords.longitude - last.lng);
-        // Throttle: Send at most once every 12 seconds unless moved significantly
-        if (now - last.ts < 12000 && dist < 0.0001) {
+        const curLat = p.coords.latitude;
+        const curLng = p.coords.longitude;
+
+        // Calculate approximate distance moved in meters
+        const dLat = (curLat - last.lat) * 111000;
+        const dLng = (curLng - last.lng) * 111000 * Math.cos((curLat * Math.PI) / 180);
+        const metersMoved = Math.sqrt(dLat * dLat + dLng * dLng);
+
+        const isFirstFix = last.ts === 0;
+        const hasMovedSignificantly = metersMoved >= 20;
+        const hasCooldownElapsed = (now - last.ts) >= 10000;
+        const isStationaryHeartbeat = (now - last.ts) >= 60000;
+
+        // Only transmit if first fix, or moved >= 20m (with 10s throttle), or 60s stationary heartbeat
+        if (!isFirstFix && !isStationaryHeartbeat && (!hasMovedSignificantly || !hasCooldownElapsed)) {
           return;
         }
-        lastLocationSentRef.current = { lat: p.coords.latitude, lng: p.coords.longitude, ts: now };
+
+        lastLocationSentRef.current = { lat: curLat, lng: curLng, ts: now };
 
         // Send silent ping
         fetch('/api/worker/jobs', {
@@ -647,8 +660,8 @@ export default function WorkerApp() {
             action: 'update_location',
             slotKey: currentAssignedSlotKey || undefined,
             workerId: worker.id,
-            lat: p.coords.latitude,
-            lng: p.coords.longitude,
+            lat: curLat,
+            lng: curLng,
           }),
         }).catch(() => { });
       },
