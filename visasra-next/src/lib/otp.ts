@@ -15,7 +15,7 @@ export interface OtpResult {
  */
 export async function createAndStoreOtp(
   email: string,
-  type: 'signup' | 'login' | 'reset_password'
+  type: 'signup' | 'login' | 'reset_password' | 'founder_dev'
 ): Promise<OtpResult> {
   const cleanEmail = email.toLowerCase().trim();
   // Real 6-digit cryptographic random OTP
@@ -78,7 +78,7 @@ export async function createAndStoreOtp(
 export async function verifyStoredOtp(
   email: string,
   otp: string,
-  type: 'signup' | 'login' | 'reset_password'
+  type: 'signup' | 'login' | 'reset_password' | 'founder_dev'
 ): Promise<{ valid: boolean; error?: string }> {
   const cleanEmail = email.toLowerCase().trim();
   const cleanOtp = otp.trim();
@@ -124,7 +124,7 @@ async function dispatchEmailViaResend({
 }: {
   to: string;
   otp: string;
-  type: 'signup' | 'login' | 'reset_password';
+  type: 'signup' | 'login' | 'reset_password' | 'founder_dev';
   useFallback?: boolean;
 }): Promise<{ sent: boolean; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY;
@@ -133,12 +133,14 @@ async function dispatchEmailViaResend({
     signup: 'Verify Your Visasra Account',
     login: 'Your Visasra Sign-In Code',
     reset_password: 'Reset Your Visasra Password',
+    founder_dev: 'Visasra Master Studio Access Code',
   };
 
   const actionDescriptions = {
     signup: 'complete your account registration',
     login: 'sign into your Visasra account',
     reset_password: 'reset your account password',
+    founder_dev: 'access the Visasra /dev Master Studio',
   };
 
   const fromSender = useFallback

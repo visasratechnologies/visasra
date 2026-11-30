@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import type { User, CartItem, Order, Category, Product, CustomerTab } from '@/types/customer';
 
 export interface HowItWorksStep {
@@ -102,6 +102,25 @@ export function HomeTab({
   onTrackOrder,
   renderSearchBar,
 }: HomeTabProps) {
+  const [activeBanners, setActiveBanners] = useState<Array<{
+    id: string;
+    title: string;
+    desktopImage: string;
+    mobileImage?: string | null;
+    linkUrl?: string | null;
+  }>>([]);
+
+  useEffect(() => {
+    fetch('/api/dev/banners?activeOnly=1')
+      .then(r => r.ok ? r.json() : { banners: [] })
+      .then(d => {
+        if (d.banners && d.banners.length > 0) {
+          setActiveBanners(d.banners);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <section className="screen active" data-screen="home">
       {/* Desktop Header */}
@@ -121,12 +140,34 @@ export function HomeTab({
       {/* Hero Banner Wrap */}
       <div className="hero" id="homeBanner">
         <div className="hero-banner-wrap">
-          <img className="hero-banner" src="/images/banner/home-banner.jpg" alt="Charminar, Hyderabad at sunset" />
+          {activeBanners.length > 0 ? (
+            <picture>
+              {activeBanners[0].mobileImage && (
+                <source media="(max-width: 640px)" srcSet={activeBanners[0].mobileImage} />
+              )}
+              <img
+                className="hero-banner"
+                src={activeBanners[0].desktopImage}
+                alt={activeBanners[0].title || 'Visasra Banner'}
+              />
+            </picture>
+          ) : (
+            <img className="hero-banner" src="/images/banner/home-banner.jpg" alt="Charminar, Hyderabad at sunset" />
+          )}
           <div className="hero-banner-copy">
             <div className="hbc-eyebrow">Authentic Indian products</div>
-            <h1 className="hbc-title">Bringing India to the World</h1>
+            <h1 className="hbc-title">{activeBanners[0]?.title || 'Bringing India to the World'}</h1>
             <p className="hbc-sub">Shop from local stores in India with trusted shoppers.</p>
-            <button className="hbc-btn" onClick={() => onNavigate('categories')}>
+            <button
+              className="hbc-btn"
+              onClick={() => {
+                if (activeBanners[0]?.linkUrl) {
+                  window.location.href = activeBanners[0].linkUrl;
+                } else {
+                  onNavigate('categories');
+                }
+              }}
+            >
               Shop Now
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>

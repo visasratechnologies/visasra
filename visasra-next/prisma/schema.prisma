@@ -342,3 +342,18 @@ model UserSession {
   @@index([userId])
   @@index([token])
 }
+
+model SiteBanner {
+  id           String   @id @default(uuid())
+  title        String
+  desktopImage String
+  mobileImage  String?
+  linkUrl      String?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  tag          String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}

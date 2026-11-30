@@ -1,0 +1,1436 @@
+'use client';
+
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type { Metadata } from 'next';
+
+interface Banner {
+  id: string;
+  title: string;
+  desktopImage: string;
+  mobileImage?: string | null;
+  linkUrl?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  tag?: string | null;
+  createdAt: string;
+}
+
+interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  image: string;
+  sort: number;
+  productCount: number;
+}
+
+interface Product {
+  id: string;
+  name: string;
+  categoryId: string;
+  category?: { name: string; slug: string };
+  price: number;
+  estMin: number;
+  estMax: number;
+  image: string;
+  description?: string | null;
+  tag?: string | null;
+  unit?: string | null;
+}
+
+interface MediaItem {
+  url: string;
+  type: 'banner' | 'category' | 'product';
+  title: string;
+  id: string;
+  extra?: string;
+}
+
+export default function DevPortalPage() {
+  // Authentication State
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [founderEmail, setFounderEmail] = useState('');
+  const [loginStep, setLoginStep] = useState<'email' | 'otp'>('email');
+  const [otpInput, setOtpInput] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  // Active Studio Tab
+  const [activeTab, setActiveTab] = useState<'banners' | 'categories' | 'products' | 'media'>('banners');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Data States
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [media, setMedia] = useState<MediaItem[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+
+  // Filter States
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCatFilter, setSelectedCatFilter] = useState<string>('all');
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<'all' | 'banner' | 'category' | 'product'>('all');
+
+  // Modals
+  const [bannerModalOpen, setBannerModalOpen] = useState(false);
+  const [editingBanner, setEditingBanner] = useState<Banner | null>(null);
+  const [bannerForm, setBannerForm] = useState({
+    title: '',
+    desktopImage: '',
+    mobileImage: '',
+    linkUrl: '',
+    isActive: true,
+    sortOrder: 0,
+    tag: '',
+  });
+
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [categoryForm, setCategoryForm] = useState({
+    name: '',
+    slug: '',
+    image: '',
+    sort: 0,
+  });
+
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productForm, setProductForm] = useState({
+    name: '',
+    categoryId: '',
+    estMin: 500,
+    estMax: 1500,
+    price: 500,
+    image: '',
+    tag: '',
+    description: '',
+  });
+
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'product' | 'raw' | null>(null);
+
+  // Toast Helper
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // Restore session
+  useEffect(() => {
+    try {
+      const savedToken = localStorage.getItem('visasra_dev_token');
+      const savedEmail = localStorage.getItem('visasra_dev_email');
+      if (savedToken && savedEmail) {
+        setAuthToken(savedToken);
+        setFounderEmail(savedEmail);
+      }
+    } catch {}
+  }, []);
+
+  // Fetch Core Data when logged in
+  const loadAllData = async () => {
+    setDataLoading(true);
+    try {
+      const headers = { Authorization: `Bearer ${authToken}` };
+
+      const [resBanners, resCategories, resProducts, resMedia] = await Promise.all([
+        fetch('/api/dev/banners', { headers }),
+        fetch('/api/dev/categories', { headers }),
+        fetch('/api/dev/products', { headers }),
+        fetch('/api/dev/media', { headers }),
+      ]);
+
+      if (resBanners.ok) {
+        const d = await resBanners.json();
+        setBanners(d.banners || []);
+      }
+      if (resCategories.ok) {
+        const d = await resCategories.json();
+        setCategories(d.categories || []);
+      }
+      if (resProducts.ok) {
+        const d = await resProducts.json();
+        setProducts(d.products || []);
+      }
+      if (resMedia.ok) {
+        const d = await resMedia.json();
+        setMedia(d.media || []);
+      }
+    } catch {
+      showToast('Failed to load portal data. Check connection.', 'error');
+    } finally {
+      setDataLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (authToken) {
+      loadAllData();
+    }
+  }, [authToken]);
+
+  // Auth Handlers
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!founderEmail.trim()) {
+      setAuthError('Please enter your founder email');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const res = await fetch('/api/dev/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_otp', email: founderEmail.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Failed to send access code');
+        return;
+      }
+      setLoginStep('otp');
+      showToast(data.message || 'Verification code sent to your email!');
+    } catch {
+      setAuthError('Network error. Check connection.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpInput.trim()) {
+      setAuthError('Please enter the 6-digit access code');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const res = await fetch('/api/dev/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_otp', email: founderEmail.trim(), otp: otpInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Invalid or expired code');
+        return;
+      }
+      setAuthToken(data.token);
+      localStorage.setItem('visasra_dev_token', data.token);
+      localStorage.setItem('visasra_dev_email', data.email);
+      showToast('Welcome to Visasra Master Dev Studio!');
+    } catch {
+      setAuthError('Verification failed. Try again.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    localStorage.removeItem('visasra_dev_token');
+    localStorage.removeItem('visasra_dev_email');
+    setLoginStep('email');
+    setOtpInput('');
+  };
+
+  // Generic File Upload Handler
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success || !data.url) {
+        showToast(data.error || 'Upload failed', 'error');
+        return;
+      }
+
+      const uploadedUrl = data.url;
+
+      if (uploadTargetField === 'banner_desktop') {
+        setBannerForm(prev => ({ ...prev, desktopImage: uploadedUrl }));
+      } else if (uploadTargetField === 'banner_mobile') {
+        setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
+      } else if (uploadTargetField === 'category') {
+        setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
+      } else if (uploadTargetField === 'product') {
+        setProductForm(prev => ({ ...prev, image: uploadedUrl }));
+      } else if (uploadTargetField === 'raw') {
+        navigator.clipboard.writeText(uploadedUrl);
+        showToast('✓ Image uploaded & URL copied to clipboard!');
+        loadAllData();
+      }
+
+      showToast('✓ Image uploaded successfully!');
+    } catch {
+      showToast('Upload failed. Try a smaller image.', 'error');
+    } finally {
+      setUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'product' | 'raw') => {
+    setUploadTargetField(target);
+    fileInputRef.current?.click();
+  };
+
+  // Banner Operations
+  const handleSaveBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bannerForm.title.trim() || !bannerForm.desktopImage.trim()) {
+      showToast('Title and Desktop Image are required', 'error');
+      return;
+    }
+
+    try {
+      const method = editingBanner ? 'PUT' : 'POST';
+      const body = editingBanner ? { id: editingBanner.id, ...bannerForm } : bannerForm;
+
+      const res = await fetch('/api/dev/banners', {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const d = await res.json();
+        showToast(d.error || 'Failed to save banner', 'error');
+        return;
+      }
+
+      showToast(editingBanner ? '✓ Banner updated successfully!' : '✓ New banner created live!');
+      setBannerModalOpen(false);
+      setEditingBanner(null);
+      loadAllData();
+    } catch {
+      showToast('Network error saving banner', 'error');
+    }
+  };
+
+  const handleToggleBannerActive = async (banner: Banner) => {
+    try {
+      const res = await fetch('/api/dev/banners', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ id: banner.id, isActive: !banner.isActive }),
+      });
+      if (res.ok) {
+        showToast(`Banner marked ${!banner.isActive ? 'Active' : 'Inactive'}`);
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to toggle banner', 'error');
+    }
+  };
+
+  const handleDeleteBanner = async (id: string, title: string) => {
+    if (!confirm(`Permanently delete banner "${title}"?`)) return;
+    try {
+      const res = await fetch(`/api/dev/banners?id=${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        showToast('✓ Banner deleted');
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to delete banner', 'error');
+    }
+  };
+
+  // Category Operations
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!categoryForm.name.trim() || !categoryForm.image.trim()) {
+      showToast('Category name and image URL are required', 'error');
+      return;
+    }
+
+    try {
+      const method = editingCategory ? 'PUT' : 'POST';
+      const body = editingCategory ? { id: editingCategory.id, ...categoryForm } : categoryForm;
+
+      const res = await fetch('/api/dev/categories', {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const d = await res.json();
+        showToast(d.error || 'Failed to save category', 'error');
+        return;
+      }
+
+      showToast(editingCategory ? '✓ Category updated live!' : '✓ New category created live!');
+      setCategoryModalOpen(false);
+      setEditingCategory(null);
+      loadAllData();
+    } catch {
+      showToast('Network error saving category', 'error');
+    }
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    if (!confirm(`⚠️ DANGER: Delete category "${cat.name}" and all its products? This cannot be undone.`)) return;
+    try {
+      const res = await fetch(`/api/dev/categories?id=${cat.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        showToast('✓ Category deleted');
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to delete category', 'error');
+    }
+  };
+
+  // Product Operations
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!productForm.name.trim() || !productForm.categoryId || !productForm.image.trim()) {
+      showToast('Product name, category, and image are required', 'error');
+      return;
+    }
+
+    try {
+      const method = editingProduct ? 'PUT' : 'POST';
+      const body = editingProduct ? { id: editingProduct.id, ...productForm } : productForm;
+
+      const res = await fetch('/api/dev/products', {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const d = await res.json();
+        showToast(d.error || 'Failed to save product', 'error');
+        return;
+      }
+
+      showToast(editingProduct ? '✓ Product updated live!' : '✓ Product created live!');
+      setProductModalOpen(false);
+      setEditingProduct(null);
+      loadAllData();
+    } catch {
+      showToast('Network error saving product', 'error');
+    }
+  };
+
+  const handleDeleteProduct = async (prod: Product) => {
+    if (!confirm(`Delete product "${prod.name}"?`)) return;
+    try {
+      const res = await fetch(`/api/dev/products?id=${prod.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        showToast('✓ Product deleted');
+        loadAllData();
+      }
+    } catch {
+      showToast('Failed to delete product', 'error');
+    }
+  };
+
+  // Filtered Products
+  const filteredProducts = useMemo(() => {
+    return products.filter(p => {
+      const matchCat = selectedCatFilter === 'all' || p.categoryId === selectedCatFilter;
+      const matchSearch = !searchQuery || p.name.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchCat && matchSearch;
+    });
+  }, [products, selectedCatFilter, searchQuery]);
+
+  // Filtered Media
+  const filteredMedia = useMemo(() => {
+    return media.filter(m => {
+      const matchType = mediaTypeFilter === 'all' || m.type === mediaTypeFilter;
+      const matchSearch = !searchQuery || m.title.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchType && matchSearch;
+    });
+  }, [media, mediaTypeFilter, searchQuery]);
+
+  // Hidden File Input for All Uploads
+  const renderHiddenFileInput = () => (
+    <input
+      type="file"
+      ref={fileInputRef}
+      onChange={handleFileUpload}
+      accept="image/png,image/jpeg,image/webp,image/gif"
+      style={{ display: 'none' }}
+    />
+  );
+
+  // -------------------------------------------------------------
+  // RENDER: LOGIN SCREEN (Founder Email + OTP)
+  // -------------------------------------------------------------
+  if (!authToken) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#070F1E', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+        <div style={{ width: '100%', maxWidth: 440, background: '#0E1B33', borderRadius: 20, padding: '40px 32px', border: '1px solid #1E3A66', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
+          <div style={{ textAlign: 'center', marginBottom: 28 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'rgba(56, 189, 248, 0.1)', color: '#38BDF8', padding: '6px 14px', borderRadius: 20, fontSize: 12, fontWeight: 700, marginBottom: 12, border: '1px solid rgba(56, 189, 248, 0.2)' }}>
+              ⚡ VISASRA DEV STUDIO
+            </div>
+            <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 6px', color: '#FFFFFF', letterSpacing: '-0.5px' }}>
+              Master Studio Access
+            </h1>
+            <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+              Founder-only catalog, banner &amp; asset management console
+            </p>
+          </div>
+
+          {authError && (
+            <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #EF4444', color: '#FCA5A5', padding: '10px 14px', borderRadius: 10, fontSize: 13, marginBottom: 20, textAlign: 'center' }}>
+              {authError}
+            </div>
+          )}
+
+          {loginStep === 'email' ? (
+            <form onSubmit={handleSendOtp}>
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 8, textTransform: 'uppercase' }}>
+                  Founder Email
+                </label>
+                <input
+                  type="email"
+                  value={founderEmail}
+                  onChange={(e) => setFounderEmail(e.target.value)}
+                  placeholder="hareharannagula@gmail.com"
+                  required
+                  style={{ width: '100%', padding: '14px 16px', borderRadius: 12, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 15, outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                style={{ width: '100%', padding: '14px', borderRadius: 12, background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)', color: '#FFFFFF', border: 'none', fontSize: 15, fontWeight: 700, cursor: 'pointer', transition: 'opacity 0.2s' }}
+              >
+                {authLoading ? 'Sending Security Code...' : 'Send Access Code →'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp}>
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                    6-Digit Access Code
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => { setLoginStep('email'); setAuthError(''); }}
+                    style={{ background: 'none', border: 'none', color: '#38BDF8', fontSize: 12, cursor: 'pointer', padding: 0 }}
+                  >
+                    Change Email
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otpInput}
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="123456"
+                  required
+                  style={{ width: '100%', padding: '14px 16px', borderRadius: 12, background: '#070F1E', border: '1px solid #38BDF8', color: '#FFFFFF', fontSize: 24, letterSpacing: 8, textAlign: 'center', outline: 'none', boxSizing: 'border-box', fontWeight: 800 }}
+                />
+                <p style={{ fontSize: 12, color: '#64748B', marginTop: 8, textAlign: 'center' }}>
+                  Sent to <b>{founderEmail}</b>
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                style={{ width: '100%', padding: '14px', borderRadius: 12, background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)', color: '#FFFFFF', border: 'none', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {authLoading ? 'Verifying...' : 'Unlock Dev Studio 🔓'}
+              </button>
+            </form>
+          )}
+
+          <div style={{ textAlign: 'center', marginTop: 24, fontSize: 11, color: '#475569' }}>
+            🔒 Confidential Master Console &bull; Visasra Technologies
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------
+  // RENDER: MASTER STUDIO COCKPIT (AUTHENTICATED)
+  // -------------------------------------------------------------
+  return (
+    <div style={{ minHeight: '100vh', background: '#070F1E', color: '#F8FAFC', fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+      {renderHiddenFileInput()}
+
+      {/* Studio Header Bar */}
+      <header style={{ background: '#0B1528', borderBottom: '1px solid #1E3A66', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, position: 'sticky', top: 0, zIndex: 40 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#22C55E', boxShadow: '0 0 10px #22C55E' }} />
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#FFFFFF', letterSpacing: '-0.3px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>VISASRA MASTER STUDIO</span>
+              <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', fontWeight: 800 }}>
+                /dev console
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: '#64748B' }}>
+              Connected as <b>{founderEmail}</b> &bull; Live Database Mode
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            onClick={() => triggerUploadFor('raw')}
+            disabled={uploadingImage}
+            style={{ padding: '8px 14px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            {uploadingImage ? 'Uploading...' : '☁️ Quick Upload Media'}
+          </button>
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', color: '#BAE6FD', textDecoration: 'none', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            Open Store ↗
+          </a>
+          <button
+            onClick={handleLogout}
+            style={{ padding: '8px 14px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.15)', color: '#FCA5A5', border: '1px solid rgba(239, 68, 68, 0.3)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Exit Studio
+          </button>
+        </div>
+      </header>
+
+      {/* Studio Navigation Tabs */}
+      <nav style={{ background: '#0E1B33', borderBottom: '1px solid #1E3A66', padding: '0 24px', display: 'flex', gap: 6, overflowX: 'auto' }}>
+        {[
+          { id: 'banners', label: `🖼️ Banners & Promos (${banners.length})` },
+          { id: 'categories', label: `📂 Categories (${categories.length})` },
+          { id: 'products', label: `🛍️ Products (${products.length})` },
+          { id: 'media', label: `📸 All Images Gallery (${media.length})` },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as any)}
+            style={{
+              padding: '16px 20px',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === tab.id ? '3px solid #38BDF8' : '3px solid transparent',
+              color: activeTab === tab.id ? '#38BDF8' : '#94A3B8',
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Main Studio Body */}
+      <main style={{ padding: '24px', maxWidth: 1400, margin: '0 auto' }}>
+        {dataLoading && (
+          <div style={{ textAlign: 'center', padding: '20px', color: '#38BDF8', fontSize: 14, fontWeight: 700 }}>
+            Syncing live database with Supabase...
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* TAB 1: BANNERS & HERO PROMOS (LAPTOP & MOBILE DUAL PREVIEW) */}
+        {/* ------------------------------------------------------------- */}
+        {activeTab === 'banners' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  Homepage Banners &amp; Visual Promos
+                </h2>
+                <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+                  Manage widescreen laptop and vertical mobile hero displays with instant toggling.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingBanner(null);
+                  setBannerForm({ title: '', desktopImage: '', mobileImage: '', linkUrl: '', isActive: true, sortOrder: banners.length, tag: '' });
+                  setBannerModalOpen(true);
+                }}
+                style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                + Add New Banner
+              </button>
+            </div>
+
+            {banners.length === 0 ? (
+              <div style={{ background: '#0E1B33', borderRadius: 16, padding: '60px 20px', textAlign: 'center', border: '1px solid #1E3A66' }}>
+                <div style={{ fontSize: 40, marginBottom: 12 }}>🖼️</div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: '#FFFFFF', marginBottom: 6 }}>No Dynamic Banners Configured Yet</div>
+                <p style={{ fontSize: 13, color: '#94A3B8', maxWidth: 440, margin: '0 auto 20px' }}>
+                  Click &quot;Add New Banner&quot; above to upload your first widescreen laptop and mobile banners.
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(460px, 1fr))', gap: 24 }}>
+                {banners.map((b) => (
+                  <div key={b.id} style={{ background: '#0E1B33', borderRadius: 16, border: b.isActive ? '1px solid #1E3A66' : '1px dashed #334155', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    {/* Dual Preview Box: Laptop Top, Mobile Beside */}
+                    <div style={{ position: 'relative', background: '#070F1E', borderBottom: '1px solid #1E3A66', height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                      <img
+                        src={b.desktopImage}
+                        alt={b.title}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                      <div style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6 }}>
+                        💻 Laptop View (21:9)
+                      </div>
+                      <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 6 }}>
+                        {b.tag && (
+                          <span style={{ background: '#F59E0B', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase' }}>
+                            {b.tag}
+                          </span>
+                        )}
+                        <span style={{ background: b.isActive ? '#22C55E' : '#64748B', color: '#fff', fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 6 }}>
+                          {b.isActive ? 'ACTIVE' : 'OFFLINE'}
+                        </span>
+                      </div>
+
+                      {/* Small mobile preview overlay */}
+                      {b.mobileImage && (
+                        <div style={{ position: 'absolute', bottom: 10, right: 10, width: 60, height: 90, borderRadius: 8, overflow: 'hidden', border: '2px solid #38BDF8', boxShadow: '0 4px 10px rgba(0,0,0,0.6)' }} title="Mobile Crop Preview">
+                          <img src={b.mobileImage} alt="Mobile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Banner Info & Actions */}
+                    <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div>
+                          <h3 style={{ fontSize: 16, fontWeight: 800, color: '#FFFFFF', margin: '0 0 4px' }}>{b.title}</h3>
+                          <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                            Link: <code style={{ color: '#38BDF8' }}>{b.linkUrl || 'None'}</code>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>#{b.sortOrder}</span>
+                      </div>
+
+                      <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
+                        <button
+                          onClick={() => handleToggleBannerActive(b)}
+                          style={{ padding: '6px 12px', borderRadius: 8, background: b.isActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)', color: b.isActive ? '#FCA5A5' : '#86EFAC', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          {b.isActive ? 'Pause Banner' : 'Activate Live'}
+                        </button>
+
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            onClick={() => {
+                              setEditingBanner(b);
+                              setBannerForm({
+                                title: b.title,
+                                desktopImage: b.desktopImage,
+                                mobileImage: b.mobileImage || '',
+                                linkUrl: b.linkUrl || '',
+                                isActive: b.isActive,
+                                sortOrder: b.sortOrder,
+                                tag: b.tag || '',
+                              });
+                              setBannerModalOpen(true);
+                            }}
+                            style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBanner(b.id, b.title)}
+                            style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* TAB 2: CATEGORIES & COLLECTIONS MANAGER */}
+        {/* ------------------------------------------------------------- */}
+        {activeTab === 'categories' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  Categories &amp; Seasonal Collections
+                </h2>
+                <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+                  Create, edit, reorder, or delete store categories. Changes reflect immediately on customer app.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryForm({ name: '', slug: '', image: '', sort: categories.length });
+                  setCategoryModalOpen(true);
+                }}
+                style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                + Create New Category
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20 }}>
+              {categories.map((c) => (
+                <div key={c.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
+                    <img src={c.image} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <span style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 6 }}>
+                      {c.productCount} products
+                    </span>
+                  </div>
+
+                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 800, color: '#FFFFFF', margin: 0 }}>{c.name}</h3>
+                    <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                      Slug: <code style={{ color: '#38BDF8' }}>/categories?cat={c.slug}</code>
+                    </div>
+
+                    <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <button
+                        onClick={() => {
+                          setEditingCategory(c);
+                          setCategoryForm({ name: c.name, slug: c.slug, image: c.image, sort: c.sort });
+                          setCategoryModalOpen(true);
+                        }}
+                        style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCategory(c)}
+                        style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* TAB 3: PRODUCTS & SOURCING MANAGER */}
+        {/* ------------------------------------------------------------- */}
+        {activeTab === 'products' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  Products &amp; Catalog Items
+                </h2>
+                <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+                  Manage individual catalog products, budget ranges, and photos.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingProduct(null);
+                  setProductForm({
+                    name: '',
+                    categoryId: categories[0]?.id || '',
+                    estMin: 500,
+                    estMax: 1500,
+                    price: 500,
+                    image: '',
+                    tag: '',
+                    description: '',
+                  });
+                  setProductModalOpen(true);
+                }}
+                style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                + Add Product
+              </button>
+            </div>
+
+            {/* Filters Bar */}
+            <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+              <select
+                value={selectedCatFilter}
+                onChange={(e) => setSelectedCatFilter(e.target.value)}
+                style={{ padding: '10px 14px', borderRadius: 10, background: '#0E1B33', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, fontWeight: 600, outline: 'none' }}
+              >
+                <option value="all">All Categories ({products.length})</option>
+                {categories.map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                placeholder="Search products..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{ padding: '10px 14px', borderRadius: 10, background: '#0E1B33', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, minWidth: 260, outline: 'none' }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20 }}>
+              {filteredProducts.map((p) => (
+                <div key={p.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
+                    <img src={p.image} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    {p.tag && (
+                      <span style={{ position: 'absolute', top: 10, left: 10, background: '#F59E0B', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase' }}>
+                        {p.tag}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                    <div style={{ fontSize: 11, color: '#38BDF8', fontWeight: 700 }}>
+                      {p.category?.name || 'Category'}
+                    </div>
+                    <h4 style={{ fontSize: 14, fontWeight: 700, color: '#FFFFFF', margin: 0 }}>
+                      {p.name}
+                    </h4>
+                    <div style={{ fontSize: 13, color: '#22C55E', fontWeight: 800, marginTop: 4 }}>
+                      ₹{p.estMin.toLocaleString('en-IN')} – ₹{p.estMax.toLocaleString('en-IN')}
+                    </div>
+
+                    <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid #1E3A66', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <button
+                        onClick={() => {
+                          setEditingProduct(p);
+                          setProductForm({
+                            name: p.name,
+                            categoryId: p.categoryId,
+                            estMin: p.estMin,
+                            estMax: p.estMax,
+                            price: p.price,
+                            image: p.image,
+                            tag: p.tag || '',
+                            description: p.description || '',
+                          });
+                          setProductModalOpen(true);
+                        }}
+                        style={{ padding: '5px 10px', borderRadius: 6, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteProduct(p)}
+                        style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* TAB 4: ALL IMAGES & MEDIA ASSET GALLERY */}
+        {/* ------------------------------------------------------------- */}
+        {activeTab === 'media' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  Platform Media Library &amp; Asset Viewer
+                </h2>
+                <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
+                  Every banner, category cover, and product image in one master gallery.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <select
+                  value={mediaTypeFilter}
+                  onChange={(e) => setMediaTypeFilter(e.target.value as any)}
+                  style={{ padding: '10px 14px', borderRadius: 10, background: '#0E1B33', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, fontWeight: 600, outline: 'none' }}
+                >
+                  <option value="all">All Image Assets ({media.length})</option>
+                  <option value="banner">Banners Only</option>
+                  <option value="category">Category Covers Only</option>
+                  <option value="product">Product Photos Only</option>
+                </select>
+
+                <button
+                  onClick={() => triggerUploadFor('raw')}
+                  disabled={uploadingImage}
+                  style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {uploadingImage ? 'Uploading...' : '☁️ Upload New Image'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+              {filteredMedia.map((m, idx) => (
+                <div key={idx} style={{ background: '#0E1B33', borderRadius: 12, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  <div
+                    onClick={() => setImagePreviewUrl(m.url)}
+                    style={{ height: 140, background: '#070F1E', cursor: 'pointer', position: 'relative' }}
+                    title="Click to view full resolution"
+                  >
+                    <img src={m.url} alt={m.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: 9.5, fontWeight: 800, padding: '2px 6px', borderRadius: 4, textTransform: 'uppercase' }}>
+                      {m.type}
+                    </span>
+                  </div>
+
+                  <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {m.title}
+                    </div>
+                    {m.extra && (
+                      <div style={{ fontSize: 10.5, color: '#64748B' }}>{m.extra}</div>
+                    )}
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(m.url);
+                        showToast('✓ CDN Link copied to clipboard!');
+                      }}
+                      style={{ marginTop: 6, padding: '6px', borderRadius: 6, background: '#1E3A66', color: '#38BDF8', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Copy Link 📋
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: BANNER CREATOR / EDITOR */}
+      {/* ------------------------------------------------------------- */}
+      {bannerModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 580, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '90vh', overflowY: 'auto' }}>
+            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
+              {editingBanner ? 'Edit Banner' : 'Create New Hero Banner'}
+            </h2>
+
+            <form onSubmit={handleSaveBanner}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                  Banner Title
+                </label>
+                <input
+                  type="text"
+                  value={bannerForm.title}
+                  onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
+                  placeholder="e.g. Diwali Handloom Special"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              {/* Desktop Image Upload & URL */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                    💻 Desktop / Laptop Image (Widescreen 21:9 or 16:9)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => triggerUploadFor('banner_desktop')}
+                    disabled={uploadingImage}
+                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Upload File
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={bannerForm.desktopImage}
+                  onChange={(e) => setBannerForm({ ...bannerForm, desktopImage: e.target.value })}
+                  placeholder="https://... or upload above"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                />
+                {bannerForm.desktopImage && (
+                  <div style={{ marginTop: 8, height: 110, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={bannerForm.desktopImage} alt="Desktop preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                )}
+              </div>
+
+              {/* Mobile Image Upload & URL */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                    📱 Mobile Screen Crop (Optional)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => triggerUploadFor('banner_mobile')}
+                    disabled={uploadingImage}
+                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Upload File
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={bannerForm.mobileImage}
+                  onChange={(e) => setBannerForm({ ...bannerForm, mobileImage: e.target.value })}
+                  placeholder="Defaults to desktop image if empty"
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                />
+                {bannerForm.mobileImage && (
+                  <div style={{ marginTop: 8, height: 80, width: 60, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={bannerForm.mobileImage} alt="Mobile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                )}
+              </div>
+
+              {/* Destination URL & Badge */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Destination Link URL
+                  </label>
+                  <input
+                    type="text"
+                    value={bannerForm.linkUrl}
+                    onChange={(e) => setBannerForm({ ...bannerForm, linkUrl: e.target.value })}
+                    placeholder="/categories?cat=cookware"
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Badge Tag (e.g. Exclusive)
+                  </label>
+                  <input
+                    type="text"
+                    value={bannerForm.tag}
+                    onChange={(e) => setBannerForm({ ...bannerForm, tag: e.target.value })}
+                    placeholder="Festive, Trending..."
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => setBannerModalOpen(false)}
+                  style={{ padding: '10px 18px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '10px 22px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {editingBanner ? 'Save Changes' : 'Create Banner Live'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: CATEGORY CREATOR / EDITOR */}
+      {/* ------------------------------------------------------------- */}
+      {categoryModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 500, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66' }}>
+            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
+              {editingCategory ? 'Edit Category' : 'Create New Category'}
+            </h2>
+
+            <form onSubmit={handleSaveCategory}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                  Category Name
+                </label>
+                <input
+                  type="text"
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  placeholder="e.g. Pooja &amp; Festive Essentials"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                    Category Cover Image
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => triggerUploadFor('category')}
+                    disabled={uploadingImage}
+                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Upload File
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={categoryForm.image}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, image: e.target.value })}
+                  placeholder="https://... or upload above"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                />
+                {categoryForm.image && (
+                  <div style={{ marginTop: 8, height: 100, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={categoryForm.image} alt="Category preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => setCategoryModalOpen(false)}
+                  style={{ padding: '10px 18px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '10px 22px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {editingCategory ? 'Save Changes' : 'Create Category Live'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: PRODUCT CREATOR / EDITOR */}
+      {/* ------------------------------------------------------------- */}
+      {productModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 520, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '90vh', overflowY: 'auto' }}>
+            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
+              {editingProduct ? 'Edit Product' : 'Add New Product'}
+            </h2>
+
+            <form onSubmit={handleSaveProduct}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                  Product Title
+                </label>
+                <input
+                  type="text"
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                  placeholder="e.g. Prestige 3L Pressure Cooker"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                  Category
+                </label>
+                <select
+                  value={productForm.categoryId}
+                  onChange={(e) => setProductForm({ ...productForm, categoryId: e.target.value })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                >
+                  {categories.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Price Range */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    ₹ Min Estimated Price
+                  </label>
+                  <input
+                    type="number"
+                    value={productForm.estMin}
+                    onChange={(e) => setProductForm({ ...productForm, estMin: Number(e.target.value) })}
+                    required
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    ₹ Max Estimated Price
+                  </label>
+                  <input
+                    type="number"
+                    value={productForm.estMax}
+                    onChange={(e) => setProductForm({ ...productForm, estMax: Number(e.target.value) })}
+                    required
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              {/* Product Photo */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                    Product Photo
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => triggerUploadFor('product')}
+                    disabled={uploadingImage}
+                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Upload File
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={productForm.image}
+                  onChange={(e) => setProductForm({ ...productForm, image: e.target.value })}
+                  placeholder="https://... or upload above"
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                />
+                {productForm.image && (
+                  <div style={{ marginTop: 8, height: 100, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={productForm.image} alt="Product preview" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => setProductModalOpen(false)}
+                  style={{ padding: '10px 18px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '10px 22px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {editingProduct ? 'Save Changes' : 'Create Product Live'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: IMAGE PREVIEW FULL SIZE */}
+      {/* ------------------------------------------------------------- */}
+      {imagePreviewUrl && (
+        <div
+          onClick={() => setImagePreviewUrl(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 70, padding: 20 }}
+        >
+          <div style={{ maxWidth: '90vw', maxHeight: '90vh', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+            <img src={imagePreviewUrl} alt="Full resolution" style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: 12, boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(imagePreviewUrl);
+                  showToast('✓ Link copied to clipboard!');
+                }}
+                style={{ padding: '8px 16px', borderRadius: 8, background: '#0284C7', color: '#fff', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Copy Direct Image URL
+              </button>
+              <button
+                onClick={() => setImagePreviewUrl(null)}
+                style={{ padding: '8px 16px', borderRadius: 8, background: '#334155', color: '#fff', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Close ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Toast Notification */}
+      {toast && (
+        <div style={{
+          position: 'fixed',
+          bottom: 24,
+          right: 24,
+          background: toast.type === 'success' ? '#065F46' : '#991B1B',
+          color: '#FFFFFF',
+          padding: '12px 20px',
+          borderRadius: 12,
+          fontSize: 13.5,
+          fontWeight: 700,
+          boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+          zIndex: 80,
+          border: '1px solid rgba(255,255,255,0.2)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+        }}>
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}

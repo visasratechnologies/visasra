@@ -249,3 +249,107 @@ export async function getWorkerFromRequest(req: Request): Promise<WorkerTokenPay
     return null;
   }
 }
+
+export interface FounderTokenPayload {
+  email: string;
+  role: 'founder_master';
+  iat?: number;
+  exp?: number;
+}
+
+export const FOUNDER_WHITELIST = [
+  'hareharannagula@gmail.com',
+  'visasratechnologies@gmail.com',
+  'hare.insurence@gmail.com',
+];
+
+/**
+ * Signs a cryptographic JWT token for Founder Master Studio
+ */
+export function signFounderToken(
+  payload: Omit<FounderTokenPayload, 'iat' | 'exp'>,
+  expiresInSeconds = 30 * 24 * 60 * 60
+): string {
+  const secret = getJwtSecret();
+  const header = { alg: 'HS256', typ: 'JWT' };
+  const now = Math.floor(Date.now() / 1000);
+  const fullPayload: FounderTokenPayload = {
+    ...payload,
+    iat: now,
+    exp: now + expiresInSeconds,
+  };
+
+  const encodedHeader = base64UrlEncode(JSON.stringify(header));
+  const encodedPayload = base64UrlEncode(JSON.stringify(fullPayload));
+  const data = `${encodedHeader}.${encodedPayload}`;
+
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(data)
+    .digest('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+
+  return `${data}.${signature}`;
+}
+
+export function verifyFounderToken(token: string): FounderTokenPayload | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+
+    const [encodedHeader, encodedPayload, signature] = parts;
+    const secret = getJwtSecret();
+    const data = `${encodedHeader}.${encodedPayload}`;
+
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(data)
+      .digest('base64')
+      .replace(/=/g, '')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
+
+    if (
+      signature.length !== expectedSignature.length ||
+      !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature))
+    ) {
+      return null;
+    }
+
+    const payload: FounderTokenPayload = JSON.parse(base64UrlDecode(encodedPayload));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp < now) return null;
+    if (payload.role !== 'founder_master') return null;
+    if (!FOUNDER_WHITELIST.map(e => e.toLowerCase()).includes(payload.email.toLowerCase())) return null;
+
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function getFounderFromRequest(req: Request): Promise<FounderTokenPayload | null> {
+  try {
+    let token = '';
+
+    const authHeader = req.headers.get('authorization') || '';
+    if (authHeader.startsWith('Bearer ')) {
+      token = authHeader.substring(7).trim();
+    }
+
+    if (!token) {
+      const cookieHeader = req.headers.get('cookie') || '';
+      const match = cookieHeader.match(/visasra_dev_founder_token=([^;]+)/);
+      if (match) {
+        token = decodeURIComponent(match[1].trim());
+      }
+    }
+
+    if (!token) return null;
+    return verifyFounderToken(token);
+  } catch {
+    return null;
+  }
+}

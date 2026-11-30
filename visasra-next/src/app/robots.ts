@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/api/', '/worker/'],
+        disallow: ['/admin/', '/api/', '/worker/', '/dev/'],
       },
     ],
     sitemap: 'https://www.visasra.com/sitemap.xml',
