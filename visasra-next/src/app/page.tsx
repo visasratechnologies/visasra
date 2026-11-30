@@ -2641,7 +2641,11 @@ export default function CustomerApp() {
                   <div className="cat-page-grid" id="catPageGrid">
                     {(() => {
                       const filtered = categories.filter(c => {
-                        if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') return true;
+                        const isSpecial = Boolean(c.group && c.group !== 'general');
+                        // Standard Store Categories are shown under normal store view
+                        if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') {
+                          return !isSpecial;
+                        }
                         const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim());
                         if (cGroups.includes(activeCategoryFilter.toLowerCase())) return true;
                         if (activeCategoryFilter === 'festivals') {

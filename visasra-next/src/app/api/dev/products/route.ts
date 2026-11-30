@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getFounderFromRequest } from '@/lib/jwt';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function GET(req: Request) {
   try {
@@ -11,7 +15,7 @@ export async function GET(req: Request) {
       where: categoryId ? { categoryId } : undefined,
       include: {
         category: {
-          select: { id: true, name: true, slug: true },
+          select: { id: true, name: true, slug: true, group: true },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, categoryId, price, estMin, estMax, image, description, tag, unit } = body;
+    const { name, categoryId, price, estMin, estMax, image, description, tag, unit, types } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json({ error: 'Product name is required' }, { status: 400 });
@@ -66,8 +70,15 @@ export async function POST(req: Request) {
         description: description ? String(description).trim() : null,
         tag: tag ? String(tag).trim() : null,
         unit: unit || 'piece',
+        types: types !== undefined ? types : null,
       },
     });
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, product });
   } catch (err: unknown) {
@@ -85,7 +96,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, name, categoryId, price, estMin, estMax, image, description, tag, unit } = body;
+    const { id, name, categoryId, price, estMin, estMax, image, description, tag, unit, types } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
@@ -101,11 +112,18 @@ export async function PUT(req: Request) {
     if (description !== undefined) updateData.description = description ? String(description).trim() : null;
     if (tag !== undefined) updateData.tag = tag ? String(tag).trim() : null;
     if (unit !== undefined) updateData.unit = unit;
+    if (types !== undefined) updateData.types = types;
 
     const product = await prisma.productCatalog.update({
       where: { id },
       data: updateData,
     });
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, product });
   } catch (err: unknown) {
@@ -132,6 +150,12 @@ export async function DELETE(req: Request) {
     await prisma.productCatalog.delete({
       where: { id },
     });
+
+    try {
+      revalidatePath('/', 'page');
+      revalidatePath('/dev', 'page');
+      revalidatePath('/api/categories');
+    } catch {}
 
     return NextResponse.json({ success: true, message: 'Product deleted successfully' });
   } catch (err: unknown) {

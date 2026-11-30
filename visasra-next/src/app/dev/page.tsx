@@ -53,7 +53,7 @@ interface Product {
   id: string;
   name: string;
   categoryId: string;
-  category?: { name: string; slug: string };
+  category?: { name: string; slug: string; group?: string };
   price: number;
   estMin: number;
   estMax: number;
@@ -61,6 +61,7 @@ interface Product {
   description?: string | null;
   tag?: string | null;
   unit?: string | null;
+  types?: Array<{ name: string; mid?: number; high?: number; image?: string }> | null;
 }
 
 interface MediaItem {
@@ -171,7 +172,17 @@ export default function DevPortalPage() {
 
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [productForm, setProductForm] = useState({
+  const [productForm, setProductForm] = useState<{
+    name: string;
+    categoryId: string;
+    estMin: number;
+    estMax: number;
+    price: number;
+    image: string;
+    tag: string;
+    description: string;
+    types: Array<{ name: string; mid: number; high: number; image?: string }>;
+  }>({
     name: '',
     categoryId: '',
     estMin: 500,
@@ -180,7 +191,10 @@ export default function DevPortalPage() {
     image: '',
     tag: '',
     description: '',
+    types: [],
   });
+  const [expandedSpecialHierarchy, setExpandedSpecialHierarchy] = useState<string | null>(null);
+  const [categoryGroupFilter, setCategoryGroupFilter] = useState<string>('all');
 
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -580,6 +594,33 @@ export default function DevPortalPage() {
   };
 
   // Category Operations
+  const handleOpenCategoryModal = (cat?: Category, defaultGroup?: string) => {
+    if (cat) {
+      setEditingCategory(cat);
+      setCategoryForm({
+        name: cat.name,
+        slug: cat.slug,
+        image: cat.image,
+        bannerImage: cat.bannerImage || '',
+        bannerMobileImage: cat.bannerMobileImage || '',
+        group: cat.group || 'general',
+        sort: cat.sort,
+      });
+    } else {
+      setEditingCategory(null);
+      setCategoryForm({
+        name: '',
+        slug: '',
+        image: '',
+        bannerImage: '',
+        bannerMobileImage: '',
+        group: defaultGroup || 'general',
+        sort: categories.length + 1,
+      });
+    }
+    setCategoryModalOpen(true);
+  };
+
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!categoryForm.name.trim() || !categoryForm.image.trim()) {
@@ -632,6 +673,42 @@ export default function DevPortalPage() {
   };
 
   // Product Operations
+  const handleOpenProductModal = (prod?: Product, defaultCategoryId?: string) => {
+    if (prod) {
+      setEditingProduct(prod);
+      setProductForm({
+        name: prod.name,
+        categoryId: prod.categoryId,
+        estMin: prod.estMin,
+        estMax: prod.estMax,
+        price: prod.price || prod.estMin,
+        image: prod.image,
+        tag: prod.tag || '',
+        description: prod.description || '',
+        types: Array.isArray(prod.types) ? prod.types.map(t => ({
+          name: t.name || '',
+          mid: Number(t.mid) || prod.estMin,
+          high: Number(t.high) || prod.estMax,
+          image: t.image || '',
+        })) : [],
+      });
+    } else {
+      setEditingProduct(null);
+      setProductForm({
+        name: '',
+        categoryId: defaultCategoryId || (categories[0]?.id || ''),
+        estMin: 500,
+        estMax: 1500,
+        price: 500,
+        image: '',
+        tag: '',
+        description: '',
+        types: [],
+      });
+    }
+    setProductModalOpen(true);
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name.trim() || !productForm.categoryId || !productForm.image.trim()) {
@@ -1170,7 +1247,182 @@ export default function DevPortalPage() {
                         Delete
                       </button>
                     </div>
+
+                    {/* Expand Hierarchy Manager Button */}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSpecialHierarchy(expandedSpecialHierarchy === sc.id ? null : sc.id)}
+                      style={{
+                        marginTop: 10,
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        background: expandedSpecialHierarchy === sc.id ? 'rgba(56, 189, 248, 0.2)' : '#070F1E',
+                        border: expandedSpecialHierarchy === sc.id ? '1px solid #38BDF8' : '1px solid #1E3A66',
+                        color: expandedSpecialHierarchy === sc.id ? '#38BDF8' : '#94A3B8',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>🌲 Manage Subcategories &amp; Sub-Products</span>
+                      </span>
+                      <span>{expandedSpecialHierarchy === sc.id ? '▲ Close' : '▼ Manage'}</span>
+                    </button>
                   </div>
+
+                  {/* Expandable Hierarchy Section */}
+                  {expandedSpecialHierarchy === sc.id && (() => {
+                    const linkedCats = categories.filter(c => {
+                      if (!c.group) return false;
+                      const groups = c.group.split(',').map(g => g.trim().toLowerCase());
+                      return groups.includes(sc.slug.toLowerCase());
+                    });
+
+                    return (
+                      <div style={{ background: '#050B14', borderTop: '2px solid #38BDF8', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid #1E3A66', paddingBottom: 8 }}>
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF' }}>
+                              Categories in {sc.title} ({linkedCats.length})
+                            </div>
+                            <div style={{ fontSize: 10.5, color: '#94A3B8' }}>
+                              Separate from normal general catalog
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCategoryModal(undefined, sc.slug)}
+                            style={{ padding: '5px 10px', borderRadius: 6, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            + Add Category
+                          </button>
+                        </div>
+
+                        {linkedCats.length === 0 ? (
+                          <div style={{ textAlign: 'center', padding: '16px 8px', color: '#64748B' }}>
+                            <div style={{ fontSize: 11.5, marginBottom: 8 }}>No categories in this special collection yet.</div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCategoryModal(undefined, sc.slug)}
+                              style={{ padding: '5px 12px', borderRadius: 6, background: '#1E3A66', color: '#38BDF8', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              + Create First Category
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {linkedCats.map(cat => {
+                              const catProducts = products.filter(p => p.categoryId === cat.id);
+                              return (
+                                <div key={cat.id} style={{ background: '#0E1B33', borderRadius: 8, border: '1px solid #1E3A66', padding: 10 }}>
+                                  {/* Category Header */}
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <img
+                                        src={cat.image || '/images/placeholders/placeholder-category.svg'}
+                                        alt={cat.name}
+                                        style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover' }}
+                                      />
+                                      <div>
+                                        <div style={{ fontSize: 12.5, fontWeight: 800, color: '#FFFFFF' }}>{cat.name}</div>
+                                        <div style={{ fontSize: 10, color: '#64748B' }}>
+                                          Slug: <code>{cat.slug}</code> · {catProducts.length} sub-items
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 5 }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenProductModal(undefined, cat.id)}
+                                        style={{ padding: '3px 8px', borderRadius: 5, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                                      >
+                                        + Add Sub-Item
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenCategoryModal(cat)}
+                                        style={{ padding: '3px 6px', borderRadius: 5, background: '#1E3A66', color: '#94A3B8', border: 'none', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                                      >
+                                        ✏️
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Subcategories / Products inside Category */}
+                                  {catProducts.length > 0 ? (
+                                    <div style={{ background: '#070F1E', borderRadius: 6, padding: 6, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                      {catProducts.map(prod => {
+                                        const prodVarieties = Array.isArray(prod.types) ? prod.types : [];
+                                        return (
+                                          <div
+                                            key={prod.id}
+                                            style={{
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'space-between',
+                                              padding: '5px 7px',
+                                              borderRadius: 5,
+                                              background: '#0E1B33',
+                                              border: '1px solid #1E3A66',
+                                              flexWrap: 'wrap',
+                                              gap: 4,
+                                            }}
+                                          >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                                              <img
+                                                src={prod.image || '/images/placeholders/placeholder-item.svg'}
+                                                alt={prod.name}
+                                                style={{ width: 24, height: 24, borderRadius: 4, objectFit: 'cover' }}
+                                              />
+                                              <div>
+                                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#FFFFFF' }}>{prod.name}</div>
+                                                <div style={{ fontSize: 10, color: '#94A3B8' }}>
+                                                  ₹{prod.estMin} – ₹{prod.estMax}
+                                                  {prodVarieties.length > 0 && (
+                                                    <span style={{ marginLeft: 6, color: '#38BDF8', fontWeight: 700 }}>
+                                                      ({prodVarieties.length} varieties / sub-products)
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            </div>
+                                            <div style={{ display: 'flex', gap: 4 }}>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenProductModal(prod)}
+                                                style={{ padding: '2px 6px', borderRadius: 4, background: '#1E3A66', color: '#38BDF8', border: 'none', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                              >
+                                                ✏️ Varieties
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleDeleteProduct(prod)}
+                                                style={{ padding: '2px 5px', borderRadius: 4, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                              >
+                                                ✕
+                                              </button>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div style={{ fontSize: 10.5, color: '#64748B', fontStyle: 'italic', padding: '3px 4px' }}>
+                                      No subcategories / products yet. Click &quot;+ Add Sub-Item&quot; above.
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -1246,11 +1498,7 @@ export default function DevPortalPage() {
                 </div>
 
                 <button
-                  onClick={() => {
-                    setEditingCategory(null);
-                    setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', bannerMobileImage: '', group: 'general', sort: categories.length });
-                    setCategoryModalOpen(true);
-                  }}
+                  onClick={() => handleOpenCategoryModal()}
                   style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 >
                   + Create New Category
@@ -1258,8 +1506,69 @@ export default function DevPortalPage() {
               </div>
             </div>
 
+            {/* Filter Pills for Categories */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setCategoryGroupFilter('all')}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: categoryGroupFilter === 'all' ? '#0284C7' : '#0E1B33',
+                  color: categoryGroupFilter === 'all' ? '#FFFFFF' : '#94A3B8',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                All Categories ({categories.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryGroupFilter('general')}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: categoryGroupFilter === 'general' ? '#0284C7' : '#0E1B33',
+                  color: categoryGroupFilter === 'general' ? '#FFFFFF' : '#94A3B8',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                📦 Standard Catalog ({categories.filter(c => !c.group || c.group === 'general').length})
+              </button>
+              {specialCategories.map(sc => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => setCategoryGroupFilter(sc.slug)}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: categoryGroupFilter === sc.slug ? '#0284C7' : '#0E1B33',
+                    color: categoryGroupFilter === sc.slug ? '#FFFFFF' : '#94A3B8',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🌟 {sc.title} ({categories.filter(c => c.group && c.group.split(',').map(s=>s.trim().toLowerCase()).includes(sc.slug.toLowerCase())).length})
+                </button>
+              ))}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: studioCategoryView === 'banners' ? 'repeat(auto-fill, minmax(360px, 1fr))' : 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
-              {categories.map((c) => (
+              {categories
+                .filter(c => {
+                  if (categoryGroupFilter === 'all') return true;
+                  if (categoryGroupFilter === 'general') return !c.group || c.group === 'general';
+                  return c.group && c.group.split(',').map(s => s.trim().toLowerCase()).includes(categoryGroupFilter.toLowerCase());
+                })
+                .map((c) => (
                 <div key={c.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   {/* BOTH VIEWS TOGETHER */}
                   {studioCategoryView === 'both' && (
@@ -1330,6 +1639,18 @@ export default function DevPortalPage() {
                       Slug: <code style={{ color: '#38BDF8' }}>/categories?cat={c.slug}</code>
                     </div>
 
+                    <div style={{ marginTop: 2, marginBottom: 4 }}>
+                      {(!c.group || c.group === 'general') ? (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#1E3A66', color: '#94A3B8' }}>
+                          📦 Standard Catalog Category
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', border: '1px solid #0284C7' }}>
+                          🌟 Special: {c.group}
+                        </span>
+                      )}
+                    </div>
+
                     <div style={{ fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
                       <div style={{ color: c.bannerImage ? '#10B981' : '#64748B', display: 'flex', alignItems: 'center', gap: 5 }}>
                         <span>💻 Laptop Banner:</span>
@@ -1355,20 +1676,7 @@ export default function DevPortalPage() {
 
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
-                          onClick={() => {
-                            setEditingCategory(c);
-                            setCategoryForm({
-                              name: c.name,
-                              slug: c.slug,
-                              image: c.image,
-                              bannerImage: c.bannerImage || '',
-                              bannerMobileImage: c.bannerMobileImage || '',
-                              group: c.group || 'general',
-                              sort: c.sort,
-                            });
-                            setCategoryPreviewView('both');
-                            setCategoryModalOpen(true);
-                          }}
+                          onClick={() => handleOpenCategoryModal(c)}
                           style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                         >
                           Edit
@@ -1403,20 +1711,7 @@ export default function DevPortalPage() {
                 </p>
               </div>
               <button
-                onClick={() => {
-                  setEditingProduct(null);
-                  setProductForm({
-                    name: '',
-                    categoryId: categories[0]?.id || '',
-                    estMin: 500,
-                    estMax: 1500,
-                    price: 500,
-                    image: '',
-                    tag: '',
-                    description: '',
-                  });
-                  setProductModalOpen(true);
-                }}
+                onClick={() => handleOpenProductModal()}
                 style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
                 + Add Product
@@ -1470,20 +1765,7 @@ export default function DevPortalPage() {
 
                     <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid #1E3A66', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                       <button
-                        onClick={() => {
-                          setEditingProduct(p);
-                          setProductForm({
-                            name: p.name,
-                            categoryId: p.categoryId,
-                            estMin: p.estMin,
-                            estMax: p.estMax,
-                            price: p.price,
-                            image: p.image,
-                            tag: p.tag || '',
-                            description: p.description || '',
-                          });
-                          setProductModalOpen(true);
-                        }}
+                        onClick={() => handleOpenProductModal(p)}
                         style={{ padding: '5px 10px', borderRadius: 6, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                       >
                         Edit
@@ -2872,6 +3154,162 @@ export default function DevPortalPage() {
                 {productForm.image && (
                   <div style={{ marginTop: 8, height: 100, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
                     <img src={productForm.image} alt="Product preview" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  </div>
+                )}
+              </div>
+
+              {/* ================= VARIETIES / SUB-PRODUCTS MANAGER ================= */}
+              <div style={{ marginBottom: 16, background: '#070F1E', padding: 14, borderRadius: 10, border: '1px solid #1E3A66' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      ✨ Sub-Products &amp; Varieties ({productForm.types.length})
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductForm(prev => ({
+                        ...prev,
+                        types: [
+                          ...prev.types,
+                          {
+                            name: '',
+                            mid: prev.estMin || 500,
+                            high: prev.estMax || 1000,
+                            image: '',
+                          },
+                        ],
+                      }));
+                    }}
+                    style={{
+                      background: '#0284C7',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + Add Variety / Sub-Product
+                  </button>
+                </div>
+                <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 10px', lineHeight: 1.4 }}>
+                  Add specific styles, sizes, or varieties for this subcategory (e.g. 5-Face Diya, Clay Diya, Frying Pan 24cm).
+                </p>
+
+                {productForm.types.length === 0 ? (
+                  <div style={{ fontSize: 11, color: '#64748B', fontStyle: 'italic', padding: '6px 0' }}>
+                    No varieties added yet. Tap "+ Add Variety / Sub-Product" to add sub-products.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 220, overflowY: 'auto', paddingRight: 4 }}>
+                    {productForm.types.map((v, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          background: '#0E1B33',
+                          border: '1px solid #1E3A66',
+                          borderRadius: 8,
+                          padding: 8,
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 75px 75px 28px',
+                          gap: 6,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <input
+                          type="text"
+                          value={v.name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setProductForm(prev => {
+                              const updated = [...prev.types];
+                              updated[idx] = { ...updated[idx], name: val };
+                              return { ...prev, types: updated };
+                            });
+                          }}
+                          placeholder="Sub-product / Variety Name"
+                          required
+                          style={{
+                            padding: '6px 8px',
+                            borderRadius: 6,
+                            background: '#070F1E',
+                            border: '1px solid #1E3A66',
+                            color: '#FFFFFF',
+                            fontSize: 12,
+                            outline: 'none',
+                          }}
+                        />
+                        <input
+                          type="number"
+                          value={v.mid}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setProductForm(prev => {
+                              const updated = [...prev.types];
+                              updated[idx] = { ...updated[idx], mid: val };
+                              return { ...prev, types: updated };
+                            });
+                          }}
+                          placeholder="₹ Min"
+                          style={{
+                            padding: '6px 8px',
+                            borderRadius: 6,
+                            background: '#070F1E',
+                            border: '1px solid #1E3A66',
+                            color: '#FFFFFF',
+                            fontSize: 12,
+                            outline: 'none',
+                          }}
+                        />
+                        <input
+                          type="number"
+                          value={v.high}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setProductForm(prev => {
+                              const updated = [...prev.types];
+                              updated[idx] = { ...updated[idx], high: val };
+                              return { ...prev, types: updated };
+                            });
+                          }}
+                          placeholder="₹ Max"
+                          style={{
+                            padding: '6px 8px',
+                            borderRadius: 6,
+                            background: '#070F1E',
+                            border: '1px solid #1E3A66',
+                            color: '#FFFFFF',
+                            fontSize: 12,
+                            outline: 'none',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProductForm(prev => ({
+                              ...prev,
+                              types: prev.types.filter((_, i) => i !== idx),
+                            }));
+                          }}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.2)',
+                            color: '#EF4444',
+                            border: 'none',
+                            borderRadius: 6,
+                            padding: '5px',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
