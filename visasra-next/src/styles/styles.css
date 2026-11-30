@@ -8032,8 +8032,15 @@ html.logged-out body {
   padding: 24px 20px;
   background-size: cover;
   background-position: center;
+  background-image: var(--cat-bg-desktop);
   margin-bottom: 20px;
   box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 768px) {
+  .cat-detail-hero {
+    background-image: var(--cat-bg-mobile, var(--cat-bg-desktop)) !important;
+  }
 }
 
 .cat-detail-hero::before {

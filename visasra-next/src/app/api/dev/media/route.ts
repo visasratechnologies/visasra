@@ -14,7 +14,7 @@ export async function GET(req: Request) {
         select: { id: true, title: true, desktopImage: true, mobileImage: true, tag: true, createdAt: true },
       }),
       prisma.category.findMany({
-        select: { id: true, name: true, slug: true, image: true, bannerImage: true },
+        select: { id: true, name: true, slug: true, image: true, bannerImage: true, bannerMobileImage: true },
       }),
       prisma.productCatalog.findMany({
         select: { id: true, name: true, image: true, category: { select: { name: true } } },
@@ -66,9 +66,18 @@ export async function GET(req: Request) {
         mediaList.push({
           url: c.bannerImage,
           type: 'category',
-          title: `${c.name} (Header Banner)`,
+          title: `${c.name} (Laptop Header Banner)`,
           id: c.id,
-          extra: `Category Header Banner · /categories?cat=${c.slug}`,
+          extra: `Category Banner · /categories?cat=${c.slug}`,
+        });
+      }
+      if (c.bannerMobileImage && c.bannerMobileImage !== c.bannerImage && c.bannerMobileImage !== c.image) {
+        mediaList.push({
+          url: c.bannerMobileImage,
+          type: 'category',
+          title: `${c.name} (Mobile Header Banner)`,
+          id: c.id,
+          extra: `Category Mobile Banner · /categories?cat=${c.slug}`,
         });
       }
     });

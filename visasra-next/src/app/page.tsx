@@ -157,6 +157,7 @@ interface Category {
   name: string;
   image: string;
   bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   desc?: string;
   products: Product[];
 }
@@ -2712,7 +2713,11 @@ export default function CustomerApp() {
 
                   <div
                     className="cat-detail-hero"
-                    style={{ backgroundImage: `url('${selectedCategoryForView.bannerImage || selectedCategoryForView.image}')` }}
+                    style={{
+                      '--cat-bg-desktop': `url('${selectedCategoryForView.bannerImage || selectedCategoryForView.image}')`,
+                      '--cat-bg-mobile': `url('${selectedCategoryForView.bannerMobileImage || selectedCategoryForView.bannerImage || selectedCategoryForView.image}')`,
+                      backgroundImage: `var(--cat-bg-desktop)`,
+                    } as React.CSSProperties}
                   >
                     <div className="cat-detail-hero-content">
                       <h2>{selectedCategoryForView.name}</h2>

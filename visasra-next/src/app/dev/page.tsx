@@ -21,6 +21,7 @@ interface Category {
   slug: string;
   image: string;
   bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   sort: number;
   productCount: number;
 }
@@ -92,8 +93,23 @@ export default function DevPortalPage() {
     slug: '',
     image: '',
     bannerImage: '',
+    bannerMobileImage: '',
     sort: 0,
   });
+
+  // Modal Device Preview States
+  const [modalPreviewDevice, setModalPreviewDevice] = useState<'laptop' | 'tablet' | 'mobile'>('laptop');
+  const [categoryPreviewView, setCategoryPreviewView] = useState<'header' | 'card'>('header');
+
+  // Standalone Device Theater Modal
+  const [theaterModal, setTheaterModal] = useState<{
+    open: boolean;
+    title: string;
+    type: 'category' | 'banner';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    data: any;
+  } | null>(null);
+  const [theaterDevice, setTheaterDevice] = useState<'laptop' | 'tablet' | 'mobile'>('laptop');
 
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -112,7 +128,7 @@ export default function DevPortalPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'product' | 'raw' | null>(null);
+  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw' | null>(null);
 
   // Toast Helper
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -272,6 +288,8 @@ export default function DevPortalPage() {
         setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
       } else if (uploadTargetField === 'category_banner') {
         setCategoryForm(prev => ({ ...prev, bannerImage: uploadedUrl }));
+      } else if (uploadTargetField === 'category_banner_mobile') {
+        setCategoryForm(prev => ({ ...prev, bannerMobileImage: uploadedUrl }));
       } else if (uploadTargetField === 'product') {
         setProductForm(prev => ({ ...prev, image: uploadedUrl }));
       } else if (uploadTargetField === 'raw') {
@@ -289,7 +307,7 @@ export default function DevPortalPage() {
     }
   };
 
-  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'product' | 'raw') => {
+  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw') => {
     setUploadTargetField(target);
     fileInputRef.current?.click();
   };
@@ -760,12 +778,23 @@ export default function DevPortalPage() {
                       </div>
 
                       <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
-                        <button
-                          onClick={() => handleToggleBannerActive(b)}
-                          style={{ padding: '6px 12px', borderRadius: 8, background: b.isActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)', color: b.isActive ? '#FCA5A5' : '#86EFAC', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          {b.isActive ? 'Pause Banner' : 'Activate Live'}
-                        </button>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            onClick={() => handleToggleBannerActive(b)}
+                            style={{ padding: '6px 12px', borderRadius: 8, background: b.isActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)', color: b.isActive ? '#FCA5A5' : '#86EFAC', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            {b.isActive ? 'Pause' : 'Activate'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setTheaterDevice('laptop');
+                              setTheaterModal({ open: true, title: b.title, type: 'banner', data: b });
+                            }}
+                            style={{ padding: '6px 10px', borderRadius: 8, background: '#0369A1', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            👁️ Preview
+                          </button>
+                        </div>
 
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button
@@ -819,7 +848,7 @@ export default function DevPortalPage() {
               <button
                 onClick={() => {
                   setEditingCategory(null);
-                  setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', sort: categories.length });
+                  setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', bannerMobileImage: '', sort: categories.length });
                   setCategoryModalOpen(true);
                 }}
                 style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
@@ -828,7 +857,7 @@ export default function DevPortalPage() {
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
               {categories.map((c) => (
                 <div key={c.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
@@ -843,27 +872,54 @@ export default function DevPortalPage() {
                     <div style={{ fontSize: 12, color: '#94A3B8' }}>
                       Slug: <code style={{ color: '#38BDF8' }}>/categories?cat={c.slug}</code>
                     </div>
-                    <div style={{ fontSize: 11.5, color: c.bannerImage ? '#10B981' : '#64748B', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                      <span>{c.bannerImage ? '✓ Custom Header Banner active' : '○ Card image used for header'}</span>
+
+                    <div style={{ fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
+                      <div style={{ color: c.bannerImage ? '#10B981' : '#64748B', display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span>💻 Laptop Banner:</span>
+                        <strong style={{ color: c.bannerImage ? '#34D399' : '#94A3B8' }}>{c.bannerImage ? 'Custom Wide' : 'Card Image'}</strong>
+                      </div>
+                      <div style={{ color: c.bannerMobileImage ? '#10B981' : '#64748B', display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span>📱 Mobile Banner:</span>
+                        <strong style={{ color: c.bannerMobileImage ? '#34D399' : '#94A3B8' }}>{c.bannerMobileImage ? 'Custom Mobile' : 'Auto Crop'}</strong>
+                      </div>
                     </div>
 
-                    <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                    <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
                       <button
                         onClick={() => {
-                          setEditingCategory(c);
-                          setCategoryForm({ name: c.name, slug: c.slug, image: c.image, bannerImage: c.bannerImage || '', sort: c.sort });
-                          setCategoryModalOpen(true);
+                          setTheaterDevice('laptop');
+                          setTheaterModal({ open: true, title: c.name, type: 'category', data: c });
                         }}
-                        style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        style={{ padding: '6px 10px', borderRadius: 8, background: '#0369A1', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                       >
-                        Edit
+                        👁️ Preview
                       </button>
-                      <button
-                        onClick={() => handleDeleteCategory(c)}
-                        style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        Delete
-                      </button>
+
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          onClick={() => {
+                            setEditingCategory(c);
+                            setCategoryForm({
+                              name: c.name,
+                              slug: c.slug,
+                              image: c.image,
+                              bannerImage: c.bannerImage || '',
+                              bannerMobileImage: c.bannerMobileImage || '',
+                              sort: c.sort,
+                            });
+                            setCategoryModalOpen(true);
+                          }}
+                          style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCategory(c)}
+                          style={{ padding: '6px 12px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1062,243 +1118,695 @@ export default function DevPortalPage() {
       </main>
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL: BANNER CREATOR / EDITOR */}
+      {/* MODAL: BANNER CREATOR / EDITOR (WITH MULTI-DEVICE PREVIEW) */}
       {/* ------------------------------------------------------------- */}
       {bannerModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
-          <div style={{ width: '100%', maxWidth: 580, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '90vh', overflowY: 'auto' }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
-              {editingBanner ? 'Edit Banner' : 'Create New Hero Banner'}
-            </h2>
-
-            <form onSubmit={handleSaveBanner}>
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                  Banner Title
-                </label>
-                <input
-                  type="text"
-                  value={bannerForm.title}
-                  onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
-                  placeholder="e.g. Diwali Handloom Special"
-                  required
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              {/* Desktop Image Upload & URL */}
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                    💻 Desktop / Laptop Image (Widescreen 21:9 or 16:9)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => triggerUploadFor('banner_desktop')}
-                    disabled={uploadingImage}
-                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    Upload File
-                  </button>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 1040, background: '#0E1B33', borderRadius: 24, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 25px 60px rgba(0,0,0,0.8)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, borderBottom: '1px solid #1E3A66', paddingBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  {editingBanner ? 'Edit Hero Banner' : 'Create New Hero Banner'}
+                </h2>
+                <div style={{ fontSize: 12.5, color: '#94A3B8' }}>
+                  Configure responsive images and preview live on Laptop, Tablet, and Mobile.
                 </div>
-                <input
-                  type="text"
-                  value={bannerForm.desktopImage}
-                  onChange={(e) => setBannerForm({ ...bannerForm, desktopImage: e.target.value })}
-                  placeholder="https://... or upload above"
-                  required
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
-                />
-                {bannerForm.desktopImage && (
-                  <div style={{ marginTop: 8, height: 110, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={bannerForm.desktopImage} alt="Desktop preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                )}
               </div>
+              <button
+                onClick={() => setBannerModalOpen(false)}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 20, cursor: 'pointer', padding: 6 }}
+              >
+                ✕
+              </button>
+            </div>
 
-              {/* Mobile Image Upload & URL */}
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                    📱 Mobile Screen Crop (Optional)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => triggerUploadFor('banner_mobile')}
-                    disabled={uploadingImage}
-                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    Upload File
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={bannerForm.mobileImage}
-                  onChange={(e) => setBannerForm({ ...bannerForm, mobileImage: e.target.value })}
-                  placeholder="Defaults to desktop image if empty"
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
-                />
-                {bannerForm.mobileImage && (
-                  <div style={{ marginTop: 8, height: 80, width: 60, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={bannerForm.mobileImage} alt="Mobile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                )}
-              </div>
-
-              {/* Destination URL & Badge */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
-                <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 460px) 1fr', gap: 26, alignItems: 'start' }}>
+              {/* Left Column: Form Inputs */}
+              <form onSubmit={handleSaveBanner}>
+                <div style={{ marginBottom: 14 }}>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    Destination Link URL
+                    Banner Title
                   </label>
                   <input
                     type="text"
-                    value={bannerForm.linkUrl}
-                    onChange={(e) => setBannerForm({ ...bannerForm, linkUrl: e.target.value })}
-                    placeholder="/categories?cat=cookware"
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                    value={bannerForm.title}
+                    onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
+                    placeholder="e.g. Diwali Handloom Special"
+                    required
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    Badge Tag (e.g. Exclusive)
-                  </label>
+
+                {/* Desktop Image Upload & URL */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                      💻 1. Laptop / Desktop Image (Widescreen 21:9 / 16:9)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('banner_desktop')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload File
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    value={bannerForm.tag}
-                    onChange={(e) => setBannerForm({ ...bannerForm, tag: e.target.value })}
-                    placeholder="Festive, Trending..."
+                    value={bannerForm.desktopImage}
+                    onChange={(e) => setBannerForm({ ...bannerForm, desktopImage: e.target.value })}
+                    placeholder="https://... or upload above"
+                    required
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
+                  {bannerForm.desktopImage && (
+                    <div style={{ marginTop: 8, height: 75, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                      <img src={bannerForm.desktopImage} alt="Desktop preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    </div>
+                  )}
+                </div>
+
+                {/* Mobile Image Upload & URL */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
+                      📱 2. Mobile Crop Image (Optional for Phones)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('banner_mobile')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload File
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={bannerForm.mobileImage}
+                    onChange={(e) => setBannerForm({ ...bannerForm, mobileImage: e.target.value })}
+                    placeholder="Defaults to desktop image if left empty"
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  {bannerForm.mobileImage && (
+                    <div style={{ marginTop: 8, height: 70, width: 70, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                      <img src={bannerForm.mobileImage} alt="Mobile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    </div>
+                  )}
+                </div>
+
+                {/* Destination URL & Badge */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Destination Link
+                    </label>
+                    <input
+                      type="text"
+                      value={bannerForm.linkUrl}
+                      onChange={(e) => setBannerForm({ ...bannerForm, linkUrl: e.target.value })}
+                      placeholder="/categories?cat=cookware"
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Badge Tag
+                    </label>
+                    <input
+                      type="text"
+                      value={bannerForm.tag}
+                      onChange={(e) => setBannerForm({ ...bannerForm, tag: e.target.value })}
+                      placeholder="e.g. Exclusive"
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18, borderTop: '1px solid #1E3A66', paddingTop: 14 }}>
+                  <button
+                    type="button"
+                    onClick={() => setBannerModalOpen(false)}
+                    style={{ padding: '9px 16px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    style={{ padding: '9px 20px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {editingBanner ? 'Save Changes' : 'Create Banner Live'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Right Column: Live Responsive Device Preview */}
+              <div style={{ background: '#070F1E', borderRadius: 16, border: '1px solid #1E3A66', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: '#94A3B8' }}>
+                    Live Customer Preview
+                  </div>
+                  <div style={{ display: 'inline-flex', background: '#0E1B33', borderRadius: 10, padding: 3, border: '1px solid #1E3A66' }}>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('laptop')}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: modalPreviewDevice === 'laptop' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'laptop' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      💻 Laptop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('tablet')}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: modalPreviewDevice === 'tablet' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'tablet' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      📱 Tablet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('mobile')}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: modalPreviewDevice === 'mobile' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'mobile' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      📱 Mobile
+                    </button>
+                  </div>
+                </div>
+
+                {/* Simulated Screen Container */}
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 280,
+                  background: 'radial-gradient(ellipse at top, #0D1C38 0%, #050B16 100%)',
+                  borderRadius: 12,
+                  padding: 16,
+                  overflow: 'hidden',
+                }}>
+                  {/* Laptop View */}
+                  {modalPreviewDevice === 'laptop' && (
+                    <div style={{ width: '100%', maxWidth: 440, background: '#000', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                      <div style={{ height: 16, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 8px', gap: 5 }}>
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444' }} />
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B' }} />
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
+                        <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>Visasra Home · Laptop 1440px</span>
+                      </div>
+                      <div style={{ position: 'relative', height: 150, background: '#070F1E', overflow: 'hidden' }}>
+                        <img
+                          src={bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt="Banner preview"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.92) 0%, rgba(8, 27, 54, 0.4) 65%, rgba(0,0,0,0) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '14px 18px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.6, marginBottom: 2 }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.15, marginBottom: 4 }}>
+                            {bannerForm.title || 'Bringing India to the World'}
+                          </div>
+                          <div style={{ fontSize: 10, color: '#D6E4F7', marginBottom: 8, maxWidth: '75%' }}>
+                            Shop from local stores in India with trusted shoppers.
+                          </div>
+                          <button type="button" style={{ width: 'fit-content', padding: '4px 10px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 14, fontSize: 10, fontWeight: 800 }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tablet View */}
+                  {modalPreviewDevice === 'tablet' && (
+                    <div style={{ width: 340, background: '#000', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                      <div style={{ height: 14, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad · Tablet (768px)</span>
+                      </div>
+                      <div style={{ position: 'relative', height: 140, background: '#070F1E', overflow: 'hidden' }}>
+                        <img
+                          src={bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt="Banner preview"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.9) 0%, rgba(8, 27, 54, 0.35) 75%, transparent 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '12px 14px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.5, marginBottom: 2 }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.2, marginBottom: 4 }}>
+                            {bannerForm.title || 'Bringing India to the World'}
+                          </div>
+                          <button type="button" style={{ width: 'fit-content', padding: '3px 8px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 12, fontSize: 9.5, fontWeight: 800 }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mobile View */}
+                  {modalPreviewDevice === 'mobile' && (
+                    <div style={{ width: 230, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
+                      <div style={{ height: 18, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                        <div style={{ width: 60, height: 10, background: '#1E293B', borderRadius: 6 }} />
+                      </div>
+                      <div style={{ position: 'relative', height: 135, background: '#070F1E', borderRadius: 18, overflow: 'hidden' }}>
+                        <img
+                          src={bannerForm.mobileImage || bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt="Banner preview"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8, 27, 54, 0.2) 0%, rgba(8, 27, 54, 0.92) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '10px 10px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 8, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD' }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.2, marginBottom: 6 }}>
+                            {bannerForm.title || 'Bringing India to the World'}
+                          </div>
+                          <button type="button" style={{ width: '100%', padding: '5px 0', background: '#0284C7', color: '#FFFFFF', border: 'none', borderRadius: 8, fontSize: 10, fontWeight: 800, textAlign: 'center' }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '6px 0 2px' }}>
+                        {bannerForm.mobileImage ? '✓ Mobile Crop active' : '○ Using Desktop image'}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
-                <button
-                  type="button"
-                  onClick={() => setBannerModalOpen(false)}
-                  style={{ padding: '10px 18px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  style={{ padding: '10px 22px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  {editingBanner ? 'Save Changes' : 'Create Banner Live'}
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL: CATEGORY CREATOR / EDITOR */}
+      {/* MODAL: CATEGORY CREATOR / EDITOR (WITH MULTI-DEVICE PREVIEW) */}
       {/* ------------------------------------------------------------- */}
       {categoryModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
-          <div style={{ width: '100%', maxWidth: 500, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66' }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
-              {editingCategory ? 'Edit Category' : 'Create New Category'}
-            </h2>
-
-            <form onSubmit={handleSaveCategory}>
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                  Category Name
-                </label>
-                <input
-                  type="text"
-                  value={categoryForm.name}
-                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
-                  placeholder="e.g. Pooja &amp; Festive Essentials"
-                  required
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
-                />
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 1060, background: '#0E1B33', borderRadius: 24, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 25px 60px rgba(0,0,0,0.8)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, borderBottom: '1px solid #1E3A66', paddingBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px', color: '#FFFFFF' }}>
+                  {editingCategory ? 'Edit Category' : 'Create New Category'}
+                </h2>
+                <div style={{ fontSize: 12.5, color: '#94A3B8' }}>
+                  Manage Card thumbnail, Laptop banner, and Mobile banner with interactive responsive preview.
+                </div>
               </div>
+              <button
+                onClick={() => setCategoryModalOpen(false)}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 20, cursor: 'pointer', padding: 6 }}
+              >
+                ✕
+              </button>
+            </div>
 
-              {/* Card Image */}
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                    1. Card Thumbnail (Grid View)
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(350px, 480px) 1fr', gap: 26, alignItems: 'start' }}>
+              {/* Left Column: Category Inputs */}
+              <form onSubmit={handleSaveCategory}>
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Category Name
                   </label>
+                  <input
+                    type="text"
+                    value={categoryForm.name}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                    placeholder="e.g. Pooja &amp; Festive Essentials"
+                    required
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                {/* 1. Card Thumbnail (Grid View) */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
+                      🎴 1. Card Thumbnail (Grid Cards &amp; Carousels)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('category')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload Thumbnail
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={categoryForm.image}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, image: e.target.value })}
+                    placeholder="https://... or upload above"
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                    Square/4:3 ratio image shown on the Homepage &amp; All Categories grid.
+                  </div>
+                </div>
+
+                {/* 2. Laptop / Desktop Header Banner */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                      💻 2. Laptop / Desktop Header Banner (Panoramic)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('category_banner')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload Laptop Banner
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={categoryForm.bannerImage}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, bannerImage: e.target.value })}
+                    placeholder="https://... (Widescreen 21:9 or 16:9 banner)"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                    Panoramic hero banner inside category page. Defaults to card thumbnail if blank.
+                  </div>
+                </div>
+
+                {/* 3. Mobile Header Banner */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
+                      📱 3. Mobile Header Banner (Optional for Phones)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('category_banner_mobile')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload Mobile Banner
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={categoryForm.bannerMobileImage}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, bannerMobileImage: e.target.value })}
+                    placeholder="https://... (Optimized crop for smartphone screens)"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                    Displayed on mobile devices. If blank, smoothly falls back to Laptop banner.
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18, borderTop: '1px solid #1E3A66', paddingTop: 14 }}>
                   <button
                     type="button"
-                    onClick={() => triggerUploadFor('category')}
-                    disabled={uploadingImage}
-                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    onClick={() => setCategoryModalOpen(false)}
+                    style={{ padding: '9px 16px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    Upload Thumbnail
+                    Cancel
                   </button>
-                </div>
-                <input
-                  type="text"
-                  value={categoryForm.image}
-                  onChange={(e) => setCategoryForm({ ...categoryForm, image: e.target.value })}
-                  placeholder="https://... or upload above"
-                  required
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
-                />
-                <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                  Shown in the Homepage category cards and All Categories grid.
-                </div>
-                {categoryForm.image && (
-                  <div style={{ marginTop: 8, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={categoryForm.image} alt="Card preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                )}
-              </div>
-
-              {/* Header Banner Image */}
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
-                    2. Top Header Banner (Category Page)
-                  </label>
                   <button
-                    type="button"
-                    onClick={() => triggerUploadFor('category_banner')}
-                    disabled={uploadingImage}
-                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    type="submit"
+                    style={{ padding: '9px 20px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    Upload Banner
+                    {editingCategory ? 'Save Changes' : 'Create Category Live'}
                   </button>
                 </div>
-                <input
-                  type="text"
-                  value={categoryForm.bannerImage}
-                  onChange={(e) => setCategoryForm({ ...categoryForm, bannerImage: e.target.value })}
-                  placeholder="https://... (Optional widescreen panoramic banner)"
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
-                />
-                <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                  Panoramic banner displayed at top of category page. If left blank, falls back to the card thumbnail.
-                </div>
-                {categoryForm.bannerImage && (
-                  <div style={{ marginTop: 8, height: 75, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={categoryForm.bannerImage} alt="Header banner preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                )}
-              </div>
+              </form>
 
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
-                <button
-                  type="button"
-                  onClick={() => setCategoryModalOpen(false)}
-                  style={{ padding: '10px 18px', borderRadius: 8, background: 'none', border: '1px solid #334155', color: '#94A3B8', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  style={{ padding: '10px 22px', borderRadius: 8, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  {editingCategory ? 'Save Changes' : 'Create Category Live'}
-                </button>
+              {/* Right Column: Live Responsive Device Preview */}
+              <div style={{ background: '#070F1E', borderRadius: 16, border: '1px solid #1E3A66', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {/* Switchers Row */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'inline-flex', background: '#0E1B33', borderRadius: 8, padding: 3, border: '1px solid #1E3A66' }}>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryPreviewView('header')}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: categoryPreviewView === 'header' ? '#1E3A66' : 'none',
+                        color: categoryPreviewView === 'header' ? '#38BDF8' : '#94A3B8',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🖼️ Category Header View
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryPreviewView('card')}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: categoryPreviewView === 'card' ? '#1E3A66' : 'none',
+                        color: categoryPreviewView === 'card' ? '#38BDF8' : '#94A3B8',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🎴 Card in Grid View
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'inline-flex', background: '#0E1B33', borderRadius: 8, padding: 3, border: '1px solid #1E3A66' }}>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('laptop')}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: modalPreviewDevice === 'laptop' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'laptop' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      💻 Laptop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('tablet')}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: modalPreviewDevice === 'tablet' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'tablet' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      📱 Tablet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalPreviewDevice('mobile')}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: modalPreviewDevice === 'mobile' ? '#0284C7' : 'none',
+                        color: modalPreviewDevice === 'mobile' ? '#FFFFFF' : '#94A3B8',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      📱 Mobile
+                    </button>
+                  </div>
+                </div>
+
+                {/* Simulated Screen Canvas */}
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 310,
+                  background: 'radial-gradient(ellipse at top, #0D1C38 0%, #050B16 100%)',
+                  borderRadius: 12,
+                  padding: 16,
+                  overflow: 'hidden',
+                }}>
+                  {/* PREVIEW: HEADER VIEW */}
+                  {categoryPreviewView === 'header' && (
+                    <>
+                      {/* Laptop */}
+                      {modalPreviewDevice === 'laptop' && (
+                        <div style={{ width: '100%', maxWidth: 450, background: '#0F172A', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                          <div style={{ height: 16, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 8px', gap: 5 }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444' }} />
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B' }} />
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
+                            <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>/categories?cat={categoryForm.slug || 'category'} · Laptop (1440px)</span>
+                          </div>
+                          <div style={{ padding: 12 }}>
+                            {/* .cat-detail-hero mockup */}
+                            <div style={{
+                              position: 'relative',
+                              borderRadius: 12,
+                              overflow: 'hidden',
+                              minHeight: 110,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'flex-end',
+                              padding: '14px 16px',
+                              backgroundImage: `url('${categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }}>
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.88) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                                <div style={{ fontSize: 16, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
+                                <div style={{ fontSize: 10, color: '#D6E4F7', marginBottom: 6 }}>Browse authentic subcategories and store floor items verified with official bills.</div>
+                                <span style={{ background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)', padding: '2px 8px', borderRadius: 10, fontSize: 9.5, fontWeight: 700 }}>
+                                  11 products in this category
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Search bar mockup */}
+                            <div style={{ marginTop: 10, background: '#070F1E', borderRadius: 8, padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #1E3A66' }}>
+                              <span style={{ fontSize: 11, color: '#64748B' }}>🔍 Search within {categoryForm.name || 'this category'}...</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Tablet */}
+                      {modalPreviewDevice === 'tablet' && (
+                        <div style={{ width: 340, background: '#0F172A', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                          <div style={{ height: 14, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad / Tablet (768px)</span>
+                          </div>
+                          <div style={{ padding: 10 }}>
+                            <div style={{
+                              position: 'relative',
+                              borderRadius: 10,
+                              overflow: 'hidden',
+                              minHeight: 95,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'flex-end',
+                              padding: '12px 14px',
+                              backgroundImage: `url('${categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }}>
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.9) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                                <div style={{ fontSize: 14, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
+                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 8, fontSize: 8.5, fontWeight: 700 }}>
+                                  11 products
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mobile */}
+                      {modalPreviewDevice === 'mobile' && (
+                        <div style={{ width: 235, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
+                          <div style={{ height: 18, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                            <div style={{ width: 60, height: 10, background: '#1E293B', borderRadius: 6 }} />
+                          </div>
+                          <div style={{ background: '#070F1E', borderRadius: 18, padding: 8, minHeight: 220 }}>
+                            <div style={{
+                              position: 'relative',
+                              borderRadius: 10,
+                              overflow: 'hidden',
+                              minHeight: 110,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'flex-end',
+                              padding: '10px 10px',
+                              backgroundImage: `url('${categoryForm.bannerMobileImage || categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }}>
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.15) 0%, rgba(9,27,53,0.92) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                                <div style={{ fontSize: 13, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
+                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 8, fontSize: 8.5, fontWeight: 700 }}>
+                                  11 products
+                                </span>
+                              </div>
+                            </div>
+                            <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '6px 0 2px' }}>
+                              {categoryForm.bannerMobileImage ? '✓ Mobile Banner image active' : '○ Fallback to Laptop banner'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* PREVIEW: CARD IN GRID VIEW */}
+                  {categoryPreviewView === 'card' && (
+                    <div style={{ width: '100%', maxWidth: 360 }}>
+                      <div style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ height: 140, background: '#070F1E', position: 'relative' }}>
+                          <img
+                            src={categoryForm.image || '/images/categories/cookware.jpg'}
+                            alt={categoryForm.name || 'Category'}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                          <span style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 5 }}>
+                            11 products
+                          </span>
+                        </div>
+                        <div style={{ padding: 12 }}>
+                          <div style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF' }}>{categoryForm.name || 'Category Title'}</div>
+                          <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
+                            Grid Card Preview ({modalPreviewDevice.toUpperCase()})
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
@@ -1417,6 +1925,318 @@ export default function DevPortalPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: STANDALONE DEVICE PREVIEW THEATER */}
+      {/* ------------------------------------------------------------- */}
+      {theaterModal && theaterModal.open && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 65, padding: 20 }}>
+          <div style={{ width: '100%', maxWidth: 1040, background: '#0E1B33', borderRadius: 24, padding: '26px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 30px 70px rgba(0,0,0,0.85)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, borderBottom: '1px solid #1E3A66', paddingBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ background: '#0284C7', color: '#fff', fontSize: 10.5, fontWeight: 800, padding: '4px 8px', borderRadius: 6, textTransform: 'uppercase' }}>
+                  {theaterModal.type === 'category' ? 'Category Preview' : 'Home Banner Preview'}
+                </span>
+                <h2 style={{ fontSize: 19, fontWeight: 800, margin: 0, color: '#FFFFFF' }}>
+                  {theaterModal.title}
+                </h2>
+              </div>
+
+              {/* Device Selector Controls */}
+              <div style={{ display: 'inline-flex', background: '#070F1E', borderRadius: 10, padding: 4, border: '1px solid #1E3A66' }}>
+                <button
+                  type="button"
+                  onClick={() => setTheaterDevice('laptop')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 7,
+                    border: 'none',
+                    background: theaterDevice === 'laptop' ? '#0284C7' : 'none',
+                    color: theaterDevice === 'laptop' ? '#FFFFFF' : '#94A3B8',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  💻 Laptop (1440px)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheaterDevice('tablet')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 7,
+                    border: 'none',
+                    background: theaterDevice === 'tablet' ? '#0284C7' : 'none',
+                    color: theaterDevice === 'tablet' ? '#FFFFFF' : '#94A3B8',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  📱 Tablet (768px)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheaterDevice('mobile')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 7,
+                    border: 'none',
+                    background: theaterDevice === 'mobile' ? '#0284C7' : 'none',
+                    color: theaterDevice === 'mobile' ? '#FFFFFF' : '#94A3B8',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  📱 Mobile (375px)
+                </button>
+              </div>
+
+              <button
+                onClick={() => setTheaterModal(null)}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 22, cursor: 'pointer', padding: 4 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Display Stage */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              minHeight: 380,
+              background: 'radial-gradient(ellipse at center, #0B1933 0%, #030712 100%)',
+              borderRadius: 16,
+              padding: '30px 20px',
+              overflow: 'hidden',
+              border: '1px solid #1E293B',
+            }}>
+              {/* CATEGORY PREVIEW STAGE */}
+              {theaterModal.type === 'category' && (
+                <>
+                  {/* Laptop */}
+                  {theaterDevice === 'laptop' && (
+                    <div style={{ width: '100%', maxWidth: 760, background: '#0F172A', borderRadius: 16, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                      <div style={{ height: 20, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 10px', gap: 6 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} />
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B' }} />
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
+                        <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>https://visasra.com/categories?cat={theaterModal.data.slug} · Laptop Widescreen</span>
+                      </div>
+                      <div style={{ padding: 18 }}>
+                        <div style={{
+                          position: 'relative',
+                          borderRadius: 14,
+                          overflow: 'hidden',
+                          minHeight: 150,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'flex-end',
+                          padding: '22px 24px',
+                          backgroundImage: `url('${theaterModal.data.bannerImage || theaterModal.data.image}')`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }}>
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.88) 100%)' }} />
+                          <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                            <div style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px' }}>{theaterModal.data.name}</div>
+                            <div style={{ fontSize: 12.5, color: '#D6E4F7', marginBottom: 8, maxWidth: 500 }}>
+                              Browse authentic subcategories and store floor items verified with official bills.
+                            </div>
+                            <span style={{ background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)', padding: '3px 10px', borderRadius: 12, fontSize: 11, fontWeight: 700 }}>
+                              {theaterModal.data.productCount || 11} products in this category
+                            </span>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 14, background: '#070F1E', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #1E3A66' }}>
+                          <span style={{ fontSize: 13, color: '#64748B' }}>🔍 Search within {theaterModal.data.name}...</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tablet */}
+                  {theaterDevice === 'tablet' && (
+                    <div style={{ width: 500, background: '#0F172A', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                      <div style={{ height: 18, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (768px Viewport)</span>
+                      </div>
+                      <div style={{ padding: 14 }}>
+                        <div style={{
+                          position: 'relative',
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          minHeight: 125,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'flex-end',
+                          padding: '16px 18px',
+                          backgroundImage: `url('${theaterModal.data.bannerImage || theaterModal.data.image}')`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }}>
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.9) 100%)' }} />
+                          <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                            <div style={{ fontSize: 18, fontWeight: 800, margin: '0 0 3px' }}>{theaterModal.data.name}</div>
+                            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 700 }}>
+                              {theaterModal.data.productCount || 11} products
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mobile */}
+                  {theaterDevice === 'mobile' && (
+                    <div style={{ width: 280, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
+                      <div style={{ height: 22, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                        <div style={{ width: 80, height: 12, background: '#1E293B', borderRadius: 8 }} />
+                      </div>
+                      <div style={{ background: '#070F1E', borderRadius: 24, padding: 10, minHeight: 280 }}>
+                        <div style={{
+                          position: 'relative',
+                          borderRadius: 14,
+                          overflow: 'hidden',
+                          minHeight: 130,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'flex-end',
+                          padding: '14px 12px',
+                          backgroundImage: `url('${theaterModal.data.bannerMobileImage || theaterModal.data.bannerImage || theaterModal.data.image}')`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }}>
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.15) 0%, rgba(9,27,53,0.92) 100%)' }} />
+                          <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
+                            <div style={{ fontSize: 15, fontWeight: 800, margin: '0 0 2px' }}>{theaterModal.data.name}</div>
+                            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 10, fontSize: 9.5, fontWeight: 700 }}>
+                              {theaterModal.data.productCount || 11} products
+                            </span>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 10, background: '#0B1933', borderRadius: 8, padding: '7px 10px', fontSize: 11, color: '#64748B' }}>
+                          🔍 Search in {theaterModal.data.name}...
+                        </div>
+                        <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', marginTop: 12 }}>
+                          {theaterModal.data.bannerMobileImage ? '✓ Custom Mobile Banner Active' : '○ Responsive Auto-crop Active'}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* BANNER PREVIEW STAGE */}
+              {theaterModal.type === 'banner' && (
+                <>
+                  {/* Laptop */}
+                  {theaterDevice === 'laptop' && (
+                    <div style={{ width: '100%', maxWidth: 760, background: '#000', borderRadius: 16, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                      <div style={{ height: 20, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 10px', gap: 6 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} />
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B' }} />
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
+                        <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>Visasra Home · Hero Banner (1440px)</span>
+                      </div>
+                      <div style={{ position: 'relative', height: 230, background: '#070F1E', overflow: 'hidden' }}>
+                        <img
+                          src={theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt={theaterModal.data.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.92) 0%, rgba(8, 27, 54, 0.45) 60%, rgba(0,0,0,0) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '24px 32px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.8, marginBottom: 4 }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.15, marginBottom: 6 }}>
+                            {theaterModal.data.title}
+                          </div>
+                          <div style={{ fontSize: 13, color: '#D6E4F7', marginBottom: 14, maxWidth: 440 }}>
+                            Shop from local stores in India with trusted shoppers.
+                          </div>
+                          <button type="button" style={{ width: 'fit-content', padding: '6px 16px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 20, fontSize: 12, fontWeight: 800 }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tablet */}
+                  {theaterDevice === 'tablet' && (
+                    <div style={{ width: 500, background: '#000', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                      <div style={{ height: 18, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (768px Viewport)</span>
+                      </div>
+                      <div style={{ position: 'relative', height: 180, background: '#070F1E', overflow: 'hidden' }}>
+                        <img
+                          src={theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt={theaterModal.data.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.9) 0%, rgba(8, 27, 54, 0.4) 75%, transparent 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '18px 22px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', marginBottom: 3 }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
+                            {theaterModal.data.title}
+                          </div>
+                          <button type="button" style={{ width: 'fit-content', padding: '5px 12px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 16, fontSize: 11, fontWeight: 800 }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mobile */}
+                  {theaterDevice === 'mobile' && (
+                    <div style={{ width: 280, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
+                      <div style={{ height: 22, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                        <div style={{ width: 80, height: 12, background: '#1E293B', borderRadius: 8 }} />
+                      </div>
+                      <div style={{ position: 'relative', height: 175, background: '#070F1E', borderRadius: 24, overflow: 'hidden' }}>
+                        <img
+                          src={theaterModal.data.mobileImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
+                          alt={theaterModal.data.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8, 27, 54, 0.2) 0%, rgba(8, 27, 54, 0.94) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '14px 12px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD' }}>
+                            Authentic Indian Products
+                          </div>
+                          <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
+                            {theaterModal.data.title}
+                          </div>
+                          <button type="button" style={{ width: '100%', padding: '6px 0', background: '#0284C7', color: '#FFFFFF', border: 'none', borderRadius: 8, fontSize: 11, fontWeight: 800, textAlign: 'center' }}>
+                            Shop Now →
+                          </button>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', padding: '8px 0 3px' }}>
+                        {theaterModal.data.mobileImage ? '✓ Mobile Image Active' : '○ Fallback to Desktop Image'}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}

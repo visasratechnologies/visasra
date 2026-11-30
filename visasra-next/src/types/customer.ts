@@ -154,6 +154,7 @@ export interface Category {
   name: string;
   image: string;
   bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   desc?: string;
   products: Product[];
 }
