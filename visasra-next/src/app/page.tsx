@@ -295,18 +295,65 @@ export default function CustomerApp() {
   const isCartInitializedRef = useRef(false);
   const lastOrdersFetchRef = useRef<number>(0);
 
-  // Helper to synchronously persist cart to localStorage
-  const persistCartLocally = (newCart: CartItem[]) => {
+  // Helper to determine storage key scoped to user or guest
+  const getCartStorageKey = (targetUserId?: string | null) => {
+    const uid = targetUserId || (user?.id ? user.id : null);
+    return uid ? `visasra_customer_cart_${uid}` : 'visasra_customer_cart_guest';
+  };
+
+  // Helper to synchronously persist cart to localStorage scoped to the user
+  const persistCartLocally = (newCart: CartItem[], targetUserId?: string | null) => {
     try {
-      localStorage.setItem('visasra_customer_cart_v1', JSON.stringify(newCart));
+      const key = getCartStorageKey(targetUserId);
+      localStorage.setItem(key, JSON.stringify(newCart));
+      // Always purge obsolete global cart key to prevent cross-contamination
+      localStorage.removeItem('visasra_customer_cart_v1');
     } catch { }
   };
 
   // Load saved session, active tab & cart on mount (runs strictly client-side post-hydration)
   useEffect(() => {
     try {
-      // 1. Restore local cart
-      const savedCart = localStorage.getItem('visasra_customer_cart_v1');
+      // Purge legacy generic cart key if present
+      localStorage.removeItem('visasra_customer_cart_v1');
+
+      // 1. Restore user session first to determine user-scoped storage key
+      const saved = localStorage.getItem('visasra_customer_session_v1');
+      let restoredUser: User | null = null;
+      if (saved) {
+        const u = JSON.parse(saved);
+        if (u && (u.id || u.email)) {
+          if (u.email === 'customer@visasra.com') {
+            u.walletBalance = 0;
+          }
+          restoredUser = u;
+          setUser(u);
+          if (u.phone) {
+            setCustomerPhone(prev => prev || u.phone);
+          }
+          setIsLoggedIn(true);
+
+          // Fetch authoritative wallet balance from DB
+          fetch('/api/wallet', { headers: getAuthHeaders() })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d && typeof d.balance === 'number') {
+                setUser((prev) => {
+                  const updated = { ...prev, walletBalance: d.balance };
+                  try {
+                    localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
+                  } catch { }
+                  return updated;
+                });
+              }
+            })
+            .catch(() => { });
+        }
+      }
+
+      // 2. Restore local cart scoped to the active user (or guest)
+      const cartKey = restoredUser?.id ? `visasra_customer_cart_${restoredUser.id}` : 'visasra_customer_cart_guest';
+      const savedCart = localStorage.getItem(cartKey);
       if (savedCart) {
         const parsedCart = JSON.parse(savedCart);
         if (Array.isArray(parsedCart) && parsedCart.length > 0) {
@@ -314,7 +361,7 @@ export default function CustomerApp() {
         }
       }
 
-      // 2. Restore active tab from URL path, query params, or localStorage
+      // 3. Restore active tab from URL path, query params, or localStorage
       const path = typeof window !== 'undefined' ? window.location.pathname.replace(/^\//, '').toLowerCase() : '';
       const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const tabParam = urlParams?.get('tab');
@@ -335,36 +382,6 @@ export default function CustomerApp() {
       if (resolvedTab && ['home', 'categories', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
       }
-
-      // 4. Restore user session
-      const saved = localStorage.getItem('visasra_customer_session_v1');
-      if (saved) {
-        const u = JSON.parse(saved);
-        if (u.email === 'customer@visasra.com') {
-          u.walletBalance = 0;
-        }
-        setUser(u);
-        if (u.phone) {
-          setCustomerPhone(prev => prev || u.phone);
-        }
-        setIsLoggedIn(true);
-
-        // Fetch authoritative wallet balance from DB
-        fetch('/api/wallet', { headers: getAuthHeaders() })
-          .then((r) => r.json())
-          .then((d) => {
-            if (d && typeof d.balance === 'number') {
-              setUser((prev) => {
-                const updated = { ...prev, walletBalance: d.balance };
-                try {
-                  localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
-                } catch { }
-                return updated;
-              });
-            }
-          })
-          .catch(() => { });
-      }
     } catch (e) {
       console.error('Session/Cart load error', e);
     } finally {
@@ -380,8 +397,8 @@ export default function CustomerApp() {
       isCartInitializedRef.current = true;
       return;
     }
-    persistCartLocally(cart);
-  }, [cart, mounted]);
+    persistCartLocally(cart, user?.id);
+  }, [cart, mounted, user?.id]);
 
   // Live Auto-Save active tab to localStorage
   useEffect(() => {
@@ -450,8 +467,12 @@ export default function CustomerApp() {
   };
 
   const handleLogout = () => {
+    if (user?.id) {
+      localStorage.removeItem(`visasra_customer_cart_${user.id}`);
+    }
     localStorage.removeItem('visasra_customer_session_v1');
     localStorage.removeItem('visasra_token');
+    localStorage.removeItem('visasra_customer_cart_guest');
     localStorage.removeItem('visasra_customer_cart_v1');
     setIsLoggedIn(false);
     setUser({
@@ -1548,71 +1569,73 @@ export default function CustomerApp() {
 
   // Synchronize Cart with PostgreSQL Database
   const syncCartWithDatabase = async (activeUser: User) => {
-    if (!activeUser) return;
+    if (!activeUser || !activeUser.id) return;
     try {
+      // 1. If guest had items in their guest cart before logging in, merge them once
+      const guestKey = 'visasra_customer_cart_guest';
+      const guestSaved = localStorage.getItem(guestKey);
+      if (guestSaved) {
+        try {
+          const guestItems = JSON.parse(guestSaved);
+          if (Array.isArray(guestItems) && guestItems.length > 0) {
+            localStorage.removeItem(guestKey);
+            const mergeRes = await fetch('/api/cart', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+              body: JSON.stringify({
+                action: 'merge',
+                items: guestItems,
+              }),
+            });
+            const mergeData = await mergeRes.json();
+            if (mergeData.success && Array.isArray(mergeData.items)) {
+              setCart(mergeData.items);
+              persistCartLocally(mergeData.items, activeUser.id);
+              return;
+            }
+          }
+        } catch { }
+      }
+
+      // 2. Fetch authoritative cart directly from database
       const res = await fetch('/api/cart', { headers: getAuthHeaders() });
+      if (!res.ok) return;
       const data = await res.json();
       const dbItems: CartItem[] = Array.isArray(data.items) ? data.items : [];
 
-      // Check current in-memory cart and localStorage for items to sync/merge
-      let localItems: CartItem[] = [];
-      try {
-        const localSaved = localStorage.getItem('visasra_customer_cart_v1');
-        if (localSaved) {
-          const parsed = JSON.parse(localSaved);
-          if (Array.isArray(parsed)) localItems = parsed;
-        }
-      } catch { }
-
-      // Combine in-memory cart and localStorage items
-      const combinedLocal = [...cart];
-      for (const it of localItems) {
-        if (!combinedLocal.some(c => c.id === it.id)) {
-          combinedLocal.push(it);
-        }
-      }
-
-      if (combinedLocal.length > 0) {
-        const toMerge = combinedLocal.filter(l => !dbItems.some(d => (d.productId && d.productId === l.productId) || (d.id === l.id) || d.name.toLowerCase() === l.name.toLowerCase()));
-        if (toMerge.length > 0) {
-          const mergeRes = await fetch('/api/cart', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-            body: JSON.stringify({
-              action: 'merge',
-              items: toMerge,
-            }),
-          });
-          const mergeData = await mergeRes.json();
-          if (mergeData.success && Array.isArray(mergeData.items)) {
-            setCart(mergeData.items);
-            persistCartLocally(mergeData.items);
-            return;
-          }
-        }
-      }
-
-      if (dbItems.length > 0) {
-        setCart(dbItems);
-        persistCartLocally(dbItems);
-      }
+      // Authoritatively update in-memory cart and user-scoped storage (including when empty)
+      setCart(dbItems);
+      persistCartLocally(dbItems, activeUser.id);
     } catch (err) {
       console.error('Failed to sync cart with database:', err);
     }
   };
 
   // Remove an item from the cart & sync with PostgreSQL
-  const handleRemoveCartItem = (itemId: string) => {
+  const handleRemoveCartItem = async (itemId: string) => {
+    // Optimistically filter item out by id, productId, or name
     setCart(prev => {
-      const updated = prev.filter(i => i.id !== itemId);
-      persistCartLocally(updated);
+      const updated = prev.filter(i => i.id !== itemId && i.productId !== itemId && i.name.toLowerCase() !== itemId.toLowerCase());
+      persistCartLocally(updated, user?.id);
       return updated;
     });
+
     if (isLoggedIn) {
-      fetch(`/api/cart?id=${encodeURIComponent(itemId)}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      }).catch(() => { });
+      try {
+        const res = await fetch(`/api/cart?id=${encodeURIComponent(itemId)}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.items)) {
+            setCart(data.items);
+            persistCartLocally(data.items, user?.id);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to remove cart item on server:', err);
+      }
     }
     showToast('Item removed from basket');
   };
@@ -1853,14 +1876,22 @@ export default function CustomerApp() {
     }
 
     setCart(newCart);
-    persistCartLocally(newCart);
+    persistCartLocally(newCart, user?.id);
 
     if (isLoggedIn && user.email) {
       fetch('/api/cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ item: itemToSync, userId: user.id, email: user.email }),
-      }).catch(() => { });
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.items)) {
+          setCart(data.items);
+          persistCartLocally(data.items, user.id);
+        }
+      })
+      .catch(() => { });
     }
 
     showToast(`Added ${product.name} to sourcing basket`);
@@ -1886,14 +1917,22 @@ export default function CustomerApp() {
     };
     const newCart = [...cart, newItem];
     setCart(newCart);
-    persistCartLocally(newCart);
+    persistCartLocally(newCart, user?.id);
 
     if (isLoggedIn && user.email) {
       fetch('/api/cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ item: newItem, userId: user.id, email: user.email }),
-      }).catch(() => { });
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.items)) {
+          setCart(data.items);
+          persistCartLocally(data.items, user.id);
+        }
+      })
+      .catch(() => { });
     }
     showToast(`Added ${prod.name} to basket`);
     setTimeout(() => {
@@ -1937,14 +1976,22 @@ export default function CustomerApp() {
     };
     const newCart = [...cart, newItem];
     setCart(newCart);
-    persistCartLocally(newCart);
+    persistCartLocally(newCart, user?.id);
 
     if (isLoggedIn && user.email) {
       fetch('/api/cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ item: newItem, userId: user.id, email: user.email }),
-      }).catch(() => { });
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.items)) {
+          setCart(data.items);
+          persistCartLocally(data.items, user.id);
+        }
+      })
+      .catch(() => { });
     }
     showToast(`Added "${customTitle}" to sourcing basket`);
     setCustomTitle('');
@@ -1985,14 +2032,22 @@ export default function CustomerApp() {
     };
     const newCart = [...cart, newItem];
     setCart(newCart);
-    persistCartLocally(newCart);
+    persistCartLocally(newCart, user?.id);
 
     if (isLoggedIn && user.email) {
       fetch('/api/cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ item: newItem, userId: user.id, email: user.email }),
-      }).catch(() => { });
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.items)) {
+          setCart(data.items);
+          persistCartLocally(data.items, user.id);
+        }
+      })
+      .catch(() => { });
     }
     showToast(`Added online product to sourcing basket`);
     setOnlineUrl('');
@@ -2039,13 +2094,21 @@ export default function CustomerApp() {
 
     const updatedCart = cart.map(c => c.id === editingCartItem.id ? { ...c, ...updated } : c);
     setCart(updatedCart);
-    persistCartLocally(updatedCart);
+    persistCartLocally(updatedCart, user?.id);
     if (isLoggedIn && user.email) {
-      fetch(`/api/cart?email=${encodeURIComponent(user.email)}&userId=${encodeURIComponent(user.id || '')}`, {
+      fetch('/api/cart', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ id: editingCartItem.id, ...updated, userId: user.id, email: user.email }),
-      }).catch(() => { });
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.items)) {
+          setCart(data.items);
+          persistCartLocally(data.items, user.id);
+        }
+      })
+      .catch(() => { });
     }
 
     showToast(`Updated "${editTitle || editingCartItem.name}"`);
@@ -2159,6 +2222,8 @@ export default function CustomerApp() {
 
           // 2. Clear booking wizard state & clear database cart (already cleared atomically on server)
           setCart([]);
+          if (user?.id) localStorage.removeItem(`visasra_customer_cart_${user.id}`);
+          localStorage.removeItem('visasra_customer_cart_guest');
           localStorage.removeItem('visasra_customer_cart_v1');
           setItemRequirement('');
           setDeliveryNotes('');

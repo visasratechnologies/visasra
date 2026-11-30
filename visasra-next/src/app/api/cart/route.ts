@@ -295,7 +295,14 @@ export async function DELETE(req: Request) {
       });
     } else if (id) {
       await prisma.cartItem.deleteMany({
-        where: { id, cartId: cart.id },
+        where: {
+          cartId: cart.id,
+          OR: [
+            { id },
+            { productId: id },
+            { name: { equals: id, mode: 'insensitive' } },
+          ],
+        },
       });
     }
 

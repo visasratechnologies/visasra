@@ -21,7 +21,9 @@ export default function OrderTrackingModal({
 
   const orderStatus = trackingData?.orderStatus || 'confirmed';
   const trackingStage = trackingData?.trackingStage || 'slot_confirmed';
-  const shopperName = trackingData?.shopper?.name || 'Hareharan';
+  const hasAssignedShopper = Boolean(trackingData?.shopper?.name);
+  const shopperName = trackingData?.shopper?.name || 'Personal Shopper';
+  const shopperRating = trackingData?.shopper?.rating ? `${trackingData.shopper.rating} rating` : 'Verified Shopper';
 
   // 7 Official Milestones matching User Mockup
   const SEVEN_STAGES = [
@@ -34,8 +36,10 @@ export default function OrderTrackingModal({
     {
       key: 'worker_assigned',
       num: 2,
-      title: 'Personal shopper assigned',
-      desc: `${shopperName} is your dedicated in-store shopper for this slot.`,
+      title: hasAssignedShopper ? 'Personal shopper assigned' : 'Personal shopper assignment',
+      desc: hasAssignedShopper
+        ? `${shopperName} is your dedicated in-store shopper for this slot.`
+        : 'Dedicated personal shopper will be assigned for your slot window.',
     },
     {
       key: 'shopping',
@@ -97,29 +101,10 @@ export default function OrderTrackingModal({
   const completedCount = SEVEN_STAGES.filter((s) => getStageState(s.key) === 'done').length;
   const currentStageNumber = Math.min(7, completedCount + 1);
 
-  // Sourced items fallback if none present in backend
+  // Sourced items from backend
   const displayItems = (trackingData?.items && trackingData.items.length > 0)
     ? trackingData.items
-    : [
-        {
-          id: 'item-dup-1',
-          name: 'Handloom Kanchipuram Pure Silk Dupatta',
-          qty: 1,
-          priceMin: 1450,
-          priceMax: 1800,
-          status: 'sourcing',
-          image: '/images/products/womens-fashion/kanchipuram-silk-saree.jpg',
-        },
-        {
-          id: 'item-bell-2',
-          name: 'Handcrafted Brass Hanging Pooja Bell',
-          qty: 1,
-          priceMin: 650,
-          priceMax: 850,
-          status: 'sourcing',
-          image: '/images/products/pooja-spiritual/diyas/brass-diya.jpg',
-        },
-      ];
+    : [];
 
   const handleJoinLive = () => {
     if (onJoinLiveShopping) {
@@ -267,10 +252,10 @@ export default function OrderTrackingModal({
               </div>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#071D3A' }}>
-                  {shopperName} · Personal shopper
+                  {hasAssignedShopper ? `${shopperName} · Personal shopper` : 'Personal Shopper'}
                 </div>
                 <div style={{ fontSize: 11.5, color: '#64748B' }}>
-                  5.0 rating · on duty
+                  {hasAssignedShopper ? `${shopperRating} · on duty` : 'Assigning shortly'}
                 </div>
               </div>
             </div>
@@ -278,14 +263,14 @@ export default function OrderTrackingModal({
               style={{
                 fontSize: 11,
                 fontWeight: 700,
-                color: '#15803D',
-                background: '#DCFCE7',
+                color: hasAssignedShopper ? '#15803D' : '#D97706',
+                background: hasAssignedShopper ? '#DCFCE7' : '#FEF3C7',
                 padding: '2px 8px',
                 borderRadius: 999,
-                border: '1px solid #86EFAC',
+                border: hasAssignedShopper ? '1px solid #86EFAC' : '1px solid #FDE68A',
               }}
             >
-              ● On duty
+              {hasAssignedShopper ? '● On duty' : '● Scheduled'}
             </span>
           </div>
         </div>
@@ -403,10 +388,10 @@ export default function OrderTrackingModal({
                 </div>
                 <div>
                   <div style={{ fontSize: 14.5, fontWeight: 800, color: '#071D3A' }}>
-                    {shopperName}
+                    {hasAssignedShopper ? shopperName : 'Personal Shopper'}
                   </div>
                   <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Personal shopper · 5.0 rating
+                    {hasAssignedShopper ? `Personal shopper · ${shopperRating}` : 'Assigning for your slot'}
                   </div>
                 </div>
               </div>
@@ -414,14 +399,14 @@ export default function OrderTrackingModal({
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
-                  color: '#15803D',
-                  background: '#DCFCE7',
+                  color: hasAssignedShopper ? '#15803D' : '#D97706',
+                  background: hasAssignedShopper ? '#DCFCE7' : '#FEF3C7',
                   padding: '3px 10px',
                   borderRadius: 999,
-                  border: '1px solid #86EFAC',
+                  border: hasAssignedShopper ? '1px solid #86EFAC' : '1px solid #FDE68A',
                 }}
               >
-                ● On duty
+                {hasAssignedShopper ? '● On duty' : '● Scheduled'}
               </span>
             </div>
 
@@ -431,8 +416,18 @@ export default function OrderTrackingModal({
                 Sourced items
               </h3>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {displayItems.map((it: any, itIdx: number) => {
+              {displayItems.length === 0 ? (
+                <div style={{ padding: '16px 12px', textAlign: 'center', background: '#F8FAFC', borderRadius: 12, border: '1px dashed #CBD5E1' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>
+                    No items sourced yet
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
+                    Your personal shopper will source and verify products during your shopping session.
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {displayItems.map((it: any, itIdx: number) => {
                   const isPurchased = it.status === 'purchased';
                   const isApproved = it.status === 'approved';
 
@@ -503,6 +498,7 @@ export default function OrderTrackingModal({
                   );
                 })}
               </div>
+              )}
             </div>
 
             {/* Action Buttons Stack */}

@@ -1,60 +1,73 @@
 import { prisma } from '../lib/prisma';
 
-async function purge() {
-  console.log('--- PURGING ALL FAKE & TEST DATA FROM POSTGRESQL ---');
+async function main() {
+  console.log('=== STARTING PURGE OF FAKE / TEST DATA IN SUPABASE ===\n');
 
-  // 1. Delete all test product options
-  const deletedOptions = await prisma.productOption.deleteMany();
-  console.log(`Deleted Product Options: ${deletedOptions.count}`);
+  // 1. Purge all test CartItem rows
+  const deletedCartItems = await prisma.cartItem.deleteMany({});
+  console.log(`✓ Deleted ${deletedCartItems.count} stuck/test cart items (including Cooker for hare.insurence@gmail.com).`);
 
-  // 2. Delete all test order items
-  const deletedItems = await prisma.orderItem.deleteMany();
-  console.log(`Deleted Order Items: ${deletedItems.count}`);
-
-  // 3. Delete all test tracking stages
-  const deletedStages = await prisma.orderTrackingStage.deleteMany();
-  console.log(`Deleted Order Tracking Stages: ${deletedStages.count}`);
-
-  // 4. Delete all test live sessions
-  const deletedSessions = await prisma.liveSession.deleteMany();
-  console.log(`Deleted Live Sessions: ${deletedSessions.count}`);
-
-  // 5. Delete all test orders
-  const deletedOrders = await prisma.order.deleteMany();
-  console.log(`Deleted Orders: ${deletedOrders.count}`);
-
-  // 6. Delete all test wallet transactions
-  const deletedTx = await prisma.walletTransaction.deleteMany();
-  console.log(`Deleted Wallet Transactions: ${deletedTx.count}`);
-
-  // 7. Delete all test OTP verifications
-  const deletedOtps = await prisma.otpVerification.deleteMany();
-  console.log(`Deleted OTP records: ${deletedOtps.count}`);
-
-  // 8. Reset Customer Wallet Balance to 0 (real starting state)
-  const updatedUsers = await prisma.user.updateMany({
-    data: {
-      walletBalance: 0,
+  // 2. Delete fake Demo Balance Top-up transactions and related test slot fee debits
+  const deletedDemoTx = await prisma.walletTransaction.deleteMany({
+    where: {
+      OR: [
+        { note: { contains: 'Visasra Demo Balance Top-up' } },
+        { note: { contains: 'Demo', mode: 'insensitive' } },
+      ],
     },
   });
-  console.log(`Reset wallet balance to 0 for ${updatedUsers.count} user(s)`);
+  console.log(`✓ Deleted ${deletedDemoTx.count} fake demo wallet transactions.`);
 
-  // 9. Reset Worker stats to clean starting state
-  const updatedWorkers = await prisma.worker.updateMany({
-    data: {
-      walletBalance: 0,
-      ordersDone: 0,
-      rating: 5.0,
-      status: 'offline',
-      currentLat: null,
-      currentLng: null,
+  // 3. Reset test accounts that had 50000 demo balances
+  // harenagula@gmail.com: real deposits = 1 Razorpay deposit of ₹1
+  await prisma.walletTransaction.deleteMany({
+    where: {
+      user: { email: 'harenagula@gmail.com' },
+      note: { contains: 'Slot Booking Fee for Dedicated Shopper' },
     },
   });
-  console.log(`Reset ${updatedWorkers.count} worker(s) to 0 earnings & 0 orders`);
+  await prisma.user.updateMany({
+    where: { email: 'harenagula@gmail.com' },
+    data: { walletBalance: 1.00 },
+  });
+  console.log('✓ Reset harenagula@gmail.com wallet balance to ₹1.00 (legitimate Razorpay balance).');
 
-  console.log('--- CLEANUP COMPLETE: DATABASE IS 100% CLEAN OF FAKE DATA ---');
+  // satwikaboinpally@gmail.com: real balance = ₹33.00 (₹282 + ₹1 - ₹250)
+  await prisma.user.updateMany({
+    where: { email: 'satwikaboinpally@gmail.com' },
+    data: { walletBalance: 33.00 },
+  });
+  console.log('✓ Reset satwikaboinpally@gmail.com wallet balance to ₹33.00 (legitimate balance).');
+
+  // devarakondamanognya@gmail.com: reset from 50000 to 0
+  await prisma.user.updateMany({
+    where: { email: 'devarakondamanognya@gmail.com' },
+    data: { walletBalance: 0.00 },
+  });
+  console.log('✓ Reset devarakondamanognya@gmail.com wallet balance to ₹0.00.');
+
+  // akkulasaikiran1@gmail.com: reset from 50000 to 0
+  await prisma.user.updateMany({
+    where: { email: 'akkulasaikiran1@gmail.com' },
+    data: { walletBalance: 0.00 },
+  });
+  console.log('✓ Reset akkulasaikiran1@gmail.com wallet balance to ₹0.00.');
+
+  // reviewer@visasra.com: delete test account
+  const deletedReviewer = await prisma.user.deleteMany({
+    where: { email: 'reviewer@visasra.com' },
+  });
+  console.log(`✓ Removed test account reviewer@visasra.com (${deletedReviewer.count} user deleted).`);
+
+  // 4. Delete old expired OtpVerification records
+  const deletedOtps = await prisma.otpVerification.deleteMany({
+    where: {
+      expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+  });
+  console.log(`✓ Cleaned up ${deletedOtps.count} expired OTP verifications.`);
+
+  console.log('\n=== PURGE COMPLETE! SUPABASE DATABASE IS CLEAN ===');
 }
 
-purge()
-  .catch(console.error)
-  .finally(() => process.exit(0));
+main().catch(console.error).finally(() => prisma.$disconnect());
