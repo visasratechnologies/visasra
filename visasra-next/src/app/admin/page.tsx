@@ -460,9 +460,9 @@ export default function AdminCockpit() {
         setSelectedOrder((prev) =>
           prev
             ? {
-                ...prev,
-                items: prev.items.map((it) => (it.id === itemId ? { ...it, shopPaymentStatus: 'paid' } : it)),
-              }
+              ...prev,
+              items: prev.items.map((it) => (it.id === itemId ? { ...it, shopPaymentStatus: 'paid' } : it)),
+            }
             : null
         );
       }
@@ -681,7 +681,15 @@ export default function AdminCockpit() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#071F48', padding: 20 }}>
         <div style={{ width: '100%', maxWidth: 420, background: '#fff', borderRadius: 16, padding: '36px 32px', boxShadow: '0 20px 40px rgba(0,0,0,0.3)' }}>
           <div style={{ textAlign: 'center', marginBottom: 28 }}>
-            <img src="/images/decor/visasra-peacock.png" alt="Visasra" style={{ width: 64, height: 'auto', marginBottom: 12 }} />
+            <img
+              src="/admin-logo.png"
+              alt="Visasra"
+              onError={(e) => {
+                const target = e.target as HTMLImageElement;
+                if (!target.src.includes('icon.png')) target.src = '/icon.png';
+              }}
+              style={{ width: 140, height: 'auto', marginBottom: 12, objectFit: 'contain' }}
+            />
             <h1 style={{ fontFamily: 'var(--font-bodoni, Georgia, serif)', fontSize: 26, margin: '0 0 6px', color: '#092B55' }}>
               Visasra Cockpit
             </h1>
@@ -846,7 +854,15 @@ export default function AdminCockpit() {
       {/* DESKTOP SIDEBAR: LEAN 2-HUB ARCHITECTURE */}
       <aside className="side">
         <div className="brand">
-          <img src="/images/decor/visasra-peacock.png" alt="Visasra" />
+          <img
+            src="/icon.png"
+            alt="Visasra"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              if (!target.src.includes('admin-logo.png')) target.src = '/admin-logo.png';
+            }}
+            style={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }}
+          />
           <div>
             Visasra
             <small>OPERATIONS COCKPIT</small>
@@ -1140,18 +1156,18 @@ export default function AdminCockpit() {
                                 o.trackingStage === 'delivered'
                                   ? '#DCFCE7'
                                   : o.trackingStage === 'shipped'
-                                  ? '#DBEAFE'
-                                  : o.status === 'shopping'
-                                  ? '#FEF3C7'
-                                  : '#E0E7FF',
+                                    ? '#DBEAFE'
+                                    : o.status === 'shopping'
+                                      ? '#FEF3C7'
+                                      : '#E0E7FF',
                               color:
                                 o.trackingStage === 'delivered'
                                   ? '#166534'
                                   : o.trackingStage === 'shipped'
-                                  ? '#1E40AF'
-                                  : o.status === 'shopping'
-                                  ? '#92400E'
-                                  : '#3730A3',
+                                    ? '#1E40AF'
+                                    : o.status === 'shopping'
+                                      ? '#92400E'
+                                      : '#3730A3',
                               fontWeight: 700,
                               fontSize: 11.5,
                             }}
@@ -1159,10 +1175,10 @@ export default function AdminCockpit() {
                             {o.trackingStage === 'delivered'
                               ? 'Delivered'
                               : o.trackingStage === 'shipped'
-                              ? 'Dispatched'
-                              : o.status === 'shopping'
-                              ? 'In Market'
-                              : 'Slot Confirmed'}
+                                ? 'Dispatched'
+                                : o.status === 'shopping'
+                                  ? 'In Market'
+                                  : 'Slot Confirmed'}
                           </span>
                           {o.trackingNumber && (
                             <div style={{ fontSize: 11, color: '#1B5AA6', fontWeight: 600, marginTop: 4 }}>
