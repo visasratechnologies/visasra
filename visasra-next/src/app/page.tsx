@@ -156,6 +156,7 @@ interface Category {
   slug: string;
   name: string;
   image: string;
+  bannerImage?: string | null;
   desc?: string;
   products: Product[];
 }
@@ -2711,7 +2712,7 @@ export default function CustomerApp() {
 
                   <div
                     className="cat-detail-hero"
-                    style={{ backgroundImage: `url('${selectedCategoryForView.image}')` }}
+                    style={{ backgroundImage: `url('${selectedCategoryForView.bannerImage || selectedCategoryForView.image}')` }}
                   >
                     <div className="cat-detail-hero-content">
                       <h2>{selectedCategoryForView.name}</h2>

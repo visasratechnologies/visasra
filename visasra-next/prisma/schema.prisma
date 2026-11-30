@@ -106,12 +106,13 @@ model Admin {
 }
 
 model Category {
-  id       String           @id @default(uuid())
-  slug     String           @unique
-  name     String
-  image    String
-  sort     Int              @default(0)
-  products ProductCatalog[]
+  id          String           @id @default(uuid())
+  slug        String           @unique
+  name        String
+  image       String
+  bannerImage String?
+  sort        Int              @default(0)
+  products    ProductCatalog[]
 }
 
 model ProductCatalog {

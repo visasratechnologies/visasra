@@ -153,6 +153,7 @@ export interface Category {
   slug: string;
   name: string;
   image: string;
+  bannerImage?: string | null;
   desc?: string;
   products: Product[];
 }

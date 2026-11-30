@@ -20,6 +20,7 @@ interface Category {
   name: string;
   slug: string;
   image: string;
+  bannerImage?: string | null;
   sort: number;
   productCount: number;
 }
@@ -90,6 +91,7 @@ export default function DevPortalPage() {
     name: '',
     slug: '',
     image: '',
+    bannerImage: '',
     sort: 0,
   });
 
@@ -110,7 +112,7 @@ export default function DevPortalPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'product' | 'raw' | null>(null);
+  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'product' | 'raw' | null>(null);
 
   // Toast Helper
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -268,6 +270,8 @@ export default function DevPortalPage() {
         setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
       } else if (uploadTargetField === 'category') {
         setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
+      } else if (uploadTargetField === 'category_banner') {
+        setCategoryForm(prev => ({ ...prev, bannerImage: uploadedUrl }));
       } else if (uploadTargetField === 'product') {
         setProductForm(prev => ({ ...prev, image: uploadedUrl }));
       } else if (uploadTargetField === 'raw') {
@@ -285,7 +289,7 @@ export default function DevPortalPage() {
     }
   };
 
-  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'product' | 'raw') => {
+  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'category' | 'category_banner' | 'product' | 'raw') => {
     setUploadTargetField(target);
     fileInputRef.current?.click();
   };
@@ -815,7 +819,7 @@ export default function DevPortalPage() {
               <button
                 onClick={() => {
                   setEditingCategory(null);
-                  setCategoryForm({ name: '', slug: '', image: '', sort: categories.length });
+                  setCategoryForm({ name: '', slug: '', image: '', bannerImage: '', sort: categories.length });
                   setCategoryModalOpen(true);
                 }}
                 style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
@@ -839,12 +843,15 @@ export default function DevPortalPage() {
                     <div style={{ fontSize: 12, color: '#94A3B8' }}>
                       Slug: <code style={{ color: '#38BDF8' }}>/categories?cat={c.slug}</code>
                     </div>
+                    <div style={{ fontSize: 11.5, color: c.bannerImage ? '#10B981' : '#64748B', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                      <span>{c.bannerImage ? '✓ Custom Header Banner active' : '○ Card image used for header'}</span>
+                    </div>
 
                     <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       <button
                         onClick={() => {
                           setEditingCategory(c);
-                          setCategoryForm({ name: c.name, slug: c.slug, image: c.image, sort: c.sort });
+                          setCategoryForm({ name: c.name, slug: c.slug, image: c.image, bannerImage: c.bannerImage || '', sort: c.sort });
                           setCategoryModalOpen(true);
                         }}
                         style={{ padding: '6px 12px', borderRadius: 8, background: '#1E3A66', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
@@ -1211,10 +1218,11 @@ export default function DevPortalPage() {
                 />
               </div>
 
+              {/* Card Image */}
               <div style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                    Category Cover Image
+                    1. Card Thumbnail (Grid View)
                   </label>
                   <button
                     type="button"
@@ -1222,7 +1230,7 @@ export default function DevPortalPage() {
                     disabled={uploadingImage}
                     style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    Upload File
+                    Upload Thumbnail
                   </button>
                 </div>
                 <input
@@ -1233,9 +1241,44 @@ export default function DevPortalPage() {
                   required
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                 />
+                <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                  Shown in the Homepage category cards and All Categories grid.
+                </div>
                 {categoryForm.image && (
-                  <div style={{ marginTop: 8, height: 100, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={categoryForm.image} alt="Category preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <div style={{ marginTop: 8, height: 90, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={categoryForm.image} alt="Card preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                )}
+              </div>
+
+              {/* Header Banner Image */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                    2. Top Header Banner (Category Page)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => triggerUploadFor('category_banner')}
+                    disabled={uploadingImage}
+                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Upload Banner
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={categoryForm.bannerImage}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, bannerImage: e.target.value })}
+                  placeholder="https://... (Optional widescreen panoramic banner)"
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                />
+                <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                  Panoramic banner displayed at top of category page. If left blank, falls back to the card thumbnail.
+                </div>
+                {categoryForm.bannerImage && (
+                  <div style={{ marginTop: 8, height: 75, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={categoryForm.bannerImage} alt="Header banner preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
                 )}
               </div>

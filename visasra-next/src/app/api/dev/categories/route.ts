@@ -18,6 +18,7 @@ export async function GET() {
       slug: c.slug,
       name: c.name,
       image: c.image,
+      bannerImage: c.bannerImage || null,
       sort: c.sort,
       productCount: c.products.length,
       products: c.products.map(p => ({
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, slug, image, sort } = body;
+    const { name, slug, image, bannerImage, sort } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json({ error: 'Category name is required' }, { status: 400 });
@@ -69,6 +70,7 @@ export async function POST(req: Request) {
         name: name.trim(),
         slug: cleanSlug,
         image: image.trim(),
+        bannerImage: bannerImage && typeof bannerImage === 'string' && bannerImage.trim() ? bannerImage.trim() : null,
         sort: Number(sort) || 0,
       },
     });
@@ -89,7 +91,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, name, slug, image, sort } = body;
+    const { id, name, slug, image, bannerImage, sort } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
@@ -109,6 +111,7 @@ export async function PUT(req: Request) {
         ...(name !== undefined ? { name: name.trim() } : {}),
         ...(cleanSlug !== undefined ? { slug: cleanSlug } : {}),
         ...(image !== undefined ? { image: image.trim() } : {}),
+        ...(bannerImage !== undefined ? { bannerImage: bannerImage && typeof bannerImage === 'string' && bannerImage.trim() ? bannerImage.trim() : null } : {}),
         ...(sort !== undefined ? { sort: Number(sort) || 0 } : {}),
       },
     });
