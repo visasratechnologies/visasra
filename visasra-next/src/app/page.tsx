@@ -135,6 +135,7 @@ interface ProductType {
   name: string;
   mid?: number;
   high?: number;
+  image?: string;
 }
 
 interface Product {
@@ -2944,7 +2945,7 @@ export default function CustomerApp() {
                         .map(t => {
                           const mid = t.mid || selectedProductForTypes.estMin;
                           const high = t.high || selectedProductForTypes.estMax;
-                          const typeImg = getTypeImg(selectedCategoryForView.slug, selectedProductForTypes.name, t.name);
+                          const typeImg = t.image || getTypeImg(selectedCategoryForView.slug, selectedProductForTypes.name, t.name);
 
                           return (
                             <div
@@ -3076,7 +3077,7 @@ export default function CustomerApp() {
                           const cardPhotos = (p.images && p.images.length > 0)
                             ? p.images.slice(0, 4)
                             : (hasTypes && p.types)
-                              ? [prodImg, ...p.types.slice(0, 3).map(t => getTypeImg(selectedCategoryForView.slug, p.name, t.name))].slice(0, 4)
+                              ? [prodImg, ...p.types.slice(0, 3).map(t => t.image || getTypeImg(selectedCategoryForView.slug, p.name, t.name))].slice(0, 4)
                               : [prodImg];
 
                           return (

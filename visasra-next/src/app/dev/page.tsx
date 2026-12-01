@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { Metadata } from 'next';
+import { ImageCropModal, CROP_SPECS, type CropSpec } from '@/components/dev/ImageCropModal';
 
 interface Banner {
   id: string;
@@ -178,6 +179,7 @@ export default function DevPortalPage() {
     estMin: number;
     estMax: number;
     price: number;
+    unit: string;
     image: string;
     tag: string;
     description: string;
@@ -188,6 +190,7 @@ export default function DevPortalPage() {
     estMin: 500,
     estMax: 1500,
     price: 500,
+    unit: 'piece',
     image: '',
     tag: '',
     description: '',
@@ -199,8 +202,30 @@ export default function DevPortalPage() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
 
+  type UploadTarget =
+    | 'banner_desktop'
+    | 'banner_mobile'
+    | 'special_desktop'
+    | 'special_mobile'
+    | 'category'
+    | 'category_banner'
+    | 'category_banner_mobile'
+    | 'product'
+    | 'variety'
+    | 'raw';
+
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadTargetField, setUploadTargetField] = useState<'banner_desktop' | 'banner_mobile' | 'special_desktop' | 'special_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw' | null>(null);
+  const [uploadTargetField, setUploadTargetField] = useState<UploadTarget | null>(null);
+  const [uploadVarietyIdx, setUploadVarietyIdx] = useState<number | null>(null);
+
+  const [cropState, setCropState] = useState<{
+    open: boolean;
+    targetField: UploadTarget;
+    varietyIndex: number | null;
+    sourceFile: File | null;
+    sourceUrl: string | null;
+    spec: CropSpec;
+  } | null>(null);
 
   // Toast Helper
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -334,63 +359,86 @@ export default function DevPortalPage() {
     setOtpInput('');
   };
 
-  // Generic File Upload Handler
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingImage(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success || !data.url) {
-        showToast(data.error || 'Upload failed', 'error');
-        return;
-      }
-
-      const uploadedUrl = data.url;
-
-      if (uploadTargetField === 'banner_desktop') {
-        setBannerForm(prev => ({ ...prev, desktopImage: uploadedUrl }));
-      } else if (uploadTargetField === 'banner_mobile') {
-        setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
-      } else if (uploadTargetField === 'special_desktop') {
-        setSpecialForm(prev => ({ ...prev, image: uploadedUrl }));
-      } else if (uploadTargetField === 'special_mobile') {
-        setSpecialForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
-      } else if (uploadTargetField === 'category') {
-        setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
-      } else if (uploadTargetField === 'category_banner') {
-        setCategoryForm(prev => ({ ...prev, bannerImage: uploadedUrl }));
-      } else if (uploadTargetField === 'category_banner_mobile') {
-        setCategoryForm(prev => ({ ...prev, bannerMobileImage: uploadedUrl }));
-      } else if (uploadTargetField === 'product') {
-        setProductForm(prev => ({ ...prev, image: uploadedUrl }));
-      } else if (uploadTargetField === 'raw') {
-        navigator.clipboard.writeText(uploadedUrl);
-        showToast('✓ Image uploaded & URL copied to clipboard!');
-        loadAllData();
-      }
-
-      showToast('✓ Image uploaded successfully!');
-    } catch {
-      showToast('Upload failed. Try a smaller image.', 'error');
-    } finally {
-      setUploadingImage(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+  const getCropSpecForTarget = (target: UploadTarget): CropSpec => {
+    if (target === 'banner_desktop' || target === 'category_banner') {
+      return CROP_SPECS.banner_desktop;
     }
+    if (target === 'banner_mobile' || target === 'category_banner_mobile') {
+      return CROP_SPECS.banner_mobile;
+    }
+    return CROP_SPECS.card;
   };
 
-  const triggerUploadFor = (target: 'banner_desktop' | 'banner_mobile' | 'special_desktop' | 'special_mobile' | 'category' | 'category_banner' | 'category_banner_mobile' | 'product' | 'raw') => {
+  const applyUploadedUrl = (target: UploadTarget, uploadedUrl: string, vIdx?: number | null) => {
+    if (target === 'banner_desktop') {
+      setBannerForm(prev => ({ ...prev, desktopImage: uploadedUrl }));
+    } else if (target === 'banner_mobile') {
+      setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
+    } else if (target === 'special_desktop') {
+      setSpecialForm(prev => ({ ...prev, image: uploadedUrl }));
+    } else if (target === 'special_mobile') {
+      setSpecialForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
+    } else if (target === 'category') {
+      setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
+    } else if (target === 'category_banner') {
+      setCategoryForm(prev => ({ ...prev, bannerImage: uploadedUrl }));
+    } else if (target === 'category_banner_mobile') {
+      setCategoryForm(prev => ({ ...prev, bannerMobileImage: uploadedUrl }));
+    } else if (target === 'product') {
+      setProductForm(prev => ({ ...prev, image: uploadedUrl }));
+    } else if (target === 'variety' && typeof vIdx === 'number') {
+      setProductForm(prev => {
+        const updated = [...prev.types];
+        if (updated[vIdx]) {
+          updated[vIdx] = { ...updated[vIdx], image: uploadedUrl };
+        }
+        return { ...prev, types: updated };
+      });
+    } else if (target === 'raw') {
+      navigator.clipboard.writeText(uploadedUrl);
+      showToast('✓ Image cropped, uploaded & URL copied!');
+      loadAllData();
+      return;
+    }
+    showToast('✓ Image cropped & saved!');
+  };
+
+  // File Selection -> Opens Interactive Crop & Drag Studio
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !uploadTargetField) return;
+
+    setCropState({
+      open: true,
+      targetField: uploadTargetField,
+      varietyIndex: uploadVarietyIdx,
+      sourceFile: file,
+      sourceUrl: null,
+      spec: getCropSpecForTarget(uploadTargetField),
+    });
+
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const triggerUploadFor = (target: UploadTarget, varietyIndex?: number) => {
     setUploadTargetField(target);
+    setUploadVarietyIdx(typeof varietyIndex === 'number' ? varietyIndex : null);
     fileInputRef.current?.click();
+  };
+
+  const openCropForExistingUrl = (target: UploadTarget, url: string, varietyIndex?: number) => {
+    if (!url || !url.trim()) {
+      showToast('Enter or upload an image first to crop/reposition', 'error');
+      return;
+    }
+    setCropState({
+      open: true,
+      targetField: target,
+      varietyIndex: typeof varietyIndex === 'number' ? varietyIndex : null,
+      sourceFile: null,
+      sourceUrl: url.trim(),
+      spec: getCropSpecForTarget(target),
+    });
   };
 
   // Special Category Operations
@@ -682,6 +730,7 @@ export default function DevPortalPage() {
         estMin: prod.estMin,
         estMax: prod.estMax,
         price: prod.price || prod.estMin,
+        unit: prod.unit || 'piece',
         image: prod.image,
         tag: prod.tag || '',
         description: prod.description || '',
@@ -700,6 +749,7 @@ export default function DevPortalPage() {
         estMin: 500,
         estMax: 1500,
         price: 500,
+        unit: 'piece',
         image: '',
         tag: '',
         description: '',
@@ -1662,17 +1712,28 @@ export default function DevPortalPage() {
                       </div>
                     </div>
 
-                    <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
-                      <button
-                        onClick={() => {
-                          setTheaterDevice('laptop');
-                          setTheaterCategoryView('both');
-                          setTheaterModal({ open: true, title: c.name, type: 'category', data: c });
-                        }}
-                        style={{ padding: '6px 10px', borderRadius: 8, background: '#0369A1', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      >
-                        👁️ Preview Both
-                      </button>
+                    <div style={{ marginTop: 'auto', paddingTop: 14, borderTop: '1px solid #1E3A66', display: 'flex', gap: 6, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          onClick={() => {
+                            setTheaterDevice('laptop');
+                            setTheaterCategoryView('both');
+                            setTheaterModal({ open: true, title: c.name, type: 'category', data: c });
+                          }}
+                          style={{ padding: '6px 9px', borderRadius: 8, background: '#0369A1', color: '#FFFFFF', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          👁️ Preview
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedCatFilter(c.id);
+                            setActiveTab('products');
+                          }}
+                          style={{ padding: '6px 9px', borderRadius: 8, background: '#0F766E', color: '#FFFFFF', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          📦 Items ({c.productCount})
+                        </button>
+                      </div>
 
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -1901,18 +1962,29 @@ export default function DevPortalPage() {
 
                 {/* Desktop Image Upload & URL */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
-                      💻 1. Laptop / Desktop Image (Widescreen 21:9 / 16:9)
+                      💻 1. Laptop / Desktop Banner Image
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('banner_desktop')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload File
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {bannerForm.desktopImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('banner_desktop', bannerForm.desktopImage)}
+                          style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('banner_desktop')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload File
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -1922,6 +1994,9 @@ export default function DevPortalPage() {
                     required
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
+                  <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Ratio: 16:5 Widescreen · Recommended Size: 1600 × 500 px
+                  </div>
                   {bannerForm.desktopImage && (
                     <div style={{ marginTop: 8, height: 75, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
                       <img src={bannerForm.desktopImage} alt="Desktop preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -1931,18 +2006,29 @@ export default function DevPortalPage() {
 
                 {/* Mobile Image Upload & URL */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
                       📱 2. Mobile Crop Image (Optional for Phones)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('banner_mobile')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload File
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {bannerForm.mobileImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('banner_mobile', bannerForm.mobileImage)}
+                          style={{ background: '#1E3A66', color: '#34D399', border: '1px solid #059669', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('banner_mobile')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload File
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -1951,8 +2037,11 @@ export default function DevPortalPage() {
                     placeholder="Defaults to desktop image if left empty"
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
+                  <div style={{ fontSize: 11, color: '#34D399', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(52,211,153,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Ratio: 2:1 · Recommended Size: 900 × 450 px
+                  </div>
                   {bannerForm.mobileImage && (
-                    <div style={{ marginTop: 8, height: 70, width: 70, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <div style={{ marginTop: 8, height: 70, width: 120, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
                       <img src={bannerForm.mobileImage} alt="Mobile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </div>
                   )}
@@ -2194,17 +2283,43 @@ export default function DevPortalPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(350px, 480px) 1fr', gap: 26, alignItems: 'start' }}>
               {/* Left Column: Category Inputs */}
               <form onSubmit={handleSaveCategory}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10, marginBottom: 14 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Category Name
+                    </label>
+                    <input
+                      type="text"
+                      value={categoryForm.name}
+                      onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                      placeholder="e.g. Pooja &amp; Festive Essentials"
+                      required
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                      Sort Order
+                    </label>
+                    <input
+                      type="number"
+                      value={categoryForm.sort}
+                      onChange={(e) => setCategoryForm({ ...categoryForm, sort: Number(e.target.value) || 0 })}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+
                 <div style={{ marginBottom: 14 }}>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    Category Name
+                    Category URL Slug (Editable)
                   </label>
                   <input
                     type="text"
-                    value={categoryForm.name}
-                    onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
-                    placeholder="e.g. Pooja &amp; Festive Essentials"
-                    required
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13.5, outline: 'none', boxSizing: 'border-box' }}
+                    value={categoryForm.slug}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, slug: e.target.value })}
+                    placeholder="Auto-generated if left blank (e.g. housewarming-ceremony)"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#38BDF8', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
 
@@ -2231,18 +2346,29 @@ export default function DevPortalPage() {
 
                 {/* 1. Card Thumbnail (Grid View) */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
                       🎴 1. Card Thumbnail (Grid Cards &amp; Carousels)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('category')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload Thumbnail
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {categoryForm.image && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('category', categoryForm.image)}
+                          style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('category')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Thumbnail
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -2252,52 +2378,74 @@ export default function DevPortalPage() {
                     required
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
-                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                    Square/4:3 ratio image shown on the Homepage &amp; All Categories grid.
+                  <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Unified Card Ratio: 10:11 (4 / 4.4) · Recommended Size: 800 × 880 px
                   </div>
                 </div>
 
                 {/* 2. Laptop / Desktop Header Banner */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
                       💻 2. Laptop / Desktop Header Banner (Panoramic)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('category_banner')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload Laptop Banner
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {categoryForm.bannerImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('category_banner', categoryForm.bannerImage)}
+                          style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('category_banner')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Laptop Banner
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
                     value={categoryForm.bannerImage}
                     onChange={(e) => setCategoryForm({ ...categoryForm, bannerImage: e.target.value })}
-                    placeholder="https://... (Widescreen 21:9 or 16:9 banner)"
+                    placeholder="https://... (Widescreen panoramic header banner)"
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
-                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                    Panoramic hero banner inside category page. Defaults to card thumbnail if blank.
+                  <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Ratio: 16:5 Widescreen · Recommended Size: 1600 × 500 px
                   </div>
                 </div>
 
                 {/* 3. Mobile Header Banner */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
                       📱 3. Mobile Header Banner (Optional for Phones)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('category_banner_mobile')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload Mobile Banner
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {categoryForm.bannerMobileImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('category_banner_mobile', categoryForm.bannerMobileImage)}
+                          style={{ background: '#1E3A66', color: '#34D399', border: '1px solid #059669', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('category_banner_mobile')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Mobile Banner
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -2306,8 +2454,8 @@ export default function DevPortalPage() {
                     placeholder="https://... (Optimized crop for smartphone screens)"
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
-                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                    Displayed on mobile devices. If blank, smoothly falls back to Laptop banner.
+                  <div style={{ fontSize: 11, color: '#34D399', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(52,211,153,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Ratio: 2:1 Mobile Header · Recommended Size: 900 × 450 px
                   </div>
                 </div>
 
@@ -2781,18 +2929,29 @@ export default function DevPortalPage() {
 
                 {/* Artwork Images (Desktop & Mobile) */}
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
                       🖼️ Desktop Artwork Image
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('special_desktop')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload Artwork
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {specialForm.image && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('special_desktop', specialForm.image)}
+                          style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('special_desktop')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Artwork
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -2802,21 +2961,35 @@ export default function DevPortalPage() {
                     required
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
+                  <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Unified Card Ratio: 10:11 (4 / 4.4) · Recommended Size: 800 × 880 px
+                  </div>
                 </div>
 
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
                       📱 Mobile Artwork Crop (Optional)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => triggerUploadFor('special_mobile')}
-                      disabled={uploadingImage}
-                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Upload Mobile Crop
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {specialForm.mobileImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('special_mobile', specialForm.mobileImage)}
+                          style={{ background: '#1E3A66', color: '#34D399', border: '1px solid #059669', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('special_mobile')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Mobile Crop
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -2825,6 +2998,9 @@ export default function DevPortalPage() {
                     placeholder="Optional smartphone crop image"
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
+                  <div style={{ fontSize: 11, color: '#34D399', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(52,211,153,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Unified Card Ratio: 10:11 (4 / 4.4) · Recommended Size: 800 × 880 px
+                  </div>
                 </div>
 
                 {/* ================= ASSIGN STORE CATEGORIES & SUB-PRODUCTS ================= */}
@@ -3062,86 +3238,160 @@ export default function DevPortalPage() {
       {/* ------------------------------------------------------------- */}
       {productModalOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
-          <div style={{ width: '100%', maxWidth: 520, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '90vh', overflowY: 'auto' }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: '#FFFFFF' }}>
-              {editingProduct ? 'Edit Product' : 'Add New Product'}
-            </h2>
+          <div style={{ width: '100%', maxWidth: 660, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0, color: '#FFFFFF' }}>
+                {editingProduct ? 'Edit Product / Subcategory' : 'Add New Product / Subcategory'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 18, cursor: 'pointer', padding: 4 }}
+              >
+                ✕
+              </button>
+            </div>
 
             <form onSubmit={handleSaveProduct}>
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                  Product Title
+                  Product / Subcategory Name
                 </label>
                 <input
                   type="text"
                   value={productForm.name}
                   onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
-                  placeholder="e.g. Prestige 3L Pressure Cooker"
+                  placeholder="e.g. Prestige 3L Pressure Cooker or Brass Diyas"
                   required
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 14, outline: 'none', boxSizing: 'border-box' }}
                 />
               </div>
 
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                  Category
-                </label>
-                <select
-                  value={productForm.categoryId}
-                  onChange={(e) => setProductForm({ ...productForm, categoryId: e.target.value })}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
-                >
-                  {categories.map(c => {
-                    const groupLabel = c.group && c.group !== 'general' ? ` (Collection: ${c.group})` : '';
-                    return (
-                      <option key={c.id} value={c.id}>{c.name}{groupLabel}</option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              {/* Price Range */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    ₹ Min Estimated Price
+                    Category
+                  </label>
+                  <select
+                    value={productForm.categoryId}
+                    onChange={(e) => setProductForm({ ...productForm, categoryId: e.target.value })}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  >
+                    {categories.map(c => {
+                      const groupLabel = c.group && c.group !== 'general' ? ` (Collection: ${c.group})` : '';
+                      return (
+                        <option key={c.id} value={c.id}>{c.name}{groupLabel}</option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Unit
+                  </label>
+                  <input
+                    type="text"
+                    value={productForm.unit}
+                    onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                    placeholder="piece / set / kg"
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              {/* Price & Range */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    ₹ Base Price
+                  </label>
+                  <input
+                    type="number"
+                    value={productForm.price}
+                    onChange={(e) => setProductForm({ ...productForm, price: Number(e.target.value) })}
+                    required
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    ₹ Min Est. Price
                   </label>
                   <input
                     type="number"
                     value={productForm.estMin}
                     onChange={(e) => setProductForm({ ...productForm, estMin: Number(e.target.value) })}
                     required
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    ₹ Max Estimated Price
+                    ₹ Max Est. Price
                   </label>
                   <input
                     type="number"
                     value={productForm.estMax}
                     onChange={(e) => setProductForm({ ...productForm, estMax: Number(e.target.value) })}
                     required
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              {/* Tag & Description */}
+              <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Badge Tag
+                  </label>
+                  <input
+                    type="text"
+                    value={productForm.tag}
+                    onChange={(e) => setProductForm({ ...productForm, tag: e.target.value })}
+                    placeholder="popular / bestseller"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
+                    Description
+                  </label>
+                  <input
+                    type="text"
+                    value={productForm.description}
+                    onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                    placeholder="Short sourcing description..."
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
               </div>
 
               {/* Product Photo */}
               <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                   <label style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                    Product Photo
+                    Product / Subcategory Card Photo
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => triggerUploadFor('product')}
-                    disabled={uploadingImage}
-                    style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    Upload File
-                  </button>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {productForm.image && (
+                      <button
+                        type="button"
+                        onClick={() => openCropForExistingUrl('product', productForm.image)}
+                        style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✂️ Crop / Drag
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => triggerUploadFor('product')}
+                      disabled={uploadingImage}
+                      style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Upload File
+                    </button>
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -3151,9 +3401,12 @@ export default function DevPortalPage() {
                   required
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                 />
+                <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                  📐 Unified Card Ratio: 10:11 (4 / 4.4) · Recommended Size: 800 × 880 px
+                </div>
                 {productForm.image && (
-                  <div style={{ marginTop: 8, height: 100, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
-                    <img src={productForm.image} alt="Product preview" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  <div style={{ marginTop: 8, width: 100, aspectRatio: '4 / 4.4', borderRadius: 10, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                    <img src={productForm.image} alt="Product preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
                 )}
               </div>
@@ -3196,16 +3449,19 @@ export default function DevPortalPage() {
                     + Add Variety / Sub-Product
                   </button>
                 </div>
-                <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 10px', lineHeight: 1.4 }}>
-                  Add specific styles, sizes, or varieties for this subcategory (e.g. 5-Face Diya, Clay Diya, Frying Pan 24cm).
+                <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 6px', lineHeight: 1.4 }}>
+                  Add specific styles, sizes, or sub-products (e.g. 5-Face Diya, Clay Diya, Frying Pan 24cm).
                 </p>
+                <div style={{ fontSize: 10.5, color: '#38BDF8', marginBottom: 10, fontWeight: 700 }}>
+                  📐 Variety Photo Ratio: 10:11 (4 / 4.4) · 800 × 880 px
+                </div>
 
                 {productForm.types.length === 0 ? (
                   <div style={{ fontSize: 11, color: '#64748B', fontStyle: 'italic', padding: '6px 0' }}>
-                    No varieties added yet. Tap "+ Add Variety / Sub-Product" to add sub-products.
+                    No varieties added yet. Tap &quot;+ Add Variety / Sub-Product&quot; to add sub-products.
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 220, overflowY: 'auto', paddingRight: 4 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto', paddingRight: 4 }}>
                     {productForm.types.map((v, idx) => (
                       <div
                         key={idx}
@@ -3214,100 +3470,147 @@ export default function DevPortalPage() {
                           border: '1px solid #1E3A66',
                           borderRadius: 8,
                           padding: 8,
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 75px 75px 28px',
+                          display: 'flex',
+                          flexDirection: 'column',
                           gap: 6,
-                          alignItems: 'center',
                         }}
                       >
-                        <input
-                          type="text"
-                          value={v.name}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setProductForm(prev => {
-                              const updated = [...prev.types];
-                              updated[idx] = { ...updated[idx], name: val };
-                              return { ...prev, types: updated };
-                            });
-                          }}
-                          placeholder="Sub-product / Variety Name"
-                          required
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            background: '#070F1E',
-                            border: '1px solid #1E3A66',
-                            color: '#FFFFFF',
-                            fontSize: 12,
-                            outline: 'none',
-                          }}
-                        />
-                        <input
-                          type="number"
-                          value={v.mid}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setProductForm(prev => {
-                              const updated = [...prev.types];
-                              updated[idx] = { ...updated[idx], mid: val };
-                              return { ...prev, types: updated };
-                            });
-                          }}
-                          placeholder="₹ Min"
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            background: '#070F1E',
-                            border: '1px solid #1E3A66',
-                            color: '#FFFFFF',
-                            fontSize: 12,
-                            outline: 'none',
-                          }}
-                        />
-                        <input
-                          type="number"
-                          value={v.high}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setProductForm(prev => {
-                              const updated = [...prev.types];
-                              updated[idx] = { ...updated[idx], high: val };
-                              return { ...prev, types: updated };
-                            });
-                          }}
-                          placeholder="₹ Max"
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            background: '#070F1E',
-                            border: '1px solid #1E3A66',
-                            color: '#FFFFFF',
-                            fontSize: 12,
-                            outline: 'none',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProductForm(prev => ({
-                              ...prev,
-                              types: prev.types.filter((_, i) => i !== idx),
-                            }));
-                          }}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.2)',
-                            color: '#EF4444',
-                            border: 'none',
-                            borderRadius: 6,
-                            padding: '5px',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          ✕
-                        </button>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px 80px 28px', gap: 6, alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            value={v.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProductForm(prev => {
+                                const updated = [...prev.types];
+                                updated[idx] = { ...updated[idx], name: val };
+                                return { ...prev, types: updated };
+                              });
+                            }}
+                            placeholder="Sub-product / Variety Name"
+                            required
+                            style={{
+                              padding: '6px 8px',
+                              borderRadius: 6,
+                              background: '#070F1E',
+                              border: '1px solid #1E3A66',
+                              color: '#FFFFFF',
+                              fontSize: 12,
+                              outline: 'none',
+                            }}
+                          />
+                          <input
+                            type="number"
+                            value={v.mid}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setProductForm(prev => {
+                                const updated = [...prev.types];
+                                updated[idx] = { ...updated[idx], mid: val };
+                                return { ...prev, types: updated };
+                              });
+                            }}
+                            placeholder="₹ Min"
+                            style={{
+                              padding: '6px 8px',
+                              borderRadius: 6,
+                              background: '#070F1E',
+                              border: '1px solid #1E3A66',
+                              color: '#FFFFFF',
+                              fontSize: 12,
+                              outline: 'none',
+                            }}
+                          />
+                          <input
+                            type="number"
+                            value={v.high}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setProductForm(prev => {
+                                const updated = [...prev.types];
+                                updated[idx] = { ...updated[idx], high: val };
+                                return { ...prev, types: updated };
+                              });
+                            }}
+                            placeholder="₹ Max"
+                            style={{
+                              padding: '6px 8px',
+                              borderRadius: 6,
+                              background: '#070F1E',
+                              border: '1px solid #1E3A66',
+                              color: '#FFFFFF',
+                              fontSize: 12,
+                              outline: 'none',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProductForm(prev => ({
+                                ...prev,
+                                types: prev.types.filter((_, i) => i !== idx),
+                              }));
+                            }}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.2)',
+                              color: '#EF4444',
+                              border: 'none',
+                              borderRadius: 6,
+                              padding: '5px',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        {/* Optional Variety Photo URL + Upload/Crop */}
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {v.image && (
+                            <img src={v.image} alt={v.name} style={{ width: 26, height: 28, borderRadius: 4, objectFit: 'cover', border: '1px solid #1E3A66' }} />
+                          )}
+                          <input
+                            type="text"
+                            value={v.image || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProductForm(prev => {
+                                const updated = [...prev.types];
+                                updated[idx] = { ...updated[idx], image: val };
+                                return { ...prev, types: updated };
+                              });
+                            }}
+                            placeholder="Optional variety photo URL (800×880 px)"
+                            style={{
+                              flex: 1,
+                              padding: '5px 8px',
+                              borderRadius: 6,
+                              background: '#070F1E',
+                              border: '1px solid #1E3A66',
+                              color: '#CBD5E1',
+                              fontSize: 11,
+                              outline: 'none',
+                            }}
+                          />
+                          {v.image && (
+                            <button
+                              type="button"
+                              onClick={() => openCropForExistingUrl('variety', v.image || '', idx)}
+                              style={{ padding: '4px 7px', borderRadius: 5, background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              ✂️
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => triggerUploadFor('variety', idx)}
+                            style={{ padding: '4px 8px', borderRadius: 5, background: '#0284C7', color: '#fff', border: 'none', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Upload
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -3772,6 +4075,25 @@ export default function DevPortalPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Interactive Drag, Zoom & Crop Image Modal */}
+      {cropState && cropState.open && (
+        <ImageCropModal
+          open={cropState.open}
+          sourceFile={cropState.sourceFile}
+          sourceUrl={cropState.sourceUrl}
+          spec={cropState.spec}
+          authToken={authToken}
+          onClose={() => setCropState(null)}
+          onComplete={(uploadedUrl) => {
+            applyUploadedUrl(cropState.targetField, uploadedUrl, cropState.varietyIndex);
+            setCropState(null);
+          }}
+          onError={(msg) => {
+            showToast(msg, 'error');
+          }}
+        />
       )}
 
       {/* Global Toast Notification */}

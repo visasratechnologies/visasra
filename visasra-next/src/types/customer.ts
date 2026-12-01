@@ -132,6 +132,7 @@ export interface ProductType {
   name: string;
   mid?: number;
   high?: number;
+  image?: string;
 }
 
 export interface Product {
