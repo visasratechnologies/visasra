@@ -4020,47 +4020,71 @@ export default function CustomerApp() {
                 {bookingStep === 3 && (
                   <div className="slot-mockup-container">
                     <div className="slot-mockup-header">
-                      <h2 className="slot-mockup-title">Choose your shopping time</h2>
-                      <div className="slot-mockup-operating-hours">Open 11 AM to 9 PM IST</div>
+                      <div>
+                        <h2 className="slot-mockup-title">Choose your shopping time</h2>
+                        <div className="slot-mockup-operating-hours">Open 11:00 AM – 9:00 PM IST · Book at least 1 day ahead</div>
+                      </div>
                     </div>
 
-                    {/* Date Selection */}
-                    <div className="slot-mockup-date-row">
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#071D3A' }}>Shopping Date:</span>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1, alignItems: 'center' }}>
-                        {availableDates.map(d => (
-                          <button
-                            key={d.date}
-                            type="button"
-                            onClick={() => setSelectedDate(d.date)}
-                            style={{
-                              border: selectedDate === d.date ? '1.5px solid #0B4F9C' : '1px solid #CBD5E1',
-                              background: selectedDate === d.date ? '#EFF6FF' : '#FFFFFF',
-                              color: selectedDate === d.date ? '#0B4F9C' : '#334155',
-                              fontWeight: selectedDate === d.date ? 700 : 500,
-                              borderRadius: 8,
-                              padding: '5px 12px',
-                              fontSize: 12,
-                              cursor: 'pointer',
+                    {/* Date Selection (Modern Calendar Strip + Custom Date Picker) */}
+                    <div className="slot-mockup-date-block">
+                      <div className="slot-mockup-date-head">
+                        <span className="slot-mockup-section-label" style={{ margin: 0 }}>SHOPPING DATE</span>
+                        <label className="slot-custom-date-picker">
+                          <span>📅 Other date</span>
+                          <input
+                            type="date"
+                            className="slot-custom-date-input"
+                            value={selectedDate}
+                            min={availableDates[0]?.date || getTomorrowDateStr()}
+                            onChange={e => {
+                              const minDate = availableDates[0]?.date || getTomorrowDateStr();
+                              if (e.target.value && e.target.value >= minDate) {
+                                setSelectedDate(e.target.value);
+                              }
                             }}
-                          >
-                            {d.day} ({d.label})
-                          </button>
-                        ))}
-                        <input
-                          type="date"
-                          className="inp"
-                          style={{ maxWidth: 150, padding: '4px 8px', fontSize: 12, height: 30 }}
-                          value={selectedDate}
-                          min={availableDates[0]?.date || getTomorrowDateStr()}
-                          onChange={e => {
-                            const minDate = availableDates[0]?.date || getTomorrowDateStr();
-                            if (e.target.value >= minDate) {
-                              setSelectedDate(e.target.value);
-                            }
-                          }}
-                        />
+                          />
+                        </label>
                       </div>
+
+                      <div className="slot-mockup-date-grid">
+                        {availableDates.map(d => {
+                          const isSelected = selectedDate === d.date;
+                          const isTomorrow = d.label === 'Tomorrow';
+                          const shortSub = isTomorrow ? 'Tomorrow' : d.label;
+                          return (
+                            <button
+                              key={d.date}
+                              type="button"
+                              onClick={() => setSelectedDate(d.date)}
+                              className={`slot-mockup-date-card ${isSelected ? 'selected' : ''}`}
+                            >
+                              <span className="slot-date-day">{d.day}</span>
+                              <span className="slot-date-label">{shortSub}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {!availableDates.some(d => d.date === selectedDate) && selectedDate && (
+                        <div className="slot-custom-date-badge">
+                          ✓ Custom date selected:{' '}
+                          <strong>
+                            {(() => {
+                              try {
+                                return new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', {
+                                  weekday: 'short',
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                });
+                              } catch {
+                                return selectedDate;
+                              }
+                            })()}
+                          </strong>
+                        </div>
+                      )}
                     </div>
 
                     {/* DURATION Section */}
@@ -4149,7 +4173,7 @@ export default function CustomerApp() {
                         <span className="slot-mockup-window-date">
                           {(() => {
                             try {
-                              const d = new Date(selectedDate);
+                              const d = new Date(`${selectedDate}T12:00:00`);
                               const dStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
                               return `${dStr} · ${slotDuration} hours`;
                             } catch {

@@ -13808,16 +13808,163 @@ html.logged-out body {
   color: #64748B;
 }
 
-.slot-mockup-date-row {
+.slot-mockup-date-block {
+  margin-bottom: 22px;
+}
+
+.slot-mockup-date-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.slot-custom-date-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #0B4F9C;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.slot-custom-date-picker:hover {
+  background: #EFF6FF;
+  border-color: #93C5FD;
+}
+
+.slot-custom-date-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.slot-mockup-date-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.slot-mockup-date-card {
+  border: 1.2px solid #E2E8F0;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 11px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.slot-mockup-date-card:hover {
+  border-color: #93C5FD;
   background: #F8FAFC;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid #EEF2F6;
+}
+
+.slot-mockup-date-card.selected {
+  border: 1.8px solid #0B4F9C;
+  background: #EFF6FF;
+  box-shadow: 0 3px 10px rgba(11, 79, 156, 0.14);
+}
+
+.slot-date-day {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.slot-mockup-date-card.selected .slot-date-day {
+  color: #0B4F9C;
+}
+
+.slot-date-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #071D3A;
+  white-space: nowrap;
+}
+
+.slot-mockup-date-card.selected .slot-date-label {
+  color: #0B4F9C;
+}
+
+.slot-custom-date-badge {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #0B4F9C;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+@media (max-width: 640px) {
+  .slot-mockup-container {
+    padding: 18px 14px !important;
+    border-radius: 16px !important;
+  }
+  .slot-mockup-title {
+    font-size: 20px !important;
+  }
+  .slot-mockup-operating-hours {
+    font-size: 12px !important;
+    margin-top: 2px;
+  }
+  .slot-mockup-date-grid {
+    display: flex !important;
+    overflow-x: auto;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .slot-mockup-date-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .slot-mockup-date-card {
+    flex: 0 0 auto;
+    min-width: 82px;
+    padding: 10px 10px;
+  }
+  .slot-mockup-dur-grid {
+    gap: 8px !important;
+    margin-bottom: 20px !important;
+  }
+  .slot-mockup-dur-pill {
+    padding: 12px 6px !important;
+    align-items: center;
+    text-align: center;
+  }
+  .slot-mockup-dur-hours {
+    font-size: 14.5px !important;
+    white-space: nowrap;
+  }
+  .slot-mockup-dur-sub {
+    font-size: 11px !important;
+    white-space: nowrap;
+  }
+  .slot-mockup-window-banner {
+    padding: 16px 16px !important;
+  }
+  .slot-mockup-window-time {
+    font-size: 22px !important;
+  }
 }
 
 .slot-mockup-section-label {
