@@ -91,19 +91,22 @@ export async function GET(
           }
         : null,
       store: {
-        name: order.liveSession?.storeName || 'Local Store & Market',
-        address: order.liveSession?.storeAddress || 'Physical In-Store Sourcing Across India',
-        lat: order.liveSession?.storeLat || 13.0418,
-        lng: order.liveSession?.storeLng || 80.2341,
+        name: order.liveSession?.storeName || null,
+        address: order.liveSession?.storeAddress || null,
+        lat: order.liveSession?.storeLat ?? null,
+        lng: order.liveSession?.storeLng ?? null,
       },
-      workerLocation: order.liveSession
-        ? {
-            lat: order.liveSession.workerLat || 13.06,
-            lng: order.liveSession.workerLng || 80.25,
-            stage: order.liveSession.stage,
-            etaMin: order.liveSession.workerEtaMin || 12,
-          }
-        : null,
+      workerLocation:
+        order.liveSession &&
+        typeof order.liveSession.workerLat === 'number' &&
+        typeof order.liveSession.workerLng === 'number'
+          ? {
+              lat: order.liveSession.workerLat,
+              lng: order.liveSession.workerLng,
+              stage: order.liveSession.stage,
+              etaMin: order.liveSession.workerEtaMin || 12,
+            }
+          : null,
     }, {
       headers: {
         'Cache-Control': 'private, s-maxage=5, stale-while-revalidate=15',

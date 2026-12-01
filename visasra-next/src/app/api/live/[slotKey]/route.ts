@@ -66,19 +66,20 @@ export async function GET(
           }
         : null,
       store: {
-        name: session.storeName || 'Local Store & Market',
-        address: session.storeAddress || 'Physical In-Store Sourcing Across India',
-        lat: session.storeLat || 13.0418,
-        lng: session.storeLng || 80.2341,
+        name: session.storeName || null,
+        address: session.storeAddress || null,
+        lat: session.storeLat ?? null,
+        lng: session.storeLng ?? null,
       },
-      location: session.worker
-        ? {
-            lat: session.workerLat || 13.06,
-            lng: session.workerLng || 80.25,
-            updatedAt: session.updatedAt.getTime(),
-            etaMin: session.workerEtaMin || calculateEta(session.workerLat, session.workerLng, session.storeLat, session.storeLng),
-          }
-        : null,
+      location:
+        session.worker && typeof session.workerLat === 'number' && typeof session.workerLng === 'number'
+          ? {
+              lat: session.workerLat,
+              lng: session.workerLng,
+              updatedAt: session.updatedAt.getTime(),
+              etaMin: session.workerEtaMin ?? calculateEta(session.workerLat, session.workerLng, session.storeLat, session.storeLng),
+            }
+          : null,
       products: session.order
         ? session.order.items.map((it) => ({
             itemId: it.id,

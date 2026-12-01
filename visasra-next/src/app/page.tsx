@@ -59,10 +59,10 @@ interface LiveSessionDetails {
     photo?: string;
   } | null;
   store: {
-    name: string;
-    address: string;
-    lat: number;
-    lng: number;
+    name?: string | null;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   };
   location: {
     lat: number;
@@ -107,10 +107,10 @@ interface TrackingDetails {
     photo?: string;
   } | null;
   store: {
-    name: string;
-    address?: string;
-    lat: number;
-    lng: number;
+    name?: string | null;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   };
   workerLocation?: {
     lat: number;
@@ -1190,10 +1190,10 @@ export default function CustomerApp() {
             }
           : null,
         store: {
-          name: existing.liveSession?.storeName || 'Local Store & Market',
-          address: existing.liveSession?.storeAddress || 'Physical In-Store Sourcing Across India',
-          lat: existing.liveSession?.storeLat ?? 13.0418,
-          lng: existing.liveSession?.storeLng ?? 80.2341,
+          name: existing.liveSession?.storeName || null,
+          address: existing.liveSession?.storeAddress || null,
+          lat: existing.liveSession?.storeLat ?? null,
+          lng: existing.liveSession?.storeLng ?? null,
         },
         workerLocation: existing.liveSession?.workerLat && existing.liveSession?.workerLng
           ? {

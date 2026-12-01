@@ -85,6 +85,11 @@ export async function GET(req: Request) {
                   status: true,
                   currentLat: true,
                   currentLng: true,
+                  payoutUpi: true,
+                  walletBalance: true,
+                  bankName: true,
+                  bankIfscCode: true,
+                  bankAccountNumber: true,
                 },
               },
             },
@@ -144,6 +149,20 @@ export async function GET(req: Request) {
         ...o.user,
         walletBalance: Number(o.user.walletBalance) || 0,
       },
+      liveSession: o.liveSession
+        ? {
+            ...o.liveSession,
+            worker: o.liveSession.worker
+              ? {
+                  ...o.liveSession.worker,
+                  walletBalance: Number(o.liveSession.worker.walletBalance) || 0,
+                  bankAccountNumber: o.liveSession.worker.bankAccountNumber
+                    ? `XXXXXXXX${o.liveSession.worker.bankAccountNumber.replace(/\D/g, '').slice(-4)}`
+                    : null,
+                }
+              : null,
+          }
+        : null,
       items: o.items.map((item) => ({
         ...item,
         estMin: Number(item.estMin) || 0,

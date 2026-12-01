@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import type { MapMarker } from '@/components/LeafletMap';
+import UpiQrCode from '@/components/UpiQrCode';
 import '@/styles/admin.css';
 
 const LeafletMap = dynamic(() => import('@/components/LeafletMap'), {
@@ -129,6 +130,11 @@ interface Order {
       status?: string;
       currentLat?: number | null;
       currentLng?: number | null;
+      payoutUpi?: string | null;
+      walletBalance?: number;
+      bankName?: string | null;
+      bankIfscCode?: string | null;
+      bankAccountNumber?: string | null;
     };
     storeName?: string;
     storeAddress?: string;
@@ -182,15 +188,16 @@ export default function AdminCockpit() {
     storeName?: string;
   } | null>(null);
 
-  // Live Shopper Movement Polling in Admin Drawer
+  // Live Shopper Movement Polling in Full-Page Order Cockpit
   useEffect(() => {
     if (!selectedOrder?.liveSession?.worker) {
       setLiveTrackerCoords(null);
       return;
     }
 
-    const initLat = selectedOrder.liveSession.workerLat ?? selectedOrder.liveSession.worker?.currentLat;
-    const initLng = selectedOrder.liveSession.workerLng ?? selectedOrder.liveSession.worker?.currentLng;
+    const activeLiveStage = ['heading_to_store', 'shopping', 'purchased', 'packed'].includes(selectedOrder.liveSession.stage || '');
+    const initLat = selectedOrder.liveSession.workerLat ?? (activeLiveStage ? selectedOrder.liveSession.worker?.currentLat : null);
+    const initLng = selectedOrder.liveSession.workerLng ?? (activeLiveStage ? selectedOrder.liveSession.worker?.currentLng : null);
     if (typeof initLat === 'number' && typeof initLng === 'number' && !isNaN(initLat) && !isNaN(initLng)) {
       setLiveTrackerCoords({
         lat: initLat,
@@ -200,9 +207,11 @@ export default function AdminCockpit() {
         storeLng: selectedOrder.liveSession.storeLng ?? undefined,
         storeName: selectedOrder.liveSession.storeName ?? undefined,
       });
+    } else {
+      setLiveTrackerCoords(null);
     }
 
-    // Only poll while this order details drawer is open with an assigned slot
+    // Only poll while this order workspace is open with an assigned slot
     const slotKey = selectedOrder.slotKey;
     if (!slotKey) return;
 
@@ -211,7 +220,7 @@ export default function AdminCockpit() {
         const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.location?.lat && data.location?.lng) {
+          if (typeof data.location?.lat === 'number' && typeof data.location?.lng === 'number') {
             setLiveTrackerCoords((prev) => {
               if (prev && prev.lat === data.location.lat && prev.lng === data.location.lng) {
                 return prev;
@@ -220,18 +229,20 @@ export default function AdminCockpit() {
                 lat: data.location.lat,
                 lng: data.location.lng,
                 updatedAt: data.location.updatedAt || Date.now(),
-                storeLat: data.store?.lat,
-                storeLng: data.store?.lng,
-                storeName: data.store?.name,
+                storeLat: typeof data.store?.lat === 'number' ? data.store.lat : undefined,
+                storeLng: typeof data.store?.lng === 'number' ? data.store.lng : undefined,
+                storeName: data.store?.name || undefined,
               };
             });
+          } else {
+            setLiveTrackerCoords(null);
           }
         }
       } catch { }
     }, 8000);
 
     return () => clearInterval(interval);
-  }, [selectedOrder?.id, selectedOrder?.slotKey, selectedOrder?.liveSession?.worker?.id]);
+  }, [selectedOrder?.id, selectedOrder?.slotKey, selectedOrder?.liveSession?.worker?.id, selectedOrder?.liveSession?.stage]);
 
   // Shipping form state inside drawer
   const [dispatchCarrier, setDispatchCarrier] = useState('DHL Express');
@@ -1525,438 +1536,585 @@ export default function AdminCockpit() {
       </main>
 
       {/* ========================================================= */}
-      {/* SLIDE-IN ORDER INSPECTION & ACTIONS DRAWER                */}
+      {/* FULL-PAGE ORDER INSPECTION & FULFILLMENT WORKSPACE        */}
       {/* ========================================================= */}
-      {selectedOrder && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(3px)',
-            zIndex: 9999,
-            display: 'flex',
-            justifyContent: 'flex-end',
-          }}
-          onClick={() => setSelectedOrder(null)}
-        >
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 580,
-              background: '#fff',
-              height: '100vh',
-              overflowY: 'auto',
-              boxShadow: '-10px 0 30px rgba(0,0,0,0.25)',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 20,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Drawer Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', borderBottom: '1px solid #E3ECF7', paddingBottom: 16 }}>
-              <div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#1B5AA6', textTransform: 'uppercase' }}>Fulfillment Cockpit</span>
-                <h2 style={{ fontFamily: 'var(--font-bodoni, Georgia, serif)', fontSize: 24, margin: '2px 0 4px', color: '#092B55' }}>
-                  Order #{selectedOrder.orderNumber}
-                </h2>
-                <div style={{ fontSize: 12.5, color: '#4C6180' }}>
-                  Slot: {selectedOrder.slotDate} ({selectedOrder.slotWindow}) &bull; City: {selectedOrder.shippingAddress?.city || 'Local Hub'}
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedOrder(null)}
-                style={{ background: '#E3ECF7', border: 'none', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', fontSize: 16 }}
-              >
-                &times;
-              </button>
-            </div>
+      {selectedOrder && (() => {
+        const fullWorkerRecord = selectedOrder.liveSession?.worker?.id
+          ? workers.find((w) => w.id === selectedOrder.liveSession?.worker?.id)
+          : undefined;
+        const assignedShopperName = fullWorkerRecord?.name || selectedOrder.liveSession?.worker?.name || 'Personal Shopper';
+        const assignedShopperPhone = fullWorkerRecord?.phone || selectedOrder.liveSession?.worker?.phone || '';
+        const assignedShopperRating = fullWorkerRecord?.rating ?? selectedOrder.liveSession?.worker?.rating ?? 0;
+        const assignedShopperUpi = fullWorkerRecord?.payoutUpi || selectedOrder.liveSession?.worker?.payoutUpi || '';
+        const assignedShopperWallet = fullWorkerRecord?.walletBalance ?? selectedOrder.liveSession?.worker?.walletBalance ?? 0;
+        const assignedShopperBankName = fullWorkerRecord?.bankName || selectedOrder.liveSession?.worker?.bankName;
+        const assignedShopperBankAc = fullWorkerRecord?.bankAccountNumber || selectedOrder.liveSession?.worker?.bankAccountNumber;
+        const assignedShopperIfsc = fullWorkerRecord?.bankIfscCode || selectedOrder.liveSession?.worker?.bankIfscCode;
 
-            {/* Customer & International Shipping Address */}
-            <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '14px', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 6, textTransform: 'uppercase' }}>
-                Customer &amp; Delivery Destination
-              </div>
-              <div style={{ fontWeight: 700, color: '#092B55' }}>{selectedOrder.user.name}</div>
-              <div style={{ fontSize: 12, color: '#4C6180' }}>
-                Email: {selectedOrder.user.email} &bull; Phone: {selectedOrder.user.phone || '—'}
-              </div>
-              {selectedOrder.shippingAddress && (
-                <div style={{ fontSize: 12, color: '#1E293B', marginTop: 6, lineHeight: 1.4 }}>
-                  {selectedOrder.shippingAddress.line1}
-                  {selectedOrder.shippingAddress.line2 && `, ${selectedOrder.shippingAddress.line2}`}
-                  <br />
-                  {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.region} {selectedOrder.shippingAddress.zip}
-                  <br />
-                  <b>Country: {selectedOrder.shippingAddress.country}</b>
-                </div>
-              )}
-            </div>
+        const isLiveStage = ['heading_to_store', 'shopping', 'purchased', 'packed'].includes(selectedOrder.liveSession?.stage || '');
+        const lat = liveTrackerCoords?.lat ?? selectedOrder.liveSession?.workerLat ?? (isLiveStage ? selectedOrder.liveSession?.worker?.currentLat : null);
+        const lng = liveTrackerCoords?.lng ?? selectedOrder.liveSession?.workerLng ?? (isLiveStage ? selectedOrder.liveSession?.worker?.currentLng : null);
+        const hasGps = typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng);
+        const storeName = liveTrackerCoords?.storeName || selectedOrder.liveSession?.storeName;
+        const storeLat = liveTrackerCoords?.storeLat ?? selectedOrder.liveSession?.storeLat;
+        const storeLng = liveTrackerCoords?.storeLng ?? selectedOrder.liveSession?.storeLng;
 
-            {/* Shopper Assignment & Live GPS Tracking Block */}
-            <div style={{ background: '#F0F9FF', borderRadius: 10, padding: '16px', border: '1px solid #BAE6FD' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Assigned Ground Shopper
-                </span>
-                {selectedOrder.liveSession?.stage && (
-                  <span
-                    style={{
-                      background: '#E0F2FE',
-                      color: '#0369A1',
-                      padding: '3px 8px',
-                      borderRadius: 12,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      textTransform: 'capitalize',
-                    }}
-                  >
-                    {selectedOrder.liveSession.stage.replace(/_/g, ' ')}
-                  </span>
-                )}
-              </div>
+        const markers: MapMarker[] = [];
+        if (hasGps) {
+          markers.push({
+            id: 'worker',
+            lat,
+            lng,
+            title: `${assignedShopperName} (Shopper)`,
+            description: 'Live location moving on road (>20m updates)',
+            color: 'blue',
+            openPopup: true,
+          });
+        }
+        if (typeof storeLat === 'number' && typeof storeLng === 'number' && !isNaN(storeLat) && !isNaN(storeLng)) {
+          markers.push({
+            id: 'store',
+            lat: storeLat,
+            lng: storeLng,
+            title: storeName || 'Target Store',
+            description: selectedOrder.liveSession?.storeAddress || 'Sourcing destination',
+            color: 'green',
+          });
+        }
 
-              {selectedOrder.liveSession?.worker ? (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <div>
-                      <div style={{ fontWeight: 800, color: '#0C4A6E', fontSize: 14 }}>
-                        {selectedOrder.liveSession.worker.name}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#0369A1', marginTop: 2 }}>
-                        Phone: {selectedOrder.liveSession.worker.phone} &bull; {selectedOrder.liveSession.worker.rating > 0 ? `Rating: ${selectedOrder.liveSession.worker.rating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleUnassign(selectedOrder.slotKey)}
-                      style={{
-                        background: '#FEE2E2',
-                        border: '1px solid #FCA5A5',
-                        color: '#B91C1C',
-                        borderRadius: 6,
-                        padding: '5px 10px',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Unassign
-                    </button>
-                  </div>
-
-                  {/* Real-time GPS Tracker & OpenStreetMap */}
-                  {(() => {
-                    const lat = liveTrackerCoords?.lat ?? selectedOrder.liveSession?.workerLat ?? selectedOrder.liveSession?.worker?.currentLat;
-                    const lng = liveTrackerCoords?.lng ?? selectedOrder.liveSession?.workerLng ?? selectedOrder.liveSession?.worker?.currentLng;
-                    const hasGps = typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng);
-                    const shopperName = selectedOrder.liveSession?.worker?.name || 'Personal Shopper';
-                    const storeName = liveTrackerCoords?.storeName || selectedOrder.liveSession?.storeName;
-                    const storeLat = liveTrackerCoords?.storeLat ?? selectedOrder.liveSession?.storeLat;
-                    const storeLng = liveTrackerCoords?.storeLng ?? selectedOrder.liveSession?.storeLng;
-
-                    const markers: MapMarker[] = [];
-                    if (hasGps) {
-                      markers.push({
-                        id: 'worker',
-                        lat,
-                        lng,
-                        title: `${shopperName} (Shopper)`,
-                        description: 'Live location moving on road (>20m updates)',
-                        color: 'blue',
-                        openPopup: true,
-                      });
-                    }
-                    if (typeof storeLat === 'number' && typeof storeLng === 'number' && !isNaN(storeLat) && !isNaN(storeLng)) {
-                      markers.push({
-                        id: 'store',
-                        lat: storeLat,
-                        lng: storeLng,
-                        title: storeName || 'Target Store',
-                        description: selectedOrder.liveSession?.storeAddress || 'Sourcing destination',
-                        color: 'green',
-                      });
-                    }
-
-                    return (
-                      <div
-                        style={{
-                          background: '#FFFFFF',
-                          border: `1.5px solid ${hasGps ? '#BAE6FD' : '#E2E8F0'}`,
-                          borderRadius: 10,
-                          padding: '12px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          boxShadow: hasGps ? '0 2px 10px rgba(2, 132, 199, 0.08)' : 'none',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span
-                              style={{
-                                width: 8,
-                                height: 8,
-                                borderRadius: '50%',
-                                background: hasGps ? '#16A34A' : '#94A3B8',
-                                boxShadow: hasGps ? '0 0 0 3px rgba(22, 163, 74, 0.25)' : 'none',
-                                display: 'inline-block',
-                              }}
-                            />
-                            <div>
-                              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A' }}>
-                                {hasGps ? 'Live Shopper GPS (OpenStreetMap)' : 'Shopper GPS'}
-                              </div>
-                              <div style={{ fontSize: 11, color: '#64748B' }}>
-                                {hasGps ? `Transmits on movement (>20m) · ${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'Awaiting worker GPS satellite fix'}
-                              </div>
-                            </div>
-                          </div>
-
-                          {hasGps && (
-                            <a
-                              href={`https://maps.google.com/?q=${lat},${lng}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                background: '#F0F9FF',
-                                color: '#0369A1',
-                                border: '1px solid #BAE6FD',
-                                padding: '4px 8px',
-                                borderRadius: 6,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                textDecoration: 'none',
-                              }}
-                              title="Open in Google Maps for turn-by-turn navigation"
-                            >
-                              Google Maps &rarr;
-                            </a>
-                          )}
-                        </div>
-
-                        {/* Embedded OpenStreetMap Container */}
-                        {hasGps ? (
-                          <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid #CBD5E1', height: 230, position: 'relative' }}>
-                            <LeafletMap
-                              center={[lat, lng]}
-                              zoom={15}
-                              markers={markers}
-                              height="230px"
-                            />
-                          </div>
-                        ) : (
-                          <div
-                            style={{
-                              height: 90,
-                              background: '#F8FAFC',
-                              borderRadius: 8,
-                              display: 'grid',
-                              placeItems: 'center',
-                              color: '#64748B',
-                              fontSize: 12,
-                              border: '1px dashed #CBD5E1',
-                            }}
-                          >
-                            Shopper has not broadcast live coordinates yet.
-                          </div>
-                        )}
-
-                        {storeName && (
-                          <div style={{ fontSize: 11.5, color: '#475569', display: 'flex', alignItems: 'center', gap: 5 }}>
-                            <span>📍</span>
-                            <span>Target Store: <b>{storeName}</b>{selectedOrder.liveSession?.storeAddress ? ` &bull; ${selectedOrder.liveSession.storeAddress}` : ''}</span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </>
-              ) : (
+        return (
+          <div className="admin-order-fullpage">
+            {/* Full-Page Top Sticky Bar */}
+            <div className="admin-order-topbar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                 <button
-                  onClick={() => {
-                    setAssignModalOrder(selectedOrder);
-                    setSelectedShopperIdForAssign('');
-                  }}
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="btn o"
+                  style={{ padding: '8px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  &larr; Back to Orders
+                </button>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h2 style={{ fontFamily: 'var(--font-bodoni, Georgia, serif)', fontSize: 23, margin: 0, color: '#092B55' }}>
+                      Order #{selectedOrder.orderNumber}
+                    </h2>
+                    <span className="pill" style={{ fontSize: 11.5, textTransform: 'capitalize' }}>
+                      {(selectedOrder.liveSession?.stage || selectedOrder.trackingStage || selectedOrder.status).replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#4C6180', marginTop: 2 }}>
+                    Slot: {selectedOrder.slotDate} ({selectedOrder.slotWindow}) &bull; Destination: {selectedOrder.shippingAddress?.city || 'Not specified'} &bull; Est. Total: ₹{selectedOrder.totalAmount.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteOrder(selectedOrder.id)}
                   style={{
-                    background: '#0284C7',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: 6,
-                    padding: '8px 14px',
-                    fontSize: 12.5,
+                    background: '#FEE2E2',
+                    border: '1px solid #FCA5A5',
+                    color: '#B91C1C',
+                    borderRadius: 8,
+                    padding: '8px 12px',
+                    fontSize: 12,
                     fontWeight: 700,
                     cursor: 'pointer',
                   }}
                 >
-                  + Assign Ground Shopper Now
+                  Delete Order
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  aria-label="Close Order Workspace"
+                  style={{ background: '#E3ECF7', border: 'none', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', fontSize: 18, fontWeight: 700, color: '#092B55' }}
+                >
+                  &times;
+                </button>
+              </div>
             </div>
 
-            {/* Items Requested & Store Counter Payments */}
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 10, textTransform: 'uppercase' }}>
-                Items &amp; Store QR Clearances ({selectedOrder.items.length})
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {selectedOrder.items.map((item) => (
-                  <div key={item.id} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div>
-                        <div style={{ fontWeight: 700, color: '#092B55', fontSize: 13.5 }}>{item.name}</div>
-                        <div style={{ fontSize: 11.5, color: '#4C6180' }}>
-                          Qty: {item.qty} &bull; Est: ₹{item.estMin} - ₹{item.estMax}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <span
-                          className="pill"
-                          style={{
-                            background: item.shopPaymentStatus === 'paid' ? '#DCFCE7' : item.shopPaymentStatus === 'pending_approval' ? '#FEF3C7' : '#F1F5F9',
-                            color: item.shopPaymentStatus === 'paid' ? '#166534' : item.shopPaymentStatus === 'pending_approval' ? '#92400E' : '#475569',
-                            fontSize: 11,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {item.shopPaymentStatus === 'paid' ? 'Store Paid' : item.shopPaymentStatus === 'pending_approval' ? 'Store Payment Due' : 'Pending Market'}
-                        </span>
-                      </div>
+            {/* Full-Page 2-Column Workspace */}
+            <div className="admin-order-body">
+              <div className="admin-order-grid">
+                {/* LEFT COLUMN: CUSTOMER + ASSIGNED SHOPPER & WORKER UPI QR + LIVE GPS */}
+                <div className="admin-order-col">
+                  {/* Customer & Delivery Destination */}
+                  <div className="admin-order-card">
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Customer &amp; Delivery Destination
                     </div>
-
-                    {/* Pending Store Payment QR & 1-Click Approval */}
-                    {item.shopPaymentStatus === 'pending_approval' && (
-                      <div style={{ marginTop: 10, padding: '10px', background: '#FFFBEB', borderRadius: 6, border: '1px solid #FDE68A' }}>
-                        <div style={{ fontSize: 11.5, fontWeight: 700, color: '#92400E', marginBottom: 6 }}>
-                          Shopper uploaded store counter payment request
-                        </div>
-                        {item.shopPaymentQr && (
-                          <div style={{ marginBottom: 8 }}>
-                            <img
-                              src={item.shopPaymentQr}
-                              alt="Store Payment QR"
-                              onClick={() => setZoomImg(item.shopPaymentQr || null)}
-                              style={{ width: 120, height: 120, objectFit: 'contain', cursor: 'pointer', borderRadius: 6, border: '1px solid #CBD5E1' }}
-                            />
-                            <div style={{ fontSize: 10.5, color: '#64748B' }}>Click to zoom QR</div>
-                          </div>
-                        )}
-                        <button
-                          onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.estMin || 0)}
-                          style={{
-                            background: '#2F7D4A',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: 6,
-                            padding: '7px 12px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.estMin || 0).toLocaleString('en-IN')})
-                        </button>
+                    <div style={{ fontWeight: 800, fontSize: 15, color: '#092B55' }}>{selectedOrder.user.name}</div>
+                    <div style={{ fontSize: 12.5, color: '#4C6180', marginTop: 2 }}>
+                      Email: {selectedOrder.user.email} &bull; Phone: {selectedOrder.user.phone || '—'}
+                    </div>
+                    {selectedOrder.shippingAddress && (
+                      <div style={{ fontSize: 12.5, color: '#1E293B', marginTop: 10, padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0', lineHeight: 1.5 }}>
+                        {selectedOrder.shippingAddress.line1}
+                        {selectedOrder.shippingAddress.line2 && `, ${selectedOrder.shippingAddress.line2}`}
+                        <br />
+                        {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.region} {selectedOrder.shippingAddress.zip}
+                        <br />
+                        <b>Country: {selectedOrder.shippingAddress.country}</b>
+                      </div>
+                    )}
+                    {selectedOrder.customerNotes && (
+                      <div style={{ fontSize: 12, color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '8px 12px', marginTop: 10 }}>
+                        <b>Customer Note:</b> {selectedOrder.customerNotes}
                       </div>
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* International Courier Dispatch Form */}
-            <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '14px', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 10, textTransform: 'uppercase' }}>
-                International Courier Dispatch (DHL / FedEx)
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Carrier</label>
-                  <select
-                    value={dispatchCarrier}
-                    onChange={(e) => setDispatchCarrier(e.target.value)}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-                  >
-                    <option value="DHL Express">DHL Express</option>
-                    <option value="FedEx International">FedEx International</option>
-                    <option value="India Post EMS">India Post EMS</option>
-                    <option value="Aramex">Aramex</option>
-                  </select>
+                  {/* Assigned Ground Shopper & Worker Payout UPI QR */}
+                  <div className="admin-order-card" style={{ background: '#F8FBFF', borderColor: '#BAE6FD' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Assigned Ground Shopper &amp; Payout UPI QR
+                      </span>
+                      {selectedOrder.liveSession?.stage && (
+                        <span
+                          style={{
+                            background: '#E0F2FE',
+                            color: '#0369A1',
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            textTransform: 'capitalize',
+                          }}
+                        >
+                          {selectedOrder.liveSession.stage.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedOrder.liveSession?.worker ? (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                          <div>
+                            <div style={{ fontWeight: 800, color: '#0C4A6E', fontSize: 16 }}>
+                              {assignedShopperName}
+                            </div>
+                            <div style={{ fontSize: 12.5, color: '#0369A1', marginTop: 2 }}>
+                              Phone: {assignedShopperPhone} &bull; {assignedShopperRating > 0 ? `Rating: ${assignedShopperRating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleUnassign(selectedOrder.slotKey)}
+                            style={{
+                              background: '#FEE2E2',
+                              border: '1px solid #FCA5A5',
+                              color: '#B91C1C',
+                              borderRadius: 8,
+                              padding: '6px 12px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Unassign
+                          </button>
+                        </div>
+
+                        {/* Worker UPI Payment QR & Bank Payout Details */}
+                        <div className="admin-upi-qr-box">
+                          {assignedShopperUpi ? (
+                            <UpiQrCode
+                              upiId={assignedShopperUpi}
+                              payeeName={assignedShopperName}
+                              amount={assignedShopperWallet > 0 ? assignedShopperWallet : undefined}
+                              note={`Visasra Order ${selectedOrder.orderNumber}`}
+                              size={136}
+                              onZoom={setZoomImg}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 136,
+                                height: 136,
+                                borderRadius: 12,
+                                border: '1.5px dashed #94A3B8',
+                                background: '#FFFFFF',
+                                display: 'grid',
+                                placeItems: 'center',
+                                textAlign: 'center',
+                                padding: 12,
+                                fontSize: 11,
+                                color: '#64748B',
+                                fontWeight: 600,
+                              }}
+                            >
+                              No Worker UPI ID Configured
+                            </div>
+                          )}
+
+                          <div style={{ flex: 1, minWidth: 200 }}>
+                            <div style={{ fontSize: 11, fontWeight: 800, color: '#166534', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                              Shopper Payout Details
+                            </div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0F172A', marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span>UPI ID: {assignedShopperUpi || 'Not set by worker yet'}</span>
+                              {assignedShopperUpi && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(assignedShopperUpi);
+                                    showToast(`Copied UPI ID: ${assignedShopperUpi}`);
+                                  }}
+                                  style={{
+                                    background: '#FFFFFF',
+                                    border: '1px solid #86EFAC',
+                                    color: '#15803D',
+                                    borderRadius: 6,
+                                    padding: '2px 8px',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Copy UPI
+                                </button>
+                              )}
+                            </div>
+
+                            <div style={{ fontSize: 12.5, color: '#166534', marginTop: 6 }}>
+                              Wallet Balance Due: <b>₹{assignedShopperWallet.toLocaleString('en-IN')}</b>
+                            </div>
+
+                            {assignedShopperBankAc && (
+                              <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+                                Bank: {assignedShopperBankName || 'Bank'} &bull; A/C {assignedShopperBankAc} ({assignedShopperIfsc || 'IFSC'})
+                              </div>
+                            )}
+
+                            {fullWorkerRecord && (
+                              <div style={{ marginTop: 10 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPayoutModalWorker(fullWorkerRecord);
+                                    setPayoutUtr('');
+                                  }}
+                                  className="btn"
+                                  style={{ background: '#15803D', borderColor: '#15803D', padding: '7px 14px', fontSize: 12 }}
+                                >
+                                  Settle / Record Payout
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Live Shopper GPS (Real Coordinates Only — Zero Mock Defaults) */}
+                        <div
+                          style={{
+                            background: '#FFFFFF',
+                            border: `1.5px solid ${hasGps ? '#BAE6FD' : '#E2E8F0'}`,
+                            borderRadius: 12,
+                            padding: '14px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 10,
+                            marginTop: 14,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                style={{
+                                  width: 9,
+                                  height: 9,
+                                  borderRadius: '50%',
+                                  background: hasGps ? '#16A34A' : '#94A3B8',
+                                  boxShadow: hasGps ? '0 0 0 3px rgba(22, 163, 74, 0.25)' : 'none',
+                                  display: 'inline-block',
+                                }}
+                              />
+                              <div>
+                                <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
+                                  {hasGps ? 'Live Shopper GPS (OpenStreetMap)' : 'Live Shopper GPS (Standby)'}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                                  {hasGps
+                                    ? `Live coordinates: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
+                                    : 'No GPS broadcast yet — updates live once shopper starts trip'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {hasGps && (
+                              <a
+                                href={`https://maps.google.com/?q=${lat},${lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  background: '#F0F9FF',
+                                  color: '#0369A1',
+                                  border: '1px solid #BAE6FD',
+                                  padding: '5px 10px',
+                                  borderRadius: 6,
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                Google Maps &rarr;
+                              </a>
+                            )}
+                          </div>
+
+                          {hasGps ? (
+                            <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid #CBD5E1', height: 290, position: 'relative' }}>
+                              <LeafletMap
+                                center={[lat, lng]}
+                                zoom={15}
+                                markers={markers}
+                                height="290px"
+                              />
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                height: 92,
+                                background: '#F8FAFC',
+                                borderRadius: 10,
+                                display: 'grid',
+                                placeItems: 'center',
+                                textAlign: 'center',
+                                padding: '0 16px',
+                                color: '#64748B',
+                                fontSize: 12.5,
+                                border: '1px dashed #CBD5E1',
+                              }}
+                            >
+                              Shopper has not started live GPS broadcasting yet. Real coordinates will appear automatically during active shopping.
+                            </div>
+                          )}
+
+                          {storeName && (
+                            <div style={{ fontSize: 12, color: '#475569' }}>
+                              Target Store: <b>{storeName}</b>{selectedOrder.liveSession?.storeAddress ? ` · ${selectedOrder.liveSession.storeAddress}` : ''}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAssignModalOrder(selectedOrder);
+                          setSelectedShopperIdForAssign('');
+                        }}
+                        style={{
+                          background: '#0284C7',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '10px 16px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        + Assign Ground Shopper Now
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Airway Bill (AWB) #</label>
-                  <input
-                    type="text"
-                    value={dispatchAwb}
-                    onChange={(e) => setDispatchAwb(e.target.value)}
-                    placeholder="e.g. 984521034"
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-                  />
+
+                {/* RIGHT COLUMN: ITEMS + STORE COUNTER QR CLEARANCES + COURIER DISPATCH */}
+                <div className="admin-order-col">
+                  <div className="admin-order-card">
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Items &amp; Store Counter QR Clearances ({selectedOrder.items.length})
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {selectedOrder.items.map((item) => (
+                        <div key={item.id} style={{ border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                            <div>
+                              <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
+                              <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
+                                Qty: {item.qty} &bull; Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
+                                {item.approvedAmount ? ` · Approved: ₹${item.approvedAmount.toLocaleString('en-IN')}` : ''}
+                              </div>
+                              {item.notes && (
+                                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
+                                  Note: {item.notes}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className="pill"
+                              style={{
+                                background: item.shopPaymentStatus === 'paid' ? '#DCFCE7' : item.shopPaymentStatus === 'pending_approval' ? '#FEF3C7' : '#F1F5F9',
+                                color: item.shopPaymentStatus === 'paid' ? '#166534' : item.shopPaymentStatus === 'pending_approval' ? '#92400E' : '#475569',
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {item.shopPaymentStatus === 'paid' ? 'Store Paid' : item.shopPaymentStatus === 'pending_approval' ? 'Store QR Payment Due' : 'Pending Market'}
+                            </span>
+                          </div>
+
+                          {/* Store Merchant Counter QR (shown both when pending approval and after paid) */}
+                          {(item.shopPaymentQr || item.shopPaymentStatus === 'pending_approval' || item.shopPaymentProof) ? (
+                            <div
+                              style={{
+                                marginTop: 12,
+                                padding: '12px',
+                                background: item.shopPaymentStatus === 'paid' ? '#F0FDF4' : '#FFFBEB',
+                                borderRadius: 10,
+                                border: `1px solid ${item.shopPaymentStatus === 'paid' ? '#BBF7D0' : '#FDE68A'}`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 14,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              {item.shopPaymentQr && (
+                                <div>
+                                  <img
+                                    src={item.shopPaymentQr}
+                                    alt="Store Counter UPI QR"
+                                    onClick={() => setZoomImg(item.shopPaymentQr || null)}
+                                    style={{ width: 140, height: 140, objectFit: 'contain', background: '#fff', padding: 4, cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
+                                  />
+                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Store UPI QR (Click to zoom)</div>
+                                </div>
+                              )}
+
+                              {item.shopPaymentProof && (
+                                <div>
+                                  <img
+                                    src={item.shopPaymentProof}
+                                    alt="Store Payment Proof"
+                                    onClick={() => setZoomImg(item.shopPaymentProof || null)}
+                                    style={{ width: 120, height: 140, objectFit: 'cover', cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
+                                  />
+                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Bill / Proof (Zoom)</div>
+                                </div>
+                              )}
+
+                              <div style={{ flex: 1, minWidth: 180 }}>
+                                <div style={{ fontSize: 12.5, fontWeight: 700, color: item.shopPaymentStatus === 'paid' ? '#166534' : '#92400E', marginBottom: 6 }}>
+                                  {item.shopPaymentStatus === 'paid'
+                                    ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})`
+                                    : 'Shopper uploaded store counter UPI QR for payment clearance'}
+                                </div>
+                                {item.shopPaymentStatus === 'pending_approval' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
+                                    style={{
+                                      background: '#2F7D4A',
+                                      color: '#fff',
+                                      border: 'none',
+                                      borderRadius: 8,
+                                      padding: '8px 14px',
+                                      fontSize: 12.5,
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: 8, fontSize: 11.5, color: '#64748B' }}>
+                              Store counter UPI QR will appear here once the shopper uploads the merchant QR at billing.
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* International Courier Dispatch Form */}
+                  <div className="admin-order-card">
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      International Courier Dispatch (DHL / FedEx)
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Carrier</label>
+                        <select
+                          value={dispatchCarrier}
+                          onChange={(e) => setDispatchCarrier(e.target.value)}
+                          style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                        >
+                          <option value="DHL Express">DHL Express</option>
+                          <option value="FedEx International">FedEx International</option>
+                          <option value="India Post EMS">India Post EMS</option>
+                          <option value="Aramex">Aramex</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Airway Bill (AWB) #</label>
+                        <input
+                          type="text"
+                          value={dispatchAwb}
+                          onChange={(e) => setDispatchAwb(e.target.value)}
+                          placeholder="e.g. 984521034"
+                          style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkShipped(selectedOrder.id)}
+                        style={{
+                          flex: 1,
+                          minWidth: 200,
+                          background: '#1B5AA6',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '10px 14px',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Record Shipment &amp; Notify Customer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkDelivered(selectedOrder.id)}
+                        style={{
+                          background: '#2F7D4A',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '10px 16px',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Mark Delivered
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
-
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button
-                  onClick={() => handleMarkShipped(selectedOrder.id)}
-                  style={{
-                    flex: 1,
-                    background: '#1B5AA6',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: 6,
-                    padding: '9px',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Record Shipment &amp; Notify Customer
-                </button>
-                <button
-                  onClick={() => handleMarkDelivered(selectedOrder.id)}
-                  style={{
-                    background: '#2F7D4A',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: 6,
-                    padding: '9px 14px',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Mark Delivered
-                </button>
-              </div>
-            </div>
-
-            {/* Footer Purge Button */}
-            <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid #E3ECF7', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <button
-                onClick={() => handleDeleteOrder(selectedOrder.id)}
-                style={{
-                  background: '#FEE2E2',
-                  border: '1px solid #FCA5A5',
-                  color: '#B91C1C',
-                  borderRadius: 6,
-                  padding: '8px 14px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Permanently Delete / Purge Order
-              </button>
-              <button onClick={() => setSelectedOrder(null)} className="btn o" style={{ fontSize: 12 }}>
-                Close
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================= */}
       {/* MODAL: ASSIGN SHOPPER                                     */}
@@ -2101,6 +2259,31 @@ export default function AdminCockpit() {
               </div>
             </div>
 
+            {/* Payout UPI QR & Bank Summary inside KYC Modal */}
+            {(kycModalWorker.payoutUpi || kycModalWorker.bankAccountNumber) && (
+              <div style={{ background: '#F0FDF4', padding: 14, borderRadius: 10, border: '1px solid #BBF7D0', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                {kycModalWorker.payoutUpi && (
+                  <UpiQrCode
+                    upiId={kycModalWorker.payoutUpi}
+                    payeeName={kycModalWorker.name}
+                    size={112}
+                    onZoom={setZoomImg}
+                  />
+                )}
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#166534', textTransform: 'uppercase' }}>Payout UPI &amp; Bank Details</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>
+                    UPI ID: {kycModalWorker.payoutUpi || 'Not set'}
+                  </div>
+                  {kycModalWorker.bankAccountNumber && (
+                    <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+                      {kycModalWorker.bankName || 'Bank'} &bull; A/C {kycModalWorker.bankAccountNumber} ({kycModalWorker.bankIfscCode || 'IFSC'})
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Rejection Reason Input */}
             <div style={{ marginBottom: 18 }}>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#092B55', marginBottom: 4 }}>
@@ -2175,18 +2358,30 @@ export default function AdminCockpit() {
               Transfer wages to {payoutModalWorker.name} ({payoutModalWorker.phone})
             </p>
 
-            <div style={{ background: '#F0FDF4', padding: '14px', borderRadius: 8, border: '1px solid #BBF7D0', marginBottom: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Amount to Disburse</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#15803D' }}>
-                ₹{payoutModalWorker.walletBalance.toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 12, color: '#166534', marginTop: 4 }}>
-                UPI: <b>{payoutModalWorker.payoutUpi || 'Not set'}</b>
-                {payoutModalWorker.bankAccountNumber && (
-                  <div>
-                    Bank: {payoutModalWorker.bankName || 'Bank'} A/C {payoutModalWorker.bankAccountNumber} ({payoutModalWorker.bankIfscCode})
-                  </div>
-                )}
+            <div style={{ background: '#F0FDF4', padding: '16px', borderRadius: 12, border: '1px solid #BBF7D0', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              {payoutModalWorker.payoutUpi && (
+                <UpiQrCode
+                  upiId={payoutModalWorker.payoutUpi}
+                  payeeName={payoutModalWorker.name}
+                  amount={payoutModalWorker.walletBalance}
+                  note="Visasra Shopper Payout"
+                  size={132}
+                  onZoom={setZoomImg}
+                />
+              )}
+              <div style={{ flex: 1, minWidth: 180 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Amount to Disburse</div>
+                <div style={{ fontSize: 24, fontWeight: 800, color: '#15803D' }}>
+                  ₹{payoutModalWorker.walletBalance.toLocaleString('en-IN')}
+                </div>
+                <div style={{ fontSize: 12, color: '#166534', marginTop: 4 }}>
+                  UPI: <b>{payoutModalWorker.payoutUpi || 'Not set'}</b>
+                  {payoutModalWorker.bankAccountNumber && (
+                    <div>
+                      Bank: {payoutModalWorker.bankName || 'Bank'} A/C {payoutModalWorker.bankAccountNumber} ({payoutModalWorker.bankIfscCode})
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

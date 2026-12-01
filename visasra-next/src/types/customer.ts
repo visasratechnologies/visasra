@@ -30,10 +30,10 @@ export interface LiveSessionDetails {
     photo?: string;
   } | null;
   store: {
-    name: string;
-    address: string;
-    lat: number;
-    lng: number;
+    name?: string | null;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   };
   location: {
     lat: number;
@@ -104,10 +104,10 @@ export interface TrackingDetails {
     photo?: string;
   } | null;
   store: {
-    name: string;
-    address?: string;
-    lat: number;
-    lng: number;
+    name?: string | null;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   };
   workerLocation?: {
     lat: number;
