@@ -625,7 +625,10 @@ export default function CustomerApp() {
   const [editNotes, setEditNotes] = useState('');
   const [editImgs, setEditImgs] = useState<string[]>([]);
 
-  // Category & Product Customization UX (3-tier: Category -> Subcategory/Product -> Types)
+  // Category & Product Customization UX (4-tier: Special Category -> Category -> Subcategory/Product -> Types)
+  const [selectedSpecialForView, setSelectedSpecialForView] = useState<SpecialCategory | null>(null);
+  const [specialOpenedFromHome, setSpecialOpenedFromHome] = useState(false);
+  const [specialSearchQuery, setSpecialSearchQuery] = useState('');
   const [selectedCategoryForView, setSelectedCategoryForView] = useState<Category | null>(null);
   const [selectedProductForTypes, setSelectedProductForTypes] = useState<Product | null>(null);
   const [catSearchQuery, setCatSearchQuery] = useState('');
@@ -644,10 +647,11 @@ export default function CustomerApp() {
   // Central Navigation & History Handler
   const navigateToTab = (tab: typeof activeTab, pushToHistory = true) => {
     setActiveTab(tab);
-    if (tab !== 'categories') {
-      setSelectedCategoryForView(null);
-      setSelectedProductForTypes(null);
-    }
+    setSelectedSpecialForView(null);
+    setSpecialOpenedFromHome(false);
+    setSpecialSearchQuery('');
+    setSelectedCategoryForView(null);
+    setSelectedProductForTypes(null);
     if (pushToHistory && typeof window !== 'undefined') {
       const tabToPath: Record<string, string> = {
         home: '/',
@@ -660,18 +664,41 @@ export default function CustomerApp() {
         'live-shopping': '/live-shopping',
       };
       const targetPath = tabToPath[tab] || '/';
-      window.history.pushState({ tab, catId: null, prodId: null }, '', targetPath);
+      window.history.pushState({ tab, specialSlug: null, fromHome: false, catId: null, prodId: null }, '', targetPath);
     }
   };
 
-  const handleSelectCategory = (c: Category, pushToHistory = true) => {
+  const handleSelectSpecialCategory = (sc: SpecialCategory, fromHome = false, pushToHistory = true) => {
+    setSelectedSpecialForView(sc);
+    setSpecialOpenedFromHome(fromHome);
+    setSpecialSearchQuery('');
+    setSelectedCategoryForView(null);
+    setSelectedProductForTypes(null);
+    setActiveTab('categories');
+    if (pushToHistory && typeof window !== 'undefined') {
+      window.history.pushState(
+        { tab: 'categories', specialSlug: sc.slug, fromHome, catId: null, prodId: null },
+        '',
+        fromHome ? `/?special=${encodeURIComponent(sc.slug)}` : `/categories?special=${encodeURIComponent(sc.slug)}`
+      );
+    }
+  };
+
+  const handleSelectCategory = (c: Category, pushToHistory = true, clearSpecial = true) => {
+    if (clearSpecial) {
+      setSelectedSpecialForView(null);
+      setSpecialOpenedFromHome(false);
+      setSpecialSearchQuery('');
+    }
     setSelectedCategoryForView(c);
     setSelectedProductForTypes(null);
     setCatSearchQuery('');
     setActiveTab('categories');
     if (pushToHistory && typeof window !== 'undefined') {
+      const activeSpecialSlug = clearSpecial ? null : (selectedSpecialForView?.slug || null);
+      const activeFromHome = clearSpecial ? false : specialOpenedFromHome;
       window.history.pushState(
-        { tab: 'categories', catId: c.id, catSlug: c.slug, prodId: null },
+        { tab: 'categories', specialSlug: activeSpecialSlug, fromHome: activeFromHome, catId: c.id, catSlug: c.slug, prodId: null },
         '',
         `/categories?cat=${encodeURIComponent(c.slug || c.id)}`
       );
@@ -683,7 +710,14 @@ export default function CustomerApp() {
     setTypeSearchQuery('');
     if (pushToHistory && typeof window !== 'undefined' && selectedCategoryForView) {
       window.history.pushState(
-        { tab: 'categories', catId: selectedCategoryForView.id, catSlug: selectedCategoryForView.slug, prodId: p.id },
+        {
+          tab: 'categories',
+          specialSlug: selectedSpecialForView?.slug || null,
+          fromHome: specialOpenedFromHome,
+          catId: selectedCategoryForView.id,
+          catSlug: selectedCategoryForView.slug,
+          prodId: p.id,
+        },
         '',
         `/categories?cat=${encodeURIComponent(selectedCategoryForView.slug || selectedCategoryForView.id)}&item=${encodeURIComponent(p.id)}`
       );
@@ -701,6 +735,14 @@ export default function CustomerApp() {
       } else if (selectedCategoryForView) {
         setSelectedCategoryForView(null);
         setCatSearchQuery('');
+      } else if (selectedSpecialForView) {
+        const wasFromHome = specialOpenedFromHome;
+        setSelectedSpecialForView(null);
+        setSpecialOpenedFromHome(false);
+        setSpecialSearchQuery('');
+        if (wasFromHome) {
+          navigateToTab('home', false);
+        }
       } else if (activeTab !== 'home') {
         navigateToTab('home', false);
       }
@@ -713,7 +755,7 @@ export default function CustomerApp() {
 
     // Anchor initial state on load if not set
     if (!window.history.state) {
-      window.history.replaceState({ tab: activeTab, catId: null, prodId: null }, '', window.location.pathname);
+      window.history.replaceState({ tab: activeTab, specialSlug: null, fromHome: false, catId: null, prodId: null }, '', window.location.pathname);
     }
 
     const handlePopState = (e: PopStateEvent) => {
@@ -721,6 +763,15 @@ export default function CustomerApp() {
       if (state && state.tab) {
         setActiveTab(state.tab);
         if (state.tab === 'categories') {
+          if (state.specialSlug) {
+            const sc = specialCategories.find((s) => s.slug === state.specialSlug);
+            setSelectedSpecialForView(sc || null);
+            setSpecialOpenedFromHome(Boolean(state.fromHome));
+          } else {
+            setSelectedSpecialForView(null);
+            setSpecialOpenedFromHome(false);
+          }
+
           if (state.prodId && state.catId) {
             const cat = categories.find((c) => c.id === state.catId || c.slug === state.catSlug);
             if (cat) {
@@ -737,10 +788,14 @@ export default function CustomerApp() {
             setSelectedProductForTypes(null);
           }
         } else if (state.tab === 'bookslot') {
+          setSelectedSpecialForView(null);
+          setSpecialOpenedFromHome(false);
           setSelectedCategoryForView(null);
           setSelectedProductForTypes(null);
           setBookingStep((state.bookingStep as 1 | 2 | 3) || 1);
         } else {
+          setSelectedSpecialForView(null);
+          setSpecialOpenedFromHome(false);
           setSelectedCategoryForView(null);
           setSelectedProductForTypes(null);
         }
@@ -752,6 +807,12 @@ export default function CustomerApp() {
         } else if (selectedCategoryForView) {
           setSelectedCategoryForView(null);
           setCatSearchQuery('');
+        } else if (selectedSpecialForView) {
+          const wasFromHome = specialOpenedFromHome;
+          setSelectedSpecialForView(null);
+          setSpecialOpenedFromHome(false);
+          setSpecialSearchQuery('');
+          if (wasFromHome) setActiveTab('home');
         } else if (activeTab === 'bookslot' && bookingStep > 1) {
           setBookingStep(1);
         } else if (activeTab !== 'home') {
@@ -762,7 +823,7 @@ export default function CustomerApp() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [categories, activeTab, selectedCategoryForView, selectedProductForTypes]);
+  }, [categories, specialCategories, activeTab, selectedSpecialForView, specialOpenedFromHome, selectedCategoryForView, selectedProductForTypes]);
 
   // Product & Sub-type Image Resolution Helpers
   const productSlug = (name: string) => {
@@ -1542,6 +1603,18 @@ export default function CustomerApp() {
       const specialData = await specialRes.json();
       if (specialData.specialCategories && Array.isArray(specialData.specialCategories)) {
         setSpecialCategories(specialData.specialCategories);
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const spSlug = params.get('special');
+          if (spSlug) {
+            const matchedSp = specialData.specialCategories.find((s: SpecialCategory) => s.slug === spSlug);
+            if (matchedSp) {
+              setSelectedSpecialForView(matchedSp);
+              setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
+              setActiveTab('categories');
+            }
+          }
+        }
       }
     } catch (err) {
       console.error('Failed to load categories/special:', err);
@@ -2439,11 +2512,11 @@ export default function CustomerApp() {
           <span className="brand-text">VISASRA</span>
         </div>
 
-        <button className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`} onClick={() => navigateToTab('home')}>
+        <button className={`nav-btn ${activeTab === 'home' || (activeTab === 'categories' && specialOpenedFromHome) ? 'active' : ''}`} onClick={() => navigateToTab('home')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11L12 4l8 7" /><path d="M6 10v9h5v-5h2v5h5v-9" /></svg>
           Home
         </button>
-        <button className={`nav-btn ${activeTab === 'categories' ? 'active' : ''}`} onClick={() => navigateToTab('categories')}>
+        <button className={`nav-btn ${activeTab === 'categories' && !specialOpenedFromHome ? 'active' : ''}`} onClick={() => navigateToTab('categories')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2" /><rect x="13" y="4" width="7" height="7" rx="1.2" /><rect x="4" y="13" width="7" height="7" rx="1.2" /><rect x="13" y="13" width="7" height="7" rx="1.2" /></svg>
           Categories
         </button>
@@ -2513,7 +2586,7 @@ export default function CustomerApp() {
         </div>
 
         {/* Screens View Container */}
-        <div className={`screens ${activeTab === 'categories' && !selectedCategoryForView ? 'screens-cat-root' : ''}`}>
+        <div className={`screens ${activeTab === 'categories' && !selectedCategoryForView && !selectedSpecialForView ? 'screens-cat-root' : ''}`}>
           {/* ================= SCREEN 1: HOME ================= */}
           {activeTab === 'home' && (
             <HomeTab
@@ -2523,8 +2596,18 @@ export default function CustomerApp() {
               categories={categories}
               specialCategories={specialCategories}
               onSelectSpecialCategory={(slug) => {
-                setActiveCategoryFilter(slug);
-                navigateToTab('categories');
+                if (slug === 'all') {
+                  setActiveCategoryFilter('all');
+                  navigateToTab('categories');
+                  return;
+                }
+                const matched = specialCategories.find(s => s.slug === slug);
+                if (matched) {
+                  handleSelectSpecialCategory(matched, true);
+                } else {
+                  setActiveCategoryFilter(slug);
+                  navigateToTab('categories');
+                }
               }}
               popularProducts={popularProducts}
               addedFeedbackId={addedFeedbackId}
@@ -2543,14 +2626,14 @@ export default function CustomerApp() {
             />
           )}
 
-          {/* ================= SCREEN 2: CATEGORIES & CATALOG (3-TIER: CATEGORIES -> SUBCATEGORIES/PRODUCTS -> TYPES) ================= */}
+          {/* ================= SCREEN 2: CATEGORIES & CATALOG (4-TIER: SPECIAL -> CATEGORIES -> SUBCATEGORIES/PRODUCTS -> TYPES) ================= */}
           {activeTab === 'categories' && (
             <section
-              className={`screen active ${!selectedCategoryForView ? 'screen-categories-root' : ''}`}
+              className={`screen active ${!selectedCategoryForView && !selectedSpecialForView ? 'screen-categories-root' : ''}`}
               data-screen="categories"
             >
               {/* Tier 1: All Categories Grid (Persistent DOM for zero image reload/flicker) */}
-              <div className={`cat-tier1-wrap ${selectedCategoryForView ? 'is-hidden' : ''}`}>
+              <div className={`cat-tier1-wrap ${(selectedCategoryForView || selectedSpecialForView) ? 'is-hidden' : ''}`}>
                 <div className="cat-tier1-inner">
                   <img className="corner-leaf" src="/images/decor/visasra-corner-flourish.png?v=1" alt="" aria-hidden="true" />
                   <button type="button" className="back-row" onClick={handleGoBack} aria-label="Back">
@@ -2570,9 +2653,7 @@ export default function CustomerApp() {
                         <div
                           key={sc.id}
                           className="special-cat-card"
-                          onClick={() => {
-                            setActiveCategoryFilter(sc.slug);
-                          }}
+                          onClick={() => handleSelectSpecialCategory(sc, false)}
                         >
                           <img
                             src={sc.image || '/images/placeholders/placeholder-category.svg'}
@@ -2646,25 +2727,15 @@ export default function CustomerApp() {
                         if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') {
                           return !isSpecial;
                         }
-                        const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim());
-                        if (cGroups.includes(activeCategoryFilter.toLowerCase())) return true;
-                        if (activeCategoryFilter === 'festivals') {
-                          return c.group === 'festivals' || c.slug.includes('pooja') || c.slug.includes('sweet') || c.slug.includes('festiv');
-                        }
-                        if (activeCategoryFilter === 'events') {
-                          return c.group === 'events' || c.slug.includes('jewel') || c.slug.includes('women') || c.slug.includes('decor') || c.slug.includes('men');
-                        }
-                        if (activeCategoryFilter === 'customization') {
-                          return c.group === 'customization' || c.slug.includes('custom') || c.slug.includes('tailor') || c.slug.includes('furnish');
-                        }
-                        return false;
+                        const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+                        return cGroups.includes(activeCategoryFilter.toLowerCase());
                       });
 
                       if (filtered.length === 0) {
                         return (
                           <div style={{ textAlign: 'center', padding: '50px 20px', color: '#64748B', gridColumn: '1 / -1' }}>
                             <div style={{ fontSize: 36, marginBottom: 10 }}>🛍️</div>
-                            <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>No categories linked to this collection yet</div>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>No subcategories linked to this collection yet</div>
                             <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
                               You can assign categories to this Special Collection anytime in the Master Dev Studio.
                             </div>
@@ -2712,6 +2783,115 @@ export default function CustomerApp() {
                   <img src="/images/decor/category-leaves.png" alt="" />
                 </div>
               </div>
+
+              {/* Tier 1.5: Dedicated Special Collection Subcategories Drill-Down (e.g. Events -> Housewarming ceremony) */}
+              {selectedSpecialForView && !selectedCategoryForView && (() => {
+                const specialSubcats = categories.filter(c => {
+                  const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+                  return cGroups.includes(selectedSpecialForView.slug.toLowerCase());
+                });
+                const displayedSubcats = specialSubcats.filter(c =>
+                  c.name.toLowerCase().includes(specialSearchQuery.toLowerCase())
+                );
+
+                return (
+                  <div>
+                    <button
+                      type="button"
+                      className="back-row"
+                      onClick={handleGoBack}
+                      aria-label={specialOpenedFromHome ? 'Back to Home' : 'All Categories'}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+                      <span>{specialOpenedFromHome ? 'Back to Home' : 'All Categories'}</span>
+                    </button>
+
+                    <div
+                      className="cat-detail-hero"
+                      style={{
+                        '--cat-bg-desktop': `url('${selectedSpecialForView.image}')`,
+                        '--cat-bg-mobile': `url('${selectedSpecialForView.mobileImage || selectedSpecialForView.image}')`,
+                        backgroundImage: `var(--cat-bg-desktop)`,
+                      } as React.CSSProperties}
+                    >
+                      <div className="cat-detail-hero-content">
+                        <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: '#BAE6FD', marginBottom: 4 }}>
+                          Special Collection
+                        </div>
+                        <h2>{selectedSpecialForView.title}</h2>
+                        <p>{selectedSpecialForView.tagline || `Explore curated subcategories and floor items under ${selectedSpecialForView.title}.`}</p>
+                        <div className="cd-hero-count">
+                          {specialSubcats.length} {specialSubcats.length === 1 ? 'subcategory' : 'subcategories'} in {selectedSpecialForView.title}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="cd-body">
+                      {specialSubcats.length > 0 && (
+                        <div className="cd-search">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                          <input
+                            type="text"
+                            placeholder={`Search subcategories in ${selectedSpecialForView.title}...`}
+                            value={specialSearchQuery}
+                            onChange={e => setSpecialSearchQuery(e.target.value)}
+                          />
+                        </div>
+                      )}
+
+                      <div className="section-title row">
+                        <span>{selectedSpecialForView.title} Subcategories</span>
+                        <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+                          {displayedSubcats.length} {displayedSubcats.length === 1 ? 'subcategory' : 'subcategories'}
+                        </span>
+                      </div>
+
+                      {displayedSubcats.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: '50px 20px', color: '#64748B', background: '#F8FAFC', borderRadius: 16, border: '1px dashed #CBD5E1', marginTop: 12 }}>
+                          <div style={{ fontSize: 36, marginBottom: 10 }}>🛍️</div>
+                          <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>
+                            {specialSubcats.length === 0
+                              ? `No subcategories in ${selectedSpecialForView.title} yet`
+                              : `No subcategories matching "${specialSearchQuery}"`}
+                          </div>
+                          <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                            {specialSubcats.length === 0
+                              ? `Add subcategories to ${selectedSpecialForView.title} in the Dev Studio.`
+                              : 'Try clearing your search filter.'}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="cat-page-grid">
+                          {displayedSubcats.map(c => (
+                            <div
+                              key={c.id}
+                              className="cat-tile home-cat"
+                              onClick={() => handleSelectCategory(c, true, false)}
+                            >
+                              <img
+                                src={c.image || '/images/placeholders/placeholder-category.svg'}
+                                alt={c.name}
+                                className="cat-tile-bg-img"
+                                loading="eager"
+                                decoding="async"
+                                onError={(e) => {
+                                  const target = e.currentTarget;
+                                  if (!target.src.includes('placeholder-category.svg')) {
+                                    target.src = '/images/placeholders/placeholder-category.svg';
+                                  }
+                                }}
+                              />
+                              <div className="cat-tile-body">
+                                <div className="name">{c.name}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {selectedCategoryForView && selectedProductForTypes && (
                 /* Tier 3: Sub-Category / Product Varieties Detail (e.g. Cookware > Pans > Frying Pan, Appam Pan, etc.) */
@@ -2845,10 +3025,10 @@ export default function CustomerApp() {
                     type="button"
                     className="back-row"
                     onClick={handleGoBack}
-                    aria-label="Back to all categories"
+                    aria-label={selectedSpecialForView ? `Back to ${selectedSpecialForView.title}` : 'Back to all categories'}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-                    <span>All Categories</span>
+                    <span>{selectedSpecialForView ? `Back to ${selectedSpecialForView.title}` : 'All Categories'}</span>
                   </button>
 
                   <div
@@ -4142,7 +4322,7 @@ export default function CustomerApp() {
         <nav className="bottomnav" id="bottomnav">
           <button
             type="button"
-            className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+            className={`nav-btn ${activeTab === 'home' || (activeTab === 'categories' && specialOpenedFromHome) ? 'active' : ''}`}
             data-nav="home"
             onClick={() => navigateToTab('home')}
           >
@@ -4157,7 +4337,7 @@ export default function CustomerApp() {
 
           <button
             type="button"
-            className={`nav-btn ${activeTab === 'categories' ? 'active' : ''}`}
+            className={`nav-btn ${activeTab === 'categories' && !specialOpenedFromHome ? 'active' : ''}`}
             data-nav="categories"
             onClick={() => navigateToTab('categories')}
           >

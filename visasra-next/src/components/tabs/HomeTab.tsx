@@ -343,13 +343,14 @@ export function HomeTab({
       </div>
       <div className="cat-grid" id="catGrid">
         {(() => {
+          const standardCategories = categories.filter(c => !c.group || c.group === 'general');
           const HOME_FEATURED_SLUGS = ['jewellery-accessories', 'womens-fashion', 'pooja-spiritual', 'cookware', 'home-decors'];
           const featuredList: Category[] = [];
           HOME_FEATURED_SLUGS.forEach(slug => {
-            const match = categories.find(c => c.slug === slug);
+            const match = standardCategories.find(c => c.slug === slug);
             if (match) featuredList.push(match);
           });
-          categories.forEach(c => {
+          standardCategories.forEach(c => {
             if (!featuredList.some(f => f.id === c.id)) featuredList.push(c);
           });
           return featuredList.slice(0, 5);
@@ -359,7 +360,6 @@ export function HomeTab({
             className="cat-tile home-cat"
             onClick={() => {
               onSelectCategory(c);
-              onNavigate('categories');
             }}
           >
             <img
@@ -385,7 +385,7 @@ export function HomeTab({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </span>
             <div className="name">See all categories</div>
-            <div className="see-all-sub">{categories.length} categories</div>
+            <div className="see-all-sub">{categories.filter(c => !c.group || c.group === 'general').length} categories</div>
           </div>
         </div>
       </div>
