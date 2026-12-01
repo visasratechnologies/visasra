@@ -861,6 +861,8 @@ export default function CustomerApp() {
   const [trackingLoading, setTrackingLoading] = useState(false);
 
   const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const customDateInputRef = useRef<HTMLInputElement>(null);
   const [insufficientBalanceModal, setInsufficientBalanceModal] = useState<{
     itemId: string;
     optionId: string;
@@ -1248,7 +1250,7 @@ export default function CustomerApp() {
           fallbackInterval = setInterval(() => {
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
             fetchLiveSession(liveSessionSlot);
-          }, 15000);
+          }, 5000);
         }
       };
 
@@ -1257,13 +1259,18 @@ export default function CustomerApp() {
           clearInterval(fallbackInterval);
           fallbackInterval = null;
         }
+        // Lightweight safety sync while live modal is actively open on serverless hosts
+        fallbackInterval = setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+          fetchLiveSession(liveSessionSlot);
+        }, 10000);
       };
     } catch {
       // EventSource not supported in environment: passive fallback
       fallbackInterval = setInterval(() => {
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         fetchLiveSession(liveSessionSlot);
-      }, 20000);
+      }, 5000);
     }
 
     return () => {
@@ -1548,8 +1555,15 @@ export default function CustomerApp() {
     } else if (/internal server error|failed to place order/i.test(msg)) {
       clean = 'Unable to complete request right now. Please try again.';
     }
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setToastMsg(clean);
-    setTimeout(() => setToastMsg(''), 3000);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMsg('');
+      toastTimerRef.current = null;
+    }, 3200);
   };
 
   // Load Catalog Categories & Products from PostgreSQL once on mount
@@ -1785,8 +1799,8 @@ export default function CustomerApp() {
 
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      loadData(user);
-    }, 60000);
+      loadData(user, true);
+    }, 20000);
     return () => clearInterval(interval);
   }, [isLoggedIn, user?.email, user?.id]);
 
@@ -2680,61 +2694,15 @@ export default function CustomerApp() {
                     </div>
                   )}
 
-                  {/* ================= CATEGORY FILTER CHIPS ================= */}
-                  <div className="cat-filter-chips">
-                    <button
-                      type="button"
-                      className={`cat-filter-chip ${activeCategoryFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setActiveCategoryFilter('all')}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      className={`cat-filter-chip ${activeCategoryFilter === 'products' ? 'active' : ''}`}
-                      onClick={() => setActiveCategoryFilter('products')}
-                    >
-                      📦 Products
-                    </button>
-                    {specialCategories.filter(sc => sc.isActive).map(sc => (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        className={`cat-filter-chip ${activeCategoryFilter === sc.slug ? 'active' : ''}`}
-                        onClick={() => setActiveCategoryFilter(sc.slug)}
-                      >
-                        {sc.slug === 'festivals' ? '🪔 ' : sc.slug === 'events' ? '🌸 ' : sc.slug === 'customization' ? '✂️ ' : '🌟 '}
-                        {sc.title}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* ================= SHOP BY CATEGORY HEADER (Matches media_1796058589053_0c0dda3c.png) ================= */}
-                  <div className="cat-section-header">
+                  {/* ================= SHOP BY CATEGORY HEADER ================= */}
+                  <div className="cat-section-header" style={{ marginTop: 22 }}>
                     <div className="cat-section-title">Shop by category</div>
-                    {activeCategoryFilter !== 'all' && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveCategoryFilter('all')}
-                        style={{ background: 'none', border: 'none', color: '#0284C7', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        See all
-                      </button>
-                    )}
                   </div>
 
-                  {/* ================= CATEGORY GRID (Matches media_1796058589053_0c0dda3c.png) ================= */}
+                  {/* ================= CATEGORY GRID ================= */}
                   <div className="cat-page-grid" id="catPageGrid">
                     {(() => {
-                      const filtered = categories.filter(c => {
-                        const isSpecial = Boolean(c.group && c.group !== 'general');
-                        // Standard Store Categories are shown under normal store view
-                        if (activeCategoryFilter === 'all' || activeCategoryFilter === 'products') {
-                          return !isSpecial;
-                        }
-                        const cGroups = (c.group || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-                        return cGroups.includes(activeCategoryFilter.toLowerCase());
-                      });
+                      const filtered = categories.filter(c => !(c.group && c.group !== 'general'));
 
                       if (filtered.length === 0) {
                         return (
@@ -2811,23 +2779,26 @@ export default function CustomerApp() {
                       <span>{specialOpenedFromHome ? 'Back to Home' : 'All Categories'}</span>
                     </button>
 
-                    <div
-                      className="cat-detail-hero"
-                      style={{
-                        '--cat-bg-desktop': `url('${selectedSpecialForView.image}')`,
-                        '--cat-bg-mobile': `url('${selectedSpecialForView.mobileImage || selectedSpecialForView.image}')`,
-                        backgroundImage: `var(--cat-bg-desktop)`,
-                      } as React.CSSProperties}
-                    >
+                    <div className="cat-detail-hero">
                       <div className="cat-detail-hero-content">
-                        <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: '#BAE6FD', marginBottom: 4 }}>
-                          Special Collection
-                        </div>
+                        <div className="cd-hero-eyebrow">Special Collection</div>
                         <h2>{selectedSpecialForView.title}</h2>
                         <p>{selectedSpecialForView.tagline || `Explore curated subcategories and floor items under ${selectedSpecialForView.title}.`}</p>
                         <div className="cd-hero-count">
                           {specialSubcats.length} {specialSubcats.length === 1 ? 'subcategory' : 'subcategories'} in {selectedSpecialForView.title}
                         </div>
+                      </div>
+                      <div className="cat-detail-hero-media">
+                        <img
+                          src={selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                          alt={selectedSpecialForView.title}
+                          className="cd-hero-img-desktop"
+                        />
+                        <img
+                          src={selectedSpecialForView.mobileImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                          alt={selectedSpecialForView.title}
+                          className="cd-hero-img-mobile"
+                        />
                       </div>
                     </div>
 
@@ -2911,16 +2882,19 @@ export default function CustomerApp() {
                     <span>Back to {selectedCategoryForView.name}</span>
                   </button>
 
-                  <div
-                    className="cat-detail-hero"
-                    style={{ backgroundImage: `url('${getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name)}')` }}
-                  >
+                  <div className="cat-detail-hero">
                     <div className="cat-detail-hero-content">
-                      <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: '#BAE6FD', marginBottom: 4 }}>
+                      <div className="cd-hero-eyebrow">
                         {selectedCategoryForView.name} · Sub-category
                       </div>
                       <h2>{selectedProductForTypes.name}</h2>
                       <p>Select any specific variety or style below for your dedicated in-store personal shopper.</p>
+                    </div>
+                    <div className="cat-detail-hero-media">
+                      <img
+                        src={getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name)}
+                        alt={selectedProductForTypes.name}
+                      />
                     </div>
                   </div>
 
@@ -2993,29 +2967,28 @@ export default function CustomerApp() {
 
                     {/* Sourcing Prompt */}
                     <div
-                      style={{
-                        background: '#FFF9E6',
-                        border: '1.5px dashed #F5C64C',
-                        borderRadius: 16,
-                        padding: '16px 20px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        cursor: 'pointer',
-                        marginTop: 24,
-                        marginBottom: 30,
-                      }}
+                      className="custom-request-banner"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => {
                         setCustomTitle(`Custom ${selectedProductForTypes.name}`);
                         navigateToTab('bookslot');
                         setSourcingSourceTab('mind');
                       }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setCustomTitle(`Custom ${selectedProductForTypes.name}`);
+                          navigateToTab('bookslot');
+                          setSourcingSourceTab('mind');
+                        }
+                      }}
                     >
-                      <div>
-                        <b style={{ color: '#7A5300', fontSize: 14 }}>Need a unique size or custom variant of {selectedProductForTypes.name}?</b>
-                        <div style={{ color: '#996C00', fontSize: 12, marginTop: 2 }}>Provide specific merchant instructions, photo references, or measurements.</div>
+                      <div className="custom-request-text">
+                        <b>Need a unique size or custom variant of {selectedProductForTypes.name}?</b>
+                        <p>Provide specific merchant instructions, photo references, or measurements.</p>
                       </div>
-                      <button className="btn btn-sm btn-primary" style={{ flexShrink: 0, padding: '8px 14px' }}>
+                      <button type="button" className="btn btn-sm btn-primary custom-request-cta">
                         Request Custom →
                       </button>
                     </div>
@@ -3036,20 +3009,28 @@ export default function CustomerApp() {
                     <span>{selectedSpecialForView ? `Back to ${selectedSpecialForView.title}` : 'All Categories'}</span>
                   </button>
 
-                  <div
-                    className="cat-detail-hero"
-                    style={{
-                      '--cat-bg-desktop': `url('${selectedCategoryForView.bannerImage || selectedCategoryForView.image}')`,
-                      '--cat-bg-mobile': `url('${selectedCategoryForView.bannerMobileImage || selectedCategoryForView.bannerImage || selectedCategoryForView.image}')`,
-                      backgroundImage: `var(--cat-bg-desktop)`,
-                    } as React.CSSProperties}
-                  >
+                  <div className="cat-detail-hero">
                     <div className="cat-detail-hero-content">
+                      <div className="cd-hero-eyebrow">
+                        {selectedSpecialForView ? selectedSpecialForView.title : 'Category'}
+                      </div>
                       <h2>{selectedCategoryForView.name}</h2>
-                      <p>Browse authentic subcategories and store floor items verified with official bills.</p>
+                      <p>Browse authentic subcategories and curated store floor items.</p>
                       <div className="cd-hero-count">
                         {(selectedCategoryForView.products || []).length} products in this category
                       </div>
+                    </div>
+                    <div className={`cat-detail-hero-media ${selectedCategoryForView.bannerImage && selectedCategoryForView.bannerImage !== selectedCategoryForView.image ? 'is-wide' : ''}`}>
+                      <img
+                        src={selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
+                        alt={selectedCategoryForView.name}
+                        className="cd-hero-img-desktop"
+                      />
+                      <img
+                        src={selectedCategoryForView.bannerMobileImage || selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
+                        alt={selectedCategoryForView.name}
+                        className="cd-hero-img-mobile"
+                      />
                     </div>
                   </div>
 
@@ -3131,9 +3112,11 @@ export default function CustomerApp() {
                                 <div className="cat-prod-name">{p.name}</div>
                                 <div className="est-budget-badge">
                                   <div className="est-budget-val">Est. Budget: ₹{p.estMin.toLocaleString('en-IN')} – ₹{p.estMax.toLocaleString('en-IN')}</div>
-                                  <span className="est-budget-sub">
-                                    {hasTypes ? `${p.types?.length} distinct sub-types available` : 'Official GST store bill included'}
-                                  </span>
+                                  {hasTypes && (
+                                    <span className="est-budget-sub">
+                                      {`${p.types?.length} distinct sub-types available`}
+                                    </span>
+                                  )}
                                 </div>
                                 <button
                                   type="button"
@@ -3180,29 +3163,28 @@ export default function CustomerApp() {
 
                     {/* Sourcing Prompt */}
                     <div
-                      style={{
-                        background: '#FFF9E6',
-                        border: '1.5px dashed #F5C64C',
-                        borderRadius: 16,
-                        padding: '16px 20px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        cursor: 'pointer',
-                        marginTop: 24,
-                        marginBottom: 30,
-                      }}
+                      className="custom-request-banner"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => {
                         setCustomTitle(`Custom item from ${selectedCategoryForView.name}`);
                         navigateToTab('bookslot');
                         setSourcingSourceTab('mind');
                       }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setCustomTitle(`Custom item from ${selectedCategoryForView.name}`);
+                          navigateToTab('bookslot');
+                          setSourcingSourceTab('mind');
+                        }
+                      }}
                     >
-                      <div>
-                        <b style={{ color: '#7A5300', fontSize: 14 }}>Looking for something specific in {selectedCategoryForView.name}?</b>
-                        <div style={{ color: '#996C00', fontSize: 12, marginTop: 2 }}>Describe any custom design or upload reference photos for your personal shopper.</div>
+                      <div className="custom-request-text">
+                        <b>Looking for something specific in {selectedCategoryForView.name}?</b>
+                        <p>Describe any custom design or upload reference photos for your personal shopper.</p>
                       </div>
-                      <button className="btn btn-sm btn-primary" style={{ flexShrink: 0, padding: '8px 14px' }}>
+                      <button type="button" className="btn btn-sm btn-primary custom-request-cta">
                         Request Custom Item →
                       </button>
                     </div>
@@ -4037,17 +4019,42 @@ export default function CustomerApp() {
                     <div className="slot-mockup-date-block">
                       <div className="slot-mockup-date-head">
                         <span className="slot-mockup-section-label" style={{ margin: 0 }}>SHOPPING DATE</span>
-                        <label className="slot-custom-date-picker">
-                          <span>📅 Other date</span>
+                        <label
+                          className="slot-custom-date-picker"
+                          onClick={() => {
+                            const el = customDateInputRef.current;
+                            if (!el) return;
+                            try {
+                              if (typeof (el as HTMLInputElement & { showPicker?: () => void }).showPicker === 'function') {
+                                (el as HTMLInputElement & { showPicker?: () => void }).showPicker!();
+                              }
+                            } catch { /* native click handles mobile */ }
+                          }}
+                        >
+                          <span>Other date</span>
                           <input
+                            ref={customDateInputRef}
                             type="date"
+                            aria-label="Choose custom shopping date"
                             className="slot-custom-date-input"
                             value={selectedDate}
                             min={availableDates[0]?.date || getTomorrowDateStr()}
+                            onClick={e => {
+                              try {
+                                const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                                if (typeof el.showPicker === 'function') {
+                                  el.showPicker();
+                                }
+                              } catch { /* native fallback */ }
+                            }}
                             onChange={e => {
+                              const val = e.target.value;
                               const minDate = availableDates[0]?.date || getTomorrowDateStr();
-                              if (e.target.value && e.target.value >= minDate) {
-                                setSelectedDate(e.target.value);
+                              if (!val) return;
+                              if (val >= minDate) {
+                                setSelectedDate(val);
+                              } else {
+                                showToast('Please select tomorrow or a future date');
                               }
                             }}
                           />

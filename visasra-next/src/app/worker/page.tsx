@@ -209,6 +209,7 @@ export default function WorkerApp() {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
   const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
 
   // Auth Modes & State: 'signin' | 'signup' | 'forgot'
@@ -296,8 +297,15 @@ export default function WorkerApp() {
   const [handoverVerified, setHandoverVerified] = useState(false);
 
   const showToast = (t: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setToastMsg(t);
-    setTimeout(() => setToastMsg(''), 2600);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMsg('');
+      toastTimerRef.current = null;
+    }, 3000);
   };
 
   const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
@@ -511,11 +519,11 @@ export default function WorkerApp() {
   useEffect(() => {
     if (!worker?.id) return;
     fetchJobs();
-    // Relaxed background polling interval (45s) when visible; active updates push in real-time via SSE
+    // Faster background polling (15s) when visible for prompt job/notification delivery; SSE pushes even faster
     const iv = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchJobs();
-    }, 45000);
+    }, 15000);
     return () => clearInterval(iv);
   }, [worker?.id]);
 
