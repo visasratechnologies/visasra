@@ -1575,9 +1575,13 @@ export default function CustomerApp() {
           { cat: 'home-furnishing', name: 'Bedsheets' },
         ];
 
+        const standardCats = (catData.categories as Category[]).filter(
+          (c) => !c.group || c.group === 'general'
+        );
+
         const matchedPopular: Product[] = [];
         CANONICAL_POPULAR.forEach(cp => {
-          const cat = catData.categories.find((c: Category) => c.slug === cp.cat);
+          const cat = standardCats.find((c: Category) => c.slug === cp.cat);
           if (cat) {
             const prod = (cat.products || []).find((p: Product) => p.name === cp.name);
             if (prod) {
@@ -1594,7 +1598,7 @@ export default function CustomerApp() {
           setPopularProducts(matchedPopular);
         } else {
           const allProds: Product[] = [];
-          catData.categories.forEach((c: Category) => {
+          standardCats.forEach((c: Category) => {
             (c.products || []).forEach(p => allProds.push({ ...p, categoryName: c.name }));
           });
           setPopularProducts(allProds.slice(0, 8));
@@ -3286,112 +3290,114 @@ export default function CustomerApp() {
                     </div>
 
                     {/* Source Tab 1: Catalog -> Complete Catalog Browser */}
-                    {sourcingSourceTab === 'catalog' && (
-                      <div>
-                        {/* Luxury Category Filter Bar */}
-                        <div className="bookslot-cat-nav-wrap">
-                          <div className="bookslot-cat-header-row">
-                            <div className="bookslot-cat-title-group">
-                              <span className="bookslot-cat-title">Browse Categories &amp; Products</span>
-                              <span className="bookslot-cat-badge">
-                                {catalogFilterSlug === 'all'
-                                  ? `${categories.length} Categories Available`
-                                  : categories.find(c => c.slug === catalogFilterSlug)?.name || 'Filtered'}
-                              </span>
-                            </div>
-                            <div className="bookslot-cat-actions">
-                              <button
-                                type="button"
-                                className="bookslot-cat-view-all-btn"
-                                onClick={() => setCatPillsWrapped(prev => !prev)}
-                                title={catPillsWrapped ? 'Show single scrollable row' : 'Show all categories'}
-                              >
-                                {catPillsWrapped ? 'Single Row ◂' : `View All (${categories.length}) ▾`}
-                              </button>
-                              {!catPillsWrapped && (
-                                <div className="bookslot-cat-arrows">
-                                  <button
-                                    type="button"
-                                    className="bookslot-cat-arrow-btn"
-                                    onClick={() => catScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
-                                    aria-label="Scroll left"
-                                    title="Scroll left"
-                                  >
-                                    ‹
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="bookslot-cat-arrow-btn"
-                                    onClick={() => catScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
-                                    aria-label="Scroll right"
-                                    title="Scroll right"
-                                  >
-                                    ›
-                                  </button>
+                    {sourcingSourceTab === 'catalog' && (() => {
+                        const standardBookslotCats = categories.filter(c => !c.group || c.group === 'general');
+                        return (
+                          <div>
+                            {/* Luxury Category Filter Bar */}
+                            <div className="bookslot-cat-nav-wrap">
+                              <div className="bookslot-cat-header-row">
+                                <div className="bookslot-cat-title-group">
+                                  <span className="bookslot-cat-title">Browse Categories &amp; Products</span>
+                                  <span className="bookslot-cat-badge">
+                                    {catalogFilterSlug === 'all'
+                                      ? `${standardBookslotCats.length} Categories Available`
+                                      : standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.name || 'Filtered'}
+                                  </span>
                                 </div>
-                              )}
-                            </div>
-                          </div>
+                                <div className="bookslot-cat-actions">
+                                  <button
+                                    type="button"
+                                    className="bookslot-cat-view-all-btn"
+                                    onClick={() => setCatPillsWrapped(prev => !prev)}
+                                    title={catPillsWrapped ? 'Show single scrollable row' : 'Show all categories'}
+                                  >
+                                    {catPillsWrapped ? 'Single Row ◂' : `View All (${standardBookslotCats.length}) ▾`}
+                                  </button>
+                                  {!catPillsWrapped && (
+                                    <div className="bookslot-cat-arrows">
+                                      <button
+                                        type="button"
+                                        className="bookslot-cat-arrow-btn"
+                                        onClick={() => catScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+                                        aria-label="Scroll left"
+                                        title="Scroll left"
+                                      >
+                                        ‹
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="bookslot-cat-arrow-btn"
+                                        onClick={() => catScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+                                        aria-label="Scroll right"
+                                        title="Scroll right"
+                                      >
+                                        ›
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
 
-                          <div
-                            ref={catScrollRef}
-                            className={`bookslot-cat-scroll ${catPillsWrapped ? 'wrapped' : ''}`}
-                          >
-                            <button
-                              type="button"
-                              className={`bookslot-cat-pill ${catalogFilterSlug === 'all' ? 'active' : ''}`}
-                              onClick={() => setCatalogFilterSlug('all')}
-                            >
-                              <span className="bookslot-cat-pill-icon">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                                </svg>
-                              </span>
-                              <span>All Categories</span>
-                            </button>
-                            {categories.map(c => {
-                              const isSelected = catalogFilterSlug === c.slug;
-                              const prodCount = (c.products || []).length;
-                              return (
+                              <div
+                                ref={catScrollRef}
+                                className={`bookslot-cat-scroll ${catPillsWrapped ? 'wrapped' : ''}`}
+                              >
                                 <button
-                                  key={c.id}
                                   type="button"
-                                  className={`bookslot-cat-pill ${isSelected ? 'active' : ''}`}
-                                  onClick={() => setCatalogFilterSlug(c.slug)}
+                                  className={`bookslot-cat-pill ${catalogFilterSlug === 'all' ? 'active' : ''}`}
+                                  onClick={() => setCatalogFilterSlug('all')}
                                 >
-                                  {c.image && (
-                                    <img
-                                      src={c.image}
-                                      alt=""
-                                      className="bookslot-cat-pill-thumb"
-                                      onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-                                    />
-                                  )}
-                                  <span>{c.name}</span>
-                                  {prodCount > 0 && (
-                                    <span className="bookslot-cat-pill-count">
-                                      {prodCount}
-                                    </span>
-                                  )}
+                                  <span className="bookslot-cat-pill-icon">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                    </svg>
+                                  </span>
+                                  <span>All Categories</span>
                                 </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                                {standardBookslotCats.map(c => {
+                                  const isSelected = catalogFilterSlug === c.slug;
+                                  const prodCount = (c.products || []).length;
+                                  return (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      className={`bookslot-cat-pill ${isSelected ? 'active' : ''}`}
+                                      onClick={() => setCatalogFilterSlug(c.slug)}
+                                    >
+                                      {c.image && (
+                                        <img
+                                          src={c.image}
+                                          alt=""
+                                          className="bookslot-cat-pill-thumb"
+                                          onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                                        />
+                                      )}
+                                      <span>{c.name}</span>
+                                      {prodCount > 0 && (
+                                        <span className="bookslot-cat-pill-count">
+                                          {prodCount}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
 
-                        {/* Full Products & Subproducts Grid */}
-                        <div className="bookslot-catalog-grid">
-                          {(catalogFilterSlug === 'all'
-                            ? categories.flatMap(c => (c.products || []).map(p => ({ ...p, catSlug: c.slug, catName: c.name }))).slice(0, 16)
-                            : (categories.find(c => c.slug === catalogFilterSlug)?.products || []).map(p => ({
-                                ...p,
-                                catSlug: catalogFilterSlug,
-                                catName: categories.find(c => c.slug === catalogFilterSlug)?.name || '',
-                              }))
-                          ).map((p, pIdx) => {
+                            {/* Full Products & Subproducts Grid (Normal Catalog Only) */}
+                            <div className="bookslot-catalog-grid">
+                              {(catalogFilterSlug === 'all'
+                                ? standardBookslotCats.flatMap(c => (c.products || []).map(p => ({ ...p, catSlug: c.slug, catName: c.name }))).slice(0, 16)
+                                : (standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.products || []).map(p => ({
+                                    ...p,
+                                    catSlug: catalogFilterSlug,
+                                    catName: standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.name || '',
+                                  }))
+                              ).map((p, pIdx) => {
                             const pKey = String(p.id || `${p.catSlug}-${productSlug(p.name)}`);
                             const pImg = p.image || getProductImg(p.catSlug, p.name);
                             return (
@@ -3459,9 +3465,10 @@ export default function CustomerApp() {
                               </div>
                             );
                           })}
-                        </div>
-                      </div>
-                    )}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                     {/* Source Tab 2: Customize Product (What's On Your Mind) */}
                     {sourcingSourceTab === 'mind' && (
