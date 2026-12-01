@@ -598,7 +598,7 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
 
               <div style={{ marginBottom: 10 }}>
                 <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>Operating City</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Chennai Hub, Tamil Nadu</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Hyderabad Hub, Telangana</div>
               </div>
 
               <div>

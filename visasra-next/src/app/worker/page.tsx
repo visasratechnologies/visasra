@@ -2902,7 +2902,7 @@ export default function WorkerApp() {
                         <>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '4px 10px', borderRadius: 20, marginBottom: 10 }}>
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E' }} />
-                            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#065F46' }}>Online &bull; Chennai Hub</span>
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#065F46' }}>Online &bull; Hyderabad Hub</span>
                           </div>
                           <h3 style={{ fontSize: 17, fontWeight: 800, color: '#092B55', margin: '0 0 6px' }}>
                             Ready for Your Next Slot
@@ -3741,7 +3741,8 @@ export default function WorkerApp() {
                 const formattedAddr = addr
                   ? [addr.line1, addr.line2, addr.city, addr.region, addr.zip, addr.country].filter(Boolean).join(', ')
                   : 'Coordinated via Visasra Central Hub';
-                const hubAddress = 'Visasra Central Fulfillment Hub & QC Center, #42 Cathedral Road, Alwarpet, Chennai, Tamil Nadu 600086';
+                const hubAddress = '324 Lakdikapool DownTown Mall, 4th Floor, Aurum Groups, Hyderabad, Telangana 500004';
+                const hubMapsQuery = '324 Lakdikapool DownTown Mall, Hyderabad, Telangana 500004';
 
                 return (
                   <div
@@ -3780,7 +3781,7 @@ export default function WorkerApp() {
                         className="btn btn-outline"
                         style={{ width: '100%', fontSize: 12, fontWeight: 700, padding: '8px 12px', marginTop: 8, background: '#FFFFFF', color: '#0A3A6B', borderColor: '#93C5FD' }}
                         onClick={() => {
-                          window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(hubAddress), '_blank');
+                          window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(hubMapsQuery), '_blank');
                         }}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 14, height: 14, marginRight: 6 }}>

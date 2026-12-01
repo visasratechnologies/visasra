@@ -48,7 +48,7 @@ export async function GET(
       { key: 'worker_assigned', title: 'Personal Shopper Assigned', status: 'done', note: worker ? `${worker.name} (${worker.phone || 'Dedicated Sourcing Specialist'})` : 'Assigned from Ground Shoppers Hub' },
       { key: 'shopping', title: 'In-Store Verification & Sourcing', status: order.trackingStage === 'shopping' ? 'current' : (order.status === 'confirmed' ? 'current' : 'done'), note: order.liveSession?.storeName || 'Active at Local Store' },
       { key: 'purchased', title: 'Purchased & Billed at Merchant Counter', status: ['purchased', 'packed', 'shipped', 'delivered'].includes(order.status) ? 'done' : 'pending', expected: order.slotDate },
-      { key: 'packed', title: 'Quality Check & Packed for International Transit', status: ['packed', 'shipped', 'delivered'].includes(order.status) ? 'done' : 'pending', note: 'At Visasra Central Export Hub, Chennai' },
+      { key: 'packed', title: 'Quality Check & Packed for International Transit', status: ['packed', 'shipped', 'delivered'].includes(order.status) ? 'done' : 'pending', note: 'At Visasra Central Export Hub, Hyderabad' },
       { key: 'shipped', title: 'Customs Cleared & International Air Cargo', status: ['shipped', 'delivered'].includes(order.status) ? 'done' : 'pending', expected: 'International Express Airway Bill' },
       { key: 'out_for_delivery', title: 'Delivered to Doorstep Overseas', status: order.status === 'delivered' ? 'done' : 'pending', note: 'Signature delivery via DHL / FedEx Global' },
     ];
