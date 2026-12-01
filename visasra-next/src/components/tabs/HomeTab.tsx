@@ -2,6 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import type { User, CartItem, Order, Category, Product, CustomerTab, SpecialCategory } from '@/types/customer';
+import {
+  readBannersCache,
+  writeBannersCache,
+  readCatalogCache,
+  isCacheFresh,
+  preloadCatalogImages,
+} from '@/lib/catalogCache';
 
 export interface HowItWorksStep {
   step: string;
@@ -112,30 +119,66 @@ export function HomeTab({
     desktopImage: string;
     mobileImage?: string | null;
     linkUrl?: string | null;
-  }>>([]);
-  const [localSpecialCategories, setLocalSpecialCategories] = useState<SpecialCategory[]>([]);
+  }>>(() => readBannersCache<{
+    id: string;
+    title: string;
+    desktopImage: string;
+    mobileImage?: string | null;
+    linkUrl?: string | null;
+  }>()?.banners || []);
+  const [localSpecialCategories, setLocalSpecialCategories] = useState<SpecialCategory[]>(() =>
+    specialCategories && specialCategories.length > 0
+      ? specialCategories
+      : (readCatalogCache<Category, SpecialCategory>()?.specialCategories || [])
+  );
 
   useEffect(() => {
     if (specialCategories && specialCategories.length > 0) {
       setLocalSpecialCategories(specialCategories);
     } else {
-      fetch('/api/special-categories', { cache: 'no-store' })
-        .then(r => r.json())
-        .then(d => {
-          if (d.specialCategories && Array.isArray(d.specialCategories)) {
-            setLocalSpecialCategories(d.specialCategories);
-          }
-        })
-        .catch(() => {});
+      const cachedSpecials = readCatalogCache<Category, SpecialCategory>()?.specialCategories;
+      if (cachedSpecials && cachedSpecials.length > 0) {
+        setLocalSpecialCategories(cachedSpecials);
+      } else {
+        fetch('/api/special-categories')
+          .then(r => r.json())
+          .then(d => {
+            if (d.specialCategories && Array.isArray(d.specialCategories)) {
+              setLocalSpecialCategories(d.specialCategories);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [specialCategories]);
 
   useEffect(() => {
-    fetch('/api/dev/banners?activeOnly=1', { cache: 'no-store' })
+    const cachedBanners = readBannersCache<{
+      id: string;
+      title: string;
+      desktopImage: string;
+      mobileImage?: string | null;
+      linkUrl?: string | null;
+    }>();
+
+    if (cachedBanners && isCacheFresh(cachedBanners.savedAt)) {
+      preloadCatalogImages(
+        cachedBanners.banners.flatMap(b => [b.desktopImage, b.mobileImage])
+      );
+      return;
+    }
+
+    fetch('/api/dev/banners?activeOnly=1')
       .then(r => r.ok ? r.json() : { banners: [] })
       .then(d => {
-        if (d.banners && d.banners.length > 0) {
-          setActiveBanners(d.banners);
+        if (Array.isArray(d.banners)) {
+          writeBannersCache(d.banners);
+          if (d.banners.length > 0) {
+            setActiveBanners(d.banners);
+            preloadCatalogImages(
+              d.banners.flatMap((b: { desktopImage: string; mobileImage?: string | null }) => [b.desktopImage, b.mobileImage])
+            );
+          }
         }
       })
       .catch(() => {});

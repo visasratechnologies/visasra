@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { Metadata } from 'next';
 import { ImageCropModal, CROP_SPECS, type CropSpec } from '@/components/dev/ImageCropModal';
+import { invalidateCatalogCache } from '@/lib/catalogCache';
 
 interface Banner {
   id: string;
@@ -247,6 +248,7 @@ export default function DevPortalPage() {
 
   // Fetch Core Data when logged in
   const loadAllData = async () => {
+    invalidateCatalogCache();
     setDataLoading(true);
     try {
       const headers = { Authorization: `Bearer ${authToken}` };

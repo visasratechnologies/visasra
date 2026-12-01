@@ -20,6 +20,12 @@ import OrderTrackingModal from '@/components/modals/OrderTrackingModal';
 import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
 import { resolveItemImage } from '@/lib/placeholders';
+import {
+  readCatalogCache,
+  writeCatalogCache,
+  isCacheFresh,
+  preloadCatalogImages,
+} from '@/lib/catalogCache';
 
 // Code-split heavy modals to reduce initial JavaScript payload by ~40%
 const CustomizeProductModal = dynamic(() => import('@/components/modals/CustomizeProductModal'), { ssr: false });
@@ -402,6 +408,16 @@ export default function CustomerApp() {
       const resolvedTab = (tabParam && pathToTab[tabParam]) || pathToTab[path] || savedTab;
       if (resolvedTab && ['home', 'categories', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
+      }
+
+      // 4. Hydrate catalog instantaneously from localStorage cache (0ms on refresh/return)
+      const cachedCatalog = readCatalogCache<Category, SpecialCategory>();
+      if (cachedCatalog && (cachedCatalog.categories.length > 0 || cachedCatalog.specialCategories.length > 0)) {
+        setCategories(cachedCatalog.categories);
+        setPopularProducts(computePopularProducts(cachedCatalog.categories));
+        setSpecialCategories(cachedCatalog.specialCategories);
+        restoreSelectionFromUrl(cachedCatalog.categories, cachedCatalog.specialCategories);
+        preloadCatalogImages(collectCatalogImageUrls(cachedCatalog.categories, cachedCatalog.specialCategories));
       }
     } catch (e) {
       console.error('Session/Cart load error', e);
@@ -1569,75 +1585,124 @@ export default function CustomerApp() {
     }, 3200);
   };
 
-  // Load Catalog Categories & Products from PostgreSQL once on mount
-  const fetchCatalog = async () => {
+  const computePopularProducts = (cats: Category[]): Product[] => {
+    const CANONICAL_POPULAR = [
+      { cat: 'cookware', name: 'Cooker' },
+      { cat: 'cookware', name: 'Pans' },
+      { cat: 'jewellery-accessories', name: 'Oxidized Jewellery' },
+      { cat: 'jewellery-accessories', name: 'Earrings' },
+      { cat: 'pooja-spiritual', name: 'Diyas' },
+      { cat: 'home-decors', name: 'Wall Decor' },
+      { cat: 'womens-fashion', name: 'Ethnic Wear' },
+      { cat: 'home-furnishing', name: 'Bedsheets' },
+    ];
+
+    const standardCats = cats.filter((c) => !c.group || c.group === 'general');
+    const matchedPopular: Product[] = [];
+    CANONICAL_POPULAR.forEach((cp) => {
+      const cat = standardCats.find((c: Category) => c.slug === cp.cat);
+      if (cat) {
+        const prod = (cat.products || []).find((p: Product) => p.name === cp.name);
+        if (prod) {
+          matchedPopular.push({
+            ...prod,
+            categoryName: cat.name,
+            image: prod.image || `/images/products/${cp.cat}/${productSlug(prod.name)}.jpg`,
+          });
+        }
+      }
+    });
+
+    if (matchedPopular.length > 0) return matchedPopular;
+    const allProds: Product[] = [];
+    standardCats.forEach((c: Category) => {
+      (c.products || []).forEach((p) => allProds.push({ ...p, categoryName: c.name }));
+    });
+    return allProds.slice(0, 8);
+  };
+
+  const collectCatalogImageUrls = (cats: Category[], specials: SpecialCategory[]): string[] => {
+    const urls: string[] = [];
+    specials.forEach((sc) => {
+      if (sc.image) urls.push(sc.image);
+      if (sc.mobileImage) urls.push(sc.mobileImage);
+    });
+    cats.forEach((c) => {
+      if (c.image) urls.push(c.image);
+      if (c.bannerImage) urls.push(c.bannerImage);
+      (c.products || []).forEach((p) => {
+        if (p.image) urls.push(p.image);
+      });
+    });
+    return urls;
+  };
+
+  const restoreSelectionFromUrl = (cats: Category[], specials: SpecialCategory[]) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const spSlug = params.get('special');
+    const catSlugOrId = params.get('cat');
+    const itemId = params.get('item');
+
+    if (spSlug) {
+      const matchedSp = specials.find((s) => s.slug === spSlug);
+      if (matchedSp) {
+        setSelectedSpecialForView(matchedSp);
+        setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
+        setActiveTab('categories');
+      }
+    }
+
+    if (catSlugOrId) {
+      const matchedCat = cats.find((c) => c.slug === catSlugOrId || c.id === catSlugOrId);
+      if (matchedCat) {
+        setSelectedCategoryForView(matchedCat);
+        setActiveTab('categories');
+        if (itemId) {
+          const matchedProd = (matchedCat.products || []).find((p) => p.id === itemId);
+          setSelectedProductForTypes(matchedProd || null);
+        }
+      }
+    }
+  };
+
+  // Load Catalog Categories & Products once and serve subsequent loads instantly from local cache
+  const fetchCatalog = async (forceRefresh = false) => {
     try {
+      const cached = readCatalogCache<Category, SpecialCategory>();
+      if (!forceRefresh && cached && cached.categories.length > 0 && isCacheFresh(cached.savedAt)) {
+        return;
+      }
+
       const [catRes, specialRes] = await Promise.all([
-        fetch('/api/categories', { cache: 'no-store' }),
-        fetch('/api/special-categories', { cache: 'no-store' }),
+        fetch('/api/categories'),
+        fetch('/api/special-categories'),
       ]);
       const catData = await catRes.json();
-      if (catData.categories) {
-        setCategories(catData.categories);
-
-        // Canonical Popular Items from D:\visasra-suite24 (app.js POPULAR_ITEMS)
-        const CANONICAL_POPULAR = [
-          { cat: 'cookware', name: 'Cooker' },
-          { cat: 'cookware', name: 'Pans' },
-          { cat: 'jewellery-accessories', name: 'Oxidized Jewellery' },
-          { cat: 'jewellery-accessories', name: 'Earrings' },
-          { cat: 'pooja-spiritual', name: 'Diyas' },
-          { cat: 'home-decors', name: 'Wall Decor' },
-          { cat: 'womens-fashion', name: 'Ethnic Wear' },
-          { cat: 'home-furnishing', name: 'Bedsheets' },
-        ];
-
-        const standardCats = (catData.categories as Category[]).filter(
-          (c) => !c.group || c.group === 'general'
-        );
-
-        const matchedPopular: Product[] = [];
-        CANONICAL_POPULAR.forEach(cp => {
-          const cat = standardCats.find((c: Category) => c.slug === cp.cat);
-          if (cat) {
-            const prod = (cat.products || []).find((p: Product) => p.name === cp.name);
-            if (prod) {
-              matchedPopular.push({
-                ...prod,
-                categoryName: cat.name,
-                image: prod.image || `/images/products/${cp.cat}/${productSlug(prod.name)}.jpg`,
-              });
-            }
-          }
-        });
-
-        if (matchedPopular.length > 0) {
-          setPopularProducts(matchedPopular);
-        } else {
-          const allProds: Product[] = [];
-          standardCats.forEach((c: Category) => {
-            (c.products || []).forEach(p => allProds.push({ ...p, categoryName: c.name }));
-          });
-          setPopularProducts(allProds.slice(0, 8));
-        }
-      }
-
       const specialData = await specialRes.json();
-      if (specialData.specialCategories && Array.isArray(specialData.specialCategories)) {
-        setSpecialCategories(specialData.specialCategories);
-        if (typeof window !== 'undefined') {
-          const params = new URLSearchParams(window.location.search);
-          const spSlug = params.get('special');
-          if (spSlug) {
-            const matchedSp = specialData.specialCategories.find((s: SpecialCategory) => s.slug === spSlug);
-            if (matchedSp) {
-              setSelectedSpecialForView(matchedSp);
-              setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
-              setActiveTab('categories');
-            }
-          }
+
+      const nextCats: Category[] = Array.isArray(catData.categories) ? catData.categories : (cached?.categories || []);
+      const nextSpecials: SpecialCategory[] = Array.isArray(specialData.specialCategories)
+        ? specialData.specialCategories
+        : (cached?.specialCategories || []);
+
+      const prevSig = cached ? JSON.stringify({ c: cached.categories, s: cached.specialCategories }) : '';
+      const nextSig = JSON.stringify({ c: nextCats, s: nextSpecials });
+
+      writeCatalogCache(nextCats, nextSpecials);
+
+      if (prevSig !== nextSig) {
+        if (nextCats.length > 0) {
+          setCategories(nextCats);
+          setPopularProducts(computePopularProducts(nextCats));
         }
+        if (nextSpecials.length > 0) {
+          setSpecialCategories(nextSpecials);
+        }
+        restoreSelectionFromUrl(nextCats, nextSpecials);
       }
+
+      preloadCatalogImages(collectCatalogImageUrls(nextCats, nextSpecials));
     } catch (err) {
       console.error('Failed to load categories/special:', err);
     }

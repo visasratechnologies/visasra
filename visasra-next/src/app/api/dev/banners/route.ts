@@ -18,7 +18,16 @@ export async function GET(req: Request) {
       ],
     });
 
-    return NextResponse.json({ banners });
+    return NextResponse.json(
+      { banners },
+      {
+        headers: {
+          'Cache-Control': activeOnly
+            ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+            : 'no-store',
+        },
+      }
+    );
   } catch (err: unknown) {
     console.error('[Banners API GET Error]:', err);
     return NextResponse.json({ banners: [] }, { status: 500 });
