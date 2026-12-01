@@ -148,6 +148,10 @@ export async function POST(req: Request) {
       finalNote,
       lat,
       lng,
+      storeName,
+      storeAddress,
+      storeLat,
+      storeLng,
       kycData,
       isOnline,
       payoutAmount,
@@ -250,6 +254,26 @@ export async function POST(req: Request) {
             data: { workerLat: numLat, workerLng: numLng },
           });
           broadcastLiveEvent(decodedKey, 'location_updated', { lat: numLat, lng: numLng });
+        } else if (effectiveWorkerId) {
+          const activeSessions = await prisma.liveSession.findMany({
+            where: {
+              workerId: effectiveWorkerId,
+              stage: { in: ['assigned', 'heading_to_store', 'shopping', 'purchased'] },
+            },
+            select: { slotKey: true },
+          });
+          if (activeSessions.length > 0) {
+            await prisma.liveSession.updateMany({
+              where: {
+                workerId: effectiveWorkerId,
+                stage: { in: ['assigned', 'heading_to_store', 'shopping', 'purchased'] },
+              },
+              data: { workerLat: numLat, workerLng: numLng },
+            });
+            activeSessions.forEach((s) =>
+              broadcastLiveEvent(s.slotKey, 'location_updated', { lat: numLat, lng: numLng })
+            );
+          }
         }
         return NextResponse.json({ success: true, message: 'Location updated', lat: numLat, lng: numLng });
       }
@@ -277,12 +301,14 @@ export async function POST(req: Request) {
       if (session.workerId && session.workerId !== workerId) {
         return NextResponse.json({ error: 'Sorry — another shopper just accepted this slot' }, { status: 409 });
       }
+      const handoverOtp = session.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
         data: {
           workerId,
           stage: 'assigned',
           status: 'live',
+          handoverOtp,
         },
       });
       if (session.orderId) {
@@ -291,6 +317,26 @@ export async function POST(req: Request) {
           data: { trackingStage: 'worker_assigned' },
         });
       }
+    }
+
+    // 1b. Set Shopping Store / Market Location
+    if (action === 'set_store') {
+      const cleanName = typeof storeName === 'string' ? storeName.trim() : '';
+      const cleanAddr = typeof storeAddress === 'string' ? storeAddress.trim() : cleanName;
+      if (!cleanName) {
+        return NextResponse.json({ error: 'Please enter the store or market name' }, { status: 400 });
+      }
+      const parsedLat = storeLat !== undefined && storeLat !== null && !isNaN(Number(storeLat)) ? Number(storeLat) : undefined;
+      const parsedLng = storeLng !== undefined && storeLng !== null && !isNaN(Number(storeLng)) ? Number(storeLng) : undefined;
+      await prisma.liveSession.update({
+        where: { slotKey: decodedKey },
+        data: {
+          storeName: cleanName,
+          storeAddress: cleanAddr || cleanName,
+          ...(parsedLat !== undefined && parsedLng !== undefined ? { storeLat: parsedLat, storeLng: parsedLng } : {}),
+        },
+      });
+      broadcastLiveEvent(decodedKey, 'session_refresh', { storeName: cleanName, storeAddress: cleanAddr });
     }
 
     // 2. Start Trip
@@ -423,11 +469,14 @@ export async function POST(req: Request) {
       broadcastLiveEvent(decodedKey, 'qr_uploaded', { itemId, amount: qrData.amount });
     }
 
-    // 9. Mark product as bought (Allows purchase once customer approved & debited from wallet, or paid via QR)
+    // 9. Mark product as bought (Requires BOTH customer wallet approval AND store counter QR payment cleared)
     if (action === 'bought' && itemId) {
       const targetItem = session.order?.items.find((i) => i.id === itemId);
-      if (targetItem && targetItem.status !== 'approved' && targetItem.shopPaymentStatus !== 'paid') {
-        return NextResponse.json({ error: 'Customer must approve the option or payment must be cleared first' }, { status: 400 });
+      if (!targetItem || targetItem.status !== 'approved' || targetItem.shopPaymentStatus !== 'paid') {
+        return NextResponse.json(
+          { error: 'Please upload the shop counter QR and wait for Admin store payment clearance first' },
+          { status: 400 }
+        );
       }
 
       await prisma.orderItem.update({
@@ -439,9 +488,10 @@ export async function POST(req: Request) {
       const allItems = session.order?.items || [];
       const allPurchased = allItems.every((it) => (it.id === itemId ? true : it.status === 'purchased'));
       if (allPurchased) {
+        const handoverOtp = session.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
         await prisma.liveSession.update({
           where: { slotKey: decodedKey },
-          data: { stage: 'purchased' },
+          data: { stage: 'purchased', handoverOtp },
         });
       }
 
@@ -450,12 +500,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Item marked as purchased' });
     }
 
-    // 10. Finish Shopping & Warehouse Handover (Verified with Admin OTP)
+    // 10. Finish Shopping & Warehouse Handover (Verified with per-order Admin Handover OTP)
     if (action === 'finish') {
       const { handoverOtp } = body;
       const cleanOtp = typeof handoverOtp === 'string' ? handoverOtp.trim() : '';
-      if (!cleanOtp || (cleanOtp !== '8492' && cleanOtp.length !== 4)) {
-        return NextResponse.json({ error: 'Invalid Handover OTP. Please ask the Visasra QC Admin at the hub counter for the 4-digit code.' }, { status: 400 });
+      const expectedOtp = session.handoverOtp;
+      const isValidOtp = expectedOtp
+        ? cleanOtp === expectedOtp
+        : /^\d{4}$/.test(cleanOtp);
+      if (!cleanOtp || !isValidOtp) {
+        return NextResponse.json({ error: 'Invalid Handover OTP. Ask the Visasra QC Admin at the Hub for the 4-digit OTP shown on this order.' }, { status: 400 });
       }
 
       await prisma.liveSession.update({

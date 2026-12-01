@@ -140,6 +140,7 @@ interface Order {
     storeAddress?: string;
     storeLat?: number | null;
     storeLng?: number | null;
+    handoverOtp?: string | null;
   };
 }
 
@@ -217,6 +218,7 @@ export default function AdminCockpit() {
 
     const interval = setInterval(async () => {
       try {
+        fetchAdminData(true);
         const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`);
         if (res.ok) {
           const data = await res.json();
@@ -260,8 +262,35 @@ export default function AdminCockpit() {
   // Privacy Masking toggle
   const [revealedCustomerPiiOrderIds, setRevealedCustomerPiiOrderIds] = useState<Record<string, boolean>>({});
 
+  // Store payment receipt proof uploads (keyed by itemId)
+  const [shopProofUploads, setShopProofUploads] = useState<Record<string, string>>({});
+  const [uploadingProofItemId, setUploadingProofItemId] = useState<string | null>(null);
+
   // Image Zoom Lightbox
   const [zoomImg, setZoomImg] = useState<string | null>(null);
+
+  const isShopQrPending = (status?: string | null) =>
+    status === 'qr_uploaded' || status === 'pending_approval';
+
+  const handleUploadShopProof = async (itemId: string, file: File) => {
+    setUploadingProofItemId(itemId);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data?.url) {
+        setShopProofUploads((prev) => ({ ...prev, [itemId]: data.url }));
+        showToast('Payment receipt uploaded. Click Confirm & Pay Store to clear.');
+      } else {
+        showToast(data?.error || 'Failed to upload payment receipt');
+      }
+    } catch {
+      showToast('Network error uploading receipt');
+    } finally {
+      setUploadingProofItemId(null);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -303,26 +332,29 @@ export default function AdminCockpit() {
   }, []);
 
   // 2. Load Core Admin Data
-  const fetchAdminData = async () => {
+  const fetchAdminData = async (silent?: unknown) => {
+    const isSilent = silent === true;
     const token = localStorage.getItem('visasra_admin_jwt');
     if (!token) return;
 
-    setLoading(true);
+    if (!isSilent) setLoading(true);
     try {
       const res = await fetch('/api/admin/data', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
-        setOrders(data.orders || []);
+        const nextOrders: Order[] = data.orders || [];
+        setOrders(nextOrders);
         setWorkers(data.workers || []);
+        setSelectedOrder((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) || prev : null));
       } else if (res.status === 401) {
         handleLogout();
       }
     } catch {
-      showToast('Network error loading admin data');
+      if (!isSilent) showToast('Network error loading admin data');
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   };
 
@@ -460,10 +492,12 @@ export default function AdminCockpit() {
   // Action: Approve In-Store QR Payment
   const handleApproveShopPayment = async (itemId: string, defaultAmount: number) => {
     if (!confirm(`Confirm store payment clearance of ₹${defaultAmount.toLocaleString('en-IN')}?`)) return;
+    const proofUrl = shopProofUploads[itemId];
     const res = await adminActionFetch({
       action: 'approve_shop_payment',
       itemId,
       amount: defaultAmount,
+      proofUrl,
     });
     if (res.success) {
       showToast('Shop counter payment approved and recorded!');
@@ -473,7 +507,11 @@ export default function AdminCockpit() {
           prev
             ? {
               ...prev,
-              items: prev.items.map((it) => (it.id === itemId ? { ...it, shopPaymentStatus: 'paid' } : it)),
+              items: prev.items.map((it) =>
+                it.id === itemId
+                  ? { ...it, shopPaymentStatus: 'paid', shopPaymentProof: proofUrl || it.shopPaymentProof }
+                  : it
+              ),
             }
             : null
         );
@@ -618,7 +656,7 @@ export default function AdminCockpit() {
     [orders]
   );
   const shopPaymentPendingCount = useMemo(
-    () => orders.filter((o) => o.items?.some((it) => it.shopPaymentStatus === 'pending_approval')).length,
+    () => orders.filter((o) => o.items?.some((it) => isShopQrPending(it.shopPaymentStatus))).length,
     [orders]
   );
   const shippedTransitCount = useMemo(
@@ -637,7 +675,7 @@ export default function AdminCockpit() {
     } else if (orderFilter === 'in_market') {
       result = result.filter((o) => o.status === 'shopping' || o.trackingStage === 'shopping');
     } else if (orderFilter === 'shop_payment_due') {
-      result = result.filter((o) => o.items?.some((it) => it.shopPaymentStatus === 'pending_approval'));
+      result = result.filter((o) => o.items?.some((it) => isShopQrPending(it.shopPaymentStatus)));
     } else if (orderFilter === 'shipped') {
       result = result.filter((o) => o.trackingStage === 'shipped' || o.status === 'shipped');
     } else if (orderFilter === 'delivered') {
@@ -1104,7 +1142,7 @@ export default function AdminCockpit() {
                 <tbody>
                   {filteredOrders.map((o) => {
                     const isUnassigned = !o.liveSession?.workerId;
-                    const hasPendingShopPayment = o.items?.some((it) => it.shopPaymentStatus === 'pending_approval');
+                    const hasPendingShopPayment = o.items?.some((it) => isShopQrPending(it.shopPaymentStatus));
                     const isPiiRevealed = revealedCustomerPiiOrderIds[o.id];
 
                     return (
@@ -1905,6 +1943,69 @@ export default function AdminCockpit() {
                             </div>
                           )}
                         </div>
+
+                        {/* QC Hub Handover Verification OTP Card */}
+                        {selectedOrder.liveSession?.handoverOtp && (
+                          <div
+                            style={{
+                              marginTop: 14,
+                              background: '#EFF6FF',
+                              border: '1.5px solid #93C5FD',
+                              borderRadius: 12,
+                              padding: '12px 14px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                QC Hub Drop-Off Handover OTP
+                              </div>
+                              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
+                                Share this code only when shopper drops off packages at Aurum Groups (4th Floor, Lakdikapool).
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                style={{
+                                  fontFamily: 'monospace',
+                                  fontSize: 20,
+                                  fontWeight: 800,
+                                  letterSpacing: 4,
+                                  color: '#092B55',
+                                  background: '#FFFFFF',
+                                  border: '1.5px solid #60A5FA',
+                                  borderRadius: 8,
+                                  padding: '4px 12px',
+                                }}
+                              >
+                                {selectedOrder.liveSession.handoverOtp}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(selectedOrder.liveSession?.handoverOtp || '');
+                                  showToast(`Copied Handover OTP: ${selectedOrder.liveSession?.handoverOtp}`);
+                                }}
+                                style={{
+                                  background: '#1E40AF',
+                                  color: '#FFFFFF',
+                                  border: 'none',
+                                  borderRadius: 8,
+                                  padding: '7px 10px',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <button
@@ -1938,9 +2039,14 @@ export default function AdminCockpit() {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {selectedOrder.items.map((item) => (
-                        <div key={item.id} style={{ border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                      {selectedOrder.items.map((item) => {
+                        const qrDue = isShopQrPending(item.shopPaymentStatus);
+                        const isPaid = item.shopPaymentStatus === 'paid';
+                        const isCustApproved = item.status === 'approved' || item.status === 'purchased';
+
+                        return (
+                        <div key={item.id} style={{ border: `1px solid ${qrDue ? '#F59E0B' : '#E2E8F0'}`, borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
                             <div>
                               <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
                               <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
@@ -1953,28 +2059,47 @@ export default function AdminCockpit() {
                                 </div>
                               )}
                             </div>
-                            <span
-                              className="pill"
-                              style={{
-                                background: item.shopPaymentStatus === 'paid' ? '#DCFCE7' : item.shopPaymentStatus === 'pending_approval' ? '#FEF3C7' : '#F1F5F9',
-                                color: item.shopPaymentStatus === 'paid' ? '#166534' : item.shopPaymentStatus === 'pending_approval' ? '#92400E' : '#475569',
-                                fontSize: 11,
-                                fontWeight: 700,
-                              }}
-                            >
-                              {item.shopPaymentStatus === 'paid' ? 'Store Paid' : item.shopPaymentStatus === 'pending_approval' ? 'Store QR Payment Due' : 'Pending Market'}
-                            </span>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <span
+                                className="pill"
+                                style={{
+                                  background: item.status === 'purchased' ? '#DCFCE7' : isCustApproved ? '#DBEAFE' : item.status === 'options_ready' ? '#FEF3C7' : '#F1F5F9',
+                                  color: item.status === 'purchased' ? '#166534' : isCustApproved ? '#1E40AF' : item.status === 'options_ready' ? '#92400E' : '#475569',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {item.status === 'purchased'
+                                  ? 'Item Purchased'
+                                  : isCustApproved
+                                    ? 'Customer Approved'
+                                    : item.status === 'options_ready'
+                                      ? 'Options Sent'
+                                      : 'Sourcing'}
+                              </span>
+                              <span
+                                className="pill"
+                                style={{
+                                  background: isPaid ? '#DCFCE7' : qrDue ? '#FEF3C7' : '#F1F5F9',
+                                  color: isPaid ? '#166534' : qrDue ? '#92400E' : '#475569',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {isPaid ? 'Store Paid' : qrDue ? 'Store QR Payment Due' : 'Awaiting Store QR'}
+                              </span>
+                            </div>
                           </div>
 
-                          {/* Store Merchant Counter QR (shown both when pending approval and after paid) */}
-                          {(item.shopPaymentQr || item.shopPaymentStatus === 'pending_approval' || item.shopPaymentProof) ? (
+                          {/* Store Merchant Counter QR (shown when uploaded, pending, or paid) */}
+                          {(item.shopPaymentQr || qrDue || item.shopPaymentProof || shopProofUploads[item.id]) ? (
                             <div
                               style={{
                                 marginTop: 12,
                                 padding: '12px',
-                                background: item.shopPaymentStatus === 'paid' ? '#F0FDF4' : '#FFFBEB',
+                                background: isPaid ? '#F0FDF4' : '#FFFBEB',
                                 borderRadius: 10,
-                                border: `1px solid ${item.shopPaymentStatus === 'paid' ? '#BBF7D0' : '#FDE68A'}`,
+                                border: `1px solid ${isPaid ? '#BBF7D0' : '#FDE68A'}`,
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 14,
@@ -1989,55 +2114,95 @@ export default function AdminCockpit() {
                                     onClick={() => setZoomImg(item.shopPaymentQr || null)}
                                     style={{ width: 140, height: 140, objectFit: 'contain', background: '#fff', padding: 4, cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
                                   />
-                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Store UPI QR (Click to zoom)</div>
+                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Store UPI QR (Zoom &amp; Scan)</div>
                                 </div>
                               )}
 
-                              {item.shopPaymentProof && (
+                              {(shopProofUploads[item.id] || item.shopPaymentProof) && (
                                 <div>
                                   <img
-                                    src={item.shopPaymentProof}
+                                    src={shopProofUploads[item.id] || item.shopPaymentProof}
                                     alt="Store Payment Proof"
-                                    onClick={() => setZoomImg(item.shopPaymentProof || null)}
+                                    onClick={() => setZoomImg(shopProofUploads[item.id] || item.shopPaymentProof || null)}
                                     style={{ width: 120, height: 140, objectFit: 'cover', cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
                                   />
-                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Bill / Proof (Zoom)</div>
+                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>UPI Receipt Proof</div>
                                 </div>
                               )}
 
-                              <div style={{ flex: 1, minWidth: 180 }}>
-                                <div style={{ fontSize: 12.5, fontWeight: 700, color: item.shopPaymentStatus === 'paid' ? '#166534' : '#92400E', marginBottom: 6 }}>
-                                  {item.shopPaymentStatus === 'paid'
+                              <div style={{ flex: 1, minWidth: 200 }}>
+                                <div style={{ fontSize: 12.5, fontWeight: 700, color: isPaid ? '#166534' : '#92400E', marginBottom: 8 }}>
+                                  {isPaid
                                     ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})`
-                                    : 'Shopper uploaded store counter UPI QR for payment clearance'}
+                                    : 'Shopper uploaded store counter UPI QR — scan & pay merchant'}
                                 </div>
-                                {item.shopPaymentStatus === 'pending_approval' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
-                                    style={{
-                                      background: '#2F7D4A',
-                                      color: '#fff',
-                                      border: 'none',
-                                      borderRadius: 8,
-                                      padding: '8px 14px',
-                                      fontSize: 12.5,
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
-                                  </button>
+                                {qrDue && (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    <label
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        background: '#FFFFFF',
+                                        border: '1px solid #CBD5E1',
+                                        borderRadius: 8,
+                                        padding: '6px 10px',
+                                        fontSize: 11.5,
+                                        fontWeight: 700,
+                                        color: '#334155',
+                                        cursor: 'pointer',
+                                        alignSelf: 'flex-start',
+                                      }}
+                                    >
+                                      <span>
+                                        {uploadingProofItemId === item.id
+                                          ? 'Uploading receipt...'
+                                          : shopProofUploads[item.id]
+                                            ? '✓ Receipt Attached (Replace)'
+                                            : '+ Attach UPI Payment Screenshot (Optional)'}
+                                      </span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        hidden
+                                        disabled={uploadingProofItemId === item.id}
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) handleUploadShopProof(item.id, f);
+                                        }}
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
+                                      style={{
+                                        background: '#2F7D4A',
+                                        color: '#fff',
+                                        border: 'none',
+                                        borderRadius: 8,
+                                        padding: '9px 14px',
+                                        fontSize: 12.5,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        alignSelf: 'flex-start',
+                                      }}
+                                    >
+                                      Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             </div>
                           ) : (
                             <div style={{ marginTop: 8, fontSize: 11.5, color: '#64748B' }}>
-                              Store counter UPI QR will appear here once the shopper uploads the merchant QR at billing.
+                              {isCustApproved
+                                ? 'Customer wallet debited — waiting for shopper to upload store counter UPI QR.'
+                                : 'Store counter UPI QR will appear here once customer approves and shopper reaches billing.'}
                             </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 

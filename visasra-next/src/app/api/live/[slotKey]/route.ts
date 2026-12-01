@@ -89,6 +89,9 @@ export async function GET(
             estMax: Number(it.estMax),
             status: it.status,
             approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
+            shopPaymentStatus: it.shopPaymentStatus || 'none',
+            shopPaymentProof: it.shopPaymentProof || undefined,
+            shopPaymentAmount: it.shopPaymentAmount ? Number(it.shopPaymentAmount) : undefined,
             options: it.options.map((opt) => ({
               id: opt.id,
               image: opt.image,

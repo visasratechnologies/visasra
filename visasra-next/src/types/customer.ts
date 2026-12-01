@@ -14,6 +14,9 @@ export interface LiveProductItem {
   estMax: number;
   status: string;
   approvedAmount?: number;
+  shopPaymentStatus?: string;
+  shopPaymentProof?: string;
+  shopPaymentAmount?: number;
   options: LiveOption[];
 }
 

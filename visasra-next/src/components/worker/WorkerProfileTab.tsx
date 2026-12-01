@@ -303,25 +303,31 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
             </button>
           </div>
 
+          {(!worker?.payoutUpi) && (
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: '10px 12px', marginBottom: 10, fontSize: 12, color: '#92400E', fontWeight: 600 }}>
+              Add your Payout UPI ID in Edit Details so Admin can scan your UPI QR and pay your earnings.
+            </div>
+          )}
+
           <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '12px', border: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 11.5, color: '#64748B' }}>Payout UPI ID</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: 'monospace' }}>
-                {worker?.payoutUpi || 'partner@okhdfcbank'}
+              <span style={{ fontSize: 12, fontWeight: 700, color: worker?.payoutUpi ? '#0F172A' : '#B45309', fontFamily: 'monospace' }}>
+                {worker?.payoutUpi || 'Not configured yet'}
               </span>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 11.5, color: '#64748B' }}>Bank Name</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>
-                {worker?.bankName || 'HDFC Bank'}
+              <span style={{ fontSize: 12, fontWeight: 700, color: worker?.bankName ? '#0F172A' : '#64748B' }}>
+                {worker?.bankName || 'Not added'}
               </span>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 11.5, color: '#64748B' }}>Account Number</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: 'monospace' }}>
-                {worker?.bankAccountNumber ? `•••• •••• •••• ${worker.bankAccountNumber.slice(-4)}` : '•••• •••• •••• 1456'}
+              <span style={{ fontSize: 12, fontWeight: 700, color: worker?.bankAccountNumber ? '#0F172A' : '#64748B', fontFamily: 'monospace' }}>
+                {worker?.bankAccountNumber ? `•••• •••• •••• ${worker.bankAccountNumber.slice(-4)}` : 'Not added'}
               </span>
             </div>
           </div>

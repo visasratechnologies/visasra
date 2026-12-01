@@ -36,6 +36,7 @@ export interface LiveSession {
   storeLng?: number;
   workerLat?: number;
   workerLng?: number;
+  handoverOtp?: string | null;
   user: {
     name: string;
     phone?: string;

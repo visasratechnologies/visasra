@@ -253,6 +253,7 @@ model LiveSession {
   workerLat    Float?
   workerLng    Float?
   workerEtaMin Int?
+  handoverOtp  String?
   updatedAt    DateTime  @updatedAt
   createdAt    DateTime  @default(now())
 

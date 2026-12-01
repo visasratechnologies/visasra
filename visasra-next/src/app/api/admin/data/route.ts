@@ -73,6 +73,9 @@ export async function GET(req: Request) {
               workerId: true,
               storeName: true,
               storeAddress: true,
+              storeLat: true,
+              storeLng: true,
+              handoverOtp: true,
               workerLat: true,
               workerLng: true,
               worker: {

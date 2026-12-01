@@ -119,7 +119,15 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
         <div className="sbh-concierge-panel">
           <div className="sbh-live-indicator">
             <span className="sbh-live-beacon" />
-            Live in Store
+            {liveSessionData?.stage === 'heading_to_store'
+              ? 'On Way to Store'
+              : liveSessionData?.stage === 'shopping'
+                ? 'Live in Store'
+                : liveSessionData?.stage === 'purchased'
+                  ? 'Bought · En Route to QC Hub'
+                  : liveSessionData?.stage === 'packed'
+                    ? 'Packed at QC Hub'
+                    : 'Assigned · Standby'}
           </div>
         </div>
       </div>
@@ -156,7 +164,39 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                       </span>
                       <h4 style={{ margin: 0, fontSize: 17, color: '#071D3A', fontWeight: 800 }}>{item.name}</h4>
                     </div>
-                    <div style={{ textAlign: 'right', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          background: item.status === 'purchased'
+                            ? '#DCFCE7'
+                            : item.shopPaymentStatus === 'paid'
+                              ? '#DCFCE7'
+                              : item.status === 'approved'
+                                ? '#DBEAFE'
+                                : '#F1F5F9',
+                          color: item.status === 'purchased' || item.shopPaymentStatus === 'paid'
+                            ? '#166534'
+                            : item.status === 'approved'
+                              ? '#1E40AF'
+                              : '#475569',
+                        }}
+                      >
+                        {item.status === 'purchased'
+                          ? '✓ Purchased & Packed'
+                          : item.shopPaymentStatus === 'paid'
+                            ? '✓ Store Paid · Collecting'
+                            : item.shopPaymentStatus === 'qr_uploaded'
+                              ? 'Paying Store Counter...'
+                              : item.status === 'approved'
+                                ? 'Wallet Paid · At Billing'
+                                : item.status === 'options_ready'
+                                  ? 'Choose Option Below'
+                                  : 'Shopper Sourcing'}
+                      </span>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#0A3A6B' }}>
                         Budget ₹{item.estMin} to ₹{item.estMax}
                       </span>

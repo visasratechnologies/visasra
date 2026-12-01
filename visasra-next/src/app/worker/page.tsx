@@ -282,6 +282,14 @@ export default function WorkerApp() {
   const [editPayoutUpi, setEditPayoutUpi] = useState('');
   const [bankUpdating, setBankUpdating] = useState(false);
 
+  // Store Selection & GPS Diagnostics State
+  const [storePickerOpen, setStorePickerOpen] = useState(false);
+  const [storeNameInput, setStoreNameInput] = useState('');
+  const [storeAddressInput, setStoreAddressInput] = useState('');
+  const [savingStore, setSavingStore] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsActive, setGpsActive] = useState(false);
+
   // Add Option Form State
   const [optionImage, setOptionImage] = useState('');
   const [optionPrice, setOptionPrice] = useState('');
@@ -568,7 +576,14 @@ export default function WorkerApp() {
       // EventSource fallback
     }
 
+    // Serverless safety sync (5s when visible during active live shopping or awaiting Admin store payment)
+    const livePoll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchJobs();
+    }, 5000);
+
     return () => {
+      clearInterval(livePoll);
       if (es) {
         try { es.close(); } catch { }
         es = null;
@@ -612,6 +627,8 @@ export default function WorkerApp() {
     if (typeof window === 'undefined' || !navigator.geolocation || !worker?.id) return;
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        setGpsError(null);
+        setGpsActive(true);
         const now = Date.now();
         lastLocationSentRef.current = { lat: p.coords.latitude, lng: p.coords.longitude, ts: now };
         fetch('/api/worker/jobs', {
@@ -626,8 +643,15 @@ export default function WorkerApp() {
           }),
         }).catch(() => { });
       },
-      () => { },
-      { enableHighAccuracy: true, timeout: 6000 }
+      (err) => {
+        setGpsActive(false);
+        setGpsError(
+          err.code === 1
+            ? 'Location permission blocked. Allow Location access in browser settings so Admin & Customer can track your live route.'
+            : 'Unable to get GPS lock. Move to an open area and tap Retry GPS.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
@@ -635,14 +659,19 @@ export default function WorkerApp() {
   // LIVE GPS TRACKING (Movement-based streaming to Admin Cockpit)
   // -------------------------------------------------------------------
   const currentAssignedSlotKey = sessions.find(
-    (s) => s.workerId === worker?.id && ['assigned', 'heading_to_store', 'shopping'].includes(s.stage)
+    (s) => s.workerId === worker?.id && ['assigned', 'heading_to_store', 'shopping', 'purchased'].includes(s.stage)
   )?.slotKey;
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !navigator.geolocation || !worker?.id || worker.status === 'offline') return;
+    if (typeof window === 'undefined' || !navigator.geolocation || !worker?.id || worker.status === 'offline') {
+      setGpsActive(false);
+      return;
+    }
 
     const watchId = navigator.geolocation.watchPosition(
       (p) => {
+        setGpsError(null);
+        setGpsActive(true);
         const now = Date.now();
         const last = lastLocationSentRef.current;
         const curLat = p.coords.latitude;
@@ -678,7 +707,14 @@ export default function WorkerApp() {
           }),
         }).catch(() => { });
       },
-      () => { },
+      (err) => {
+        setGpsActive(false);
+        setGpsError(
+          err.code === 1
+            ? 'Location permission blocked. Allow Location access in browser settings for live GPS tracking.'
+            : 'Waiting for GPS satellite fix...'
+        );
+      },
       { enableHighAccuracy: true, maximumAge: 10000 }
     );
 
@@ -1191,14 +1227,54 @@ export default function WorkerApp() {
     }
   };
 
+  const handleSaveStoreLocation = async (
+    slotKey: string,
+    customName?: string,
+    customAddr?: string,
+    coords?: { lat: number; lng: number }
+  ) => {
+    const cleanName = (customName ?? storeNameInput).trim();
+    const cleanAddr = (customAddr ?? storeAddressInput).trim() || cleanName;
+    if (!cleanName) {
+      showToast('Enter the shop or market name first');
+      return;
+    }
+    setSavingStore(true);
+    try {
+      const ok = await execAction({
+        action: 'set_store',
+        slotKey,
+        storeName: cleanName,
+        storeAddress: cleanAddr,
+        ...(coords ? { storeLat: coords.lat, storeLng: coords.lng } : {}),
+      });
+      if (ok) {
+        setStorePickerOpen(false);
+        showToast(`Store set to "${cleanName}"`);
+      }
+    } finally {
+      setSavingStore(false);
+    }
+  };
+
   const handleStartTrip = async (slotKey: string) => {
+    if (worker?.status !== 'active') {
+      showToast('Please switch Online at the top first before starting your trip');
+      return;
+    }
+    const curSession = sessions.find((s) => s.slotKey === slotKey);
+    if (!curSession?.storeName) {
+      setStorePickerOpen(true);
+      showToast('Choose which store or market you are shopping at first');
+      return;
+    }
     if (isEarly(slotKey)) {
       showToast('Shopping opens at ' + startLabel(slotKey));
       return;
     }
 
     // Optimistic UI: immediate feedback
-    showToast('Trip started — customer is tracking your route');
+    showToast('Trip started — customer & Admin are tracking your route');
     setSessions((prev) =>
       prev.map((s) => (s.slotKey === slotKey ? { ...s, stage: 'heading_to_store', status: 'live' } : s))
     );
@@ -1305,8 +1381,8 @@ export default function WorkerApp() {
     if (!selectedSlotKey) return;
     const curSession = sessions.find((s) => s.slotKey === selectedSlotKey);
     const it = curSession?.order?.items.find((i) => i.id === itemId);
-    if (it?.status !== 'approved' && it?.shopPaymentStatus !== 'paid') {
-      showToast('Wait until customer approves or payment is confirmed');
+    if (it?.status !== 'approved' || it?.shopPaymentStatus !== 'paid') {
+      showToast('Upload the shop counter QR and wait until Admin clears store payment');
       return;
     }
 
@@ -1324,12 +1400,8 @@ export default function WorkerApp() {
   const handleFinishPacking = async () => {
     if (!selectedSlotKey) return;
     const cleanOtp = warehouseOtp.trim();
-    if (!cleanOtp) {
-      showToast('Please enter the 4-digit Handover OTP provided by Admin at the warehouse');
-      return;
-    }
-    if (cleanOtp !== '8492' && cleanOtp.length !== 4) {
-      showToast('Invalid Handover OTP. Admin must inspect packages and provide the 4-digit OTP.');
+    if (!cleanOtp || !/^\d{4}$/.test(cleanOtp)) {
+      showToast('Please enter the 4-digit Handover OTP shown in the Visasra Admin Cockpit');
       return;
     }
     const ok = await execAction({
@@ -1432,18 +1504,142 @@ export default function WorkerApp() {
 
               {screen === 'home' && <span className="role">Shopper Force</span>}
 
+              {/* Quick Online / Offline Toggle & GPS Dot */}
+              {worker && screen !== 'kycform' && screen !== 'kycwait' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = worker.status !== 'active';
+                    const ok = await execAction({ action: 'toggle_online', isOnline: next });
+                    if (ok) {
+                      showToast(next ? 'You are now Online — GPS ready' : 'You are now Offline');
+                      if (next) sendImmediateLocation(currentAssignedSlotKey);
+                    }
+                  }}
+                  style={{
+                    marginLeft: 'auto',
+                    marginRight: 8,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 11px',
+                    borderRadius: 999,
+                    border: worker.status === 'active' ? '1px solid #86EFAC' : '1px solid rgba(255,255,255,0.28)',
+                    background: worker.status === 'active' ? 'rgba(22, 163, 74, 0.2)' : 'rgba(255, 255, 255, 0.12)',
+                    color: '#FFFFFF',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: worker.status === 'active' ? '#4ADE80' : '#CBD5E1',
+                      boxShadow: worker.status === 'active' ? '0 0 0 3px rgba(74, 222, 128, 0.25)' : 'none',
+                    }}
+                  />
+                  <span>{worker.status === 'active' ? 'Online' : 'Offline'}</span>
+                </button>
+              )}
+
               {/* Notification Bell */}
               <button
                 className="circ bellb"
                 onClick={() => setScreen('notes')}
                 aria-label="Notifications"
-                style={{ marginLeft: 'auto' }}
+                style={{ marginLeft: worker && screen !== 'kycform' && screen !== 'kycwait' ? 0 : 'auto' }}
               >
                 {svg(ICONS.bell)}
                 {actionItems.length > 0 && <i className="cnt">{actionItems.length}</i>}
               </button>
             </div>
           </header>
+        )}
+
+        {/* Offline / GPS Permission Alert Banner */}
+        {worker && screen !== 'login' && screen !== 'otp' && screen !== 'forgot' && screen !== 'kycform' && screen !== 'kycwait' && (
+          <>
+            {worker.status !== 'active' && (
+              <div
+                style={{
+                  background: '#FFF7ED',
+                  borderBottom: '1px solid #FED7AA',
+                  padding: '8px 16px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#9A3412',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <span>You are Offline — turn Online to accept slots &amp; stream live GPS</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await execAction({ action: 'toggle_online', isOnline: true });
+                    if (ok) {
+                      showToast('You are now Online');
+                      sendImmediateLocation(currentAssignedSlotKey);
+                    }
+                  }}
+                  style={{
+                    background: '#EA580C',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 6,
+                    padding: '4px 10px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  Go Online
+                </button>
+              </div>
+            )}
+
+            {worker.status === 'active' && gpsError && (
+              <div
+                style={{
+                  background: '#FEF3C7',
+                  borderBottom: '1px solid #FDE68A',
+                  padding: '8px 16px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color: '#92400E',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <span>{gpsError}</span>
+                <button
+                  type="button"
+                  onClick={() => sendImmediateLocation(currentAssignedSlotKey)}
+                  style={{
+                    background: '#D97706',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 6,
+                    padding: '4px 10px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  Retry GPS
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {/* Action Alert Banner */}
@@ -3075,32 +3271,148 @@ export default function WorkerApp() {
                   {svg(ICONS.cal)}
                   <span>{currentSession.order?.slotLabel || currentSession.slotKey}</span>
                 </div>
-                <div className="kv" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                    {svg(ICONS.pin)}
-                    <span>{currentSession.storeAddress || currentSession.storeName || 'Local Market / Artisan Store'}</span>
+
+                {/* Store / Market Location Selector Card (Zero Fake Defaults) */}
+                <div style={{ background: '#F8FAFC', border: `1.5px solid ${currentSession.storeName ? '#BFDBFE' : '#F59E0B'}`, borderRadius: 12, padding: 12, marginTop: 10, marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 }}>
+                      {svg(ICONS.pin)}
+                      <div>
+                        <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                          Shopping Store / Market Location
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: currentSession.storeName ? '#092B55' : '#B45309' }}>
+                          {currentSession.storeAddress || currentSession.storeName || 'Not selected yet — choose shop below'}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStoreNameInput(currentSession.storeName || '');
+                          setStoreAddressInput(currentSession.storeAddress || '');
+                          setStorePickerOpen((prev) => !prev);
+                        }}
+                        style={{
+                          background: '#EFF6FF',
+                          border: '1px solid #93C5FD',
+                          color: '#1D4ED8',
+                          borderRadius: 6,
+                          padding: '5px 10px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {currentSession.storeName ? 'Change Store' : '+ Choose Store'}
+                      </button>
+                      {currentSession.storeName && (
+                        <button
+                          type="button"
+                          style={{
+                            background: '#FFFFFF',
+                            border: '1px solid #D97706',
+                            color: '#B45309',
+                            borderRadius: 6,
+                            padding: '5px 10px',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => {
+                            const dest = currentSession.storeAddress || currentSession.storeName || '';
+                            if (dest) {
+                              window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`, '_blank');
+                            }
+                          }}
+                        >
+                          Directions
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    style={{
-                      background: 'none',
-                      border: '1px solid #D97706',
-                      color: '#B45309',
-                      borderRadius: 6,
-                      padding: '4px 8px',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                    onClick={() => {
-                      const dest = currentSession.storeAddress || currentSession.storeName || 'Local Market';
-                      window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`, '_blank');
-                    }}
-                  >
-                    Get Directions
-                  </button>
+
+                  {(storePickerOpen || !currentSession.storeName) && (
+                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                        {['Laad Bazaar, Hyderabad', 'Begum Bazaar, Hyderabad', 'Sultan Bazaar, Abids', 'Banjara Hills Road No. 12', 'General Bazaar, Secunderabad'].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setStoreNameInput(preset);
+                              setStoreAddressInput(preset);
+                            }}
+                            style={{
+                              fontSize: 11,
+                              padding: '4px 9px',
+                              borderRadius: 999,
+                              border: storeNameInput === preset ? '1.5px solid #1D4ED8' : '1px solid #CBD5E1',
+                              background: storeNameInput === preset ? '#EFF6FF' : '#FFFFFF',
+                              color: storeNameInput === preset ? '#1D4ED8' : '#334155',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Shop / Market Name (e.g. Kalpana Silk House)"
+                        value={storeNameInput}
+                        onChange={(e) => setStoreNameInput(e.target.value)}
+                        style={{ marginBottom: 6 }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Area / Street Address (e.g. Charminar Road, Hyderabad)"
+                        value={storeAddressInput}
+                        onChange={(e) => setStoreAddressInput(e.target.value)}
+                        style={{ marginBottom: 8 }}
+                      />
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn o"
+                          style={{ flex: 1, fontSize: 11.5, padding: '8px 10px' }}
+                          onClick={() => {
+                            if (!navigator.geolocation) {
+                              showToast('GPS not supported on this browser');
+                              return;
+                            }
+                            navigator.geolocation.getCurrentPosition(
+                              (pos) => {
+                                handleSaveStoreLocation(
+                                  currentSession.slotKey,
+                                  storeNameInput || 'In-Store Pin',
+                                  storeAddressInput || storeNameInput || 'Pinned Shop Location',
+                                  { lat: pos.coords.latitude, lng: pos.coords.longitude }
+                                );
+                              },
+                              () => showToast('Allow Location access to pin your current shop GPS'),
+                              { enableHighAccuracy: true, timeout: 7000 }
+                            );
+                          }}
+                        >
+                          Pin My Current GPS
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ flex: 1, fontSize: 11.5, padding: '8px 10px' }}
+                          disabled={savingStore}
+                          onClick={() => handleSaveStoreLocation(currentSession.slotKey)}
+                        >
+                          {savingStore ? 'Saving...' : 'Save Store Location'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
+
                 <div className="kv">
                   {svg(ICONS.bag)}
                   <span>{currentSession.order?.items.length || 0} product(s) to verify</span>
@@ -3180,24 +3492,28 @@ export default function WorkerApp() {
                 </button>
               ) : currentSession.stage === 'heading_to_store' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{
-                      background: '#071D3A',
-                      color: '#FFF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                    }}
-                    onClick={() => {
-                      const dest = currentSession.storeAddress || currentSession.storeName || 'Local Market';
-                      window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`, '_blank');
-                    }}
-                  >
-                    Open Store in Google Maps
-                  </button>
+                  {currentSession.storeName && (
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{
+                        background: '#071D3A',
+                        color: '#FFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}
+                      onClick={() => {
+                        const dest = currentSession.storeAddress || currentSession.storeName || '';
+                        if (dest) {
+                          window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`, '_blank');
+                        }
+                      }}
+                    >
+                      Open Store in Google Maps
+                    </button>
+                  )}
                   <button
                     className="btn"
                     style={{ background: '#D97706' }}
@@ -3445,70 +3761,106 @@ export default function WorkerApp() {
                 </div>
               </div>
 
-              {/* Clearance Flow if Approved */}
+              {/* Guided 3-Step Purchase & Store QR Clearance Flow */}
               {currentItem.status === 'approved' && (
                 <div className="card" style={{ border: '2px solid #22c55e', background: '#f0fdf4' }}>
                   <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
                     <span style={{ background: '#22c55e', color: '#fff', borderRadius: '50%', width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>✓</span>
                     <div className="grow">
-                      <b style={{ color: '#166534', fontSize: 16 }}>Customer Approved &amp; Paid from Wallet!</b>
+                      <b style={{ color: '#166534', fontSize: 16 }}>Step 1 · Customer Approved &amp; Wallet Debited</b>
                       <div style={{ color: '#15803d', fontSize: 13, marginTop: 2 }}>
-                        Total {inr(currentItem.approvedAmount || currentItem.options.find(o => o.status === 'approved')?.price || 0)} has been automatically debited from the customer's wallet.
+                        Total {inr(currentItem.approvedAmount || currentItem.options.find(o => o.status === 'approved')?.price || 0)} has been deducted from the customer&apos;s wallet.
                       </div>
                     </div>
                   </div>
 
-                  <div className="note" style={{ background: '#dcfce7', color: '#166534', marginTop: 12, marginBottom: 12 }}>
-                    <b>Ready for checkout:</b> Collect the item from the shop counter and confirm the purchase below.
-                  </div>
-
-                  <button
-                    className="btn g"
-                    style={{ width: '100%', fontSize: 15, padding: '12px 16px', fontWeight: 700 }}
-                    onClick={() => handleMarkPurchased(currentItem.id)}
-                  >
-                    ✓ Confirm Purchased at Counter · {inr(currentItem.approvedAmount || 2440)}
-                  </button>
-
-                  <details style={{ marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
-                    <summary style={{ cursor: 'pointer', padding: '6px 0', fontWeight: 600 }}>
-                      Alternative: Need shop counter UPI QR payment from Admin treasury?
-                    </summary>
-                    <div style={{ marginTop: 8, padding: 8, background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }}>
-                      <label className="upload">
-                        {uploadingDoc === 'shopQr' ? (
-                          <div style={{ padding: 14, textAlign: 'center', color: 'var(--brand)', fontWeight: 600 }}>
-                            Uploading QR Code...
-                          </div>
-                        ) : shopQrImage ? (
-                          <img src={shopQrImage} alt="QR" />
-                        ) : (
-                          <>{svg(ICONS.cam)}<span>Upload Shop Counter QR</span></>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          hidden
-                          disabled={uploadingDoc === 'shopQr'}
-                          onChange={async (e) => {
-                            const f = e.target.files?.[0];
-                            if (f) {
-                              const url = await handleWorkerFileUpload(f, 'shopQr');
-                              if (url) setShopQrImage(url);
-                            }
-                          }}
-                        />
-                      </label>
-                      <button
-                        className="btn"
-                        style={{ marginTop: 8 }}
-                        disabled={!shopQrImage}
-                        onClick={handleSendShopQr}
-                      >
-                        Send QR to Admin · {inr(currentItem.approvedAmount || 2440)}
-                      </button>
+                  {/* Step 2: Upload Shop Owner Counter QR */}
+                  <div style={{ marginTop: 14, padding: 12, background: '#fff', borderRadius: 10, border: `1.5px solid ${currentItem.shopPaymentStatus === 'paid' ? '#86EFAC' : '#F59E0B'}` }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#092B55', textTransform: 'uppercase', marginBottom: 6 }}>
+                      Step 2 · Shop Owner Counter UPI QR Payment
                     </div>
-                  </details>
+
+                    {currentItem.shopPaymentStatus === 'paid' ? (
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 8 }}>
+                          ✓ Admin paid {inr(currentItem.shopPaymentAmount || currentItem.approvedAmount || 0)} directly to the store!
+                        </div>
+                        {currentItem.shopPaymentProof && (
+                          <div style={{ marginBottom: 10 }}>
+                            <img
+                              src={currentItem.shopPaymentProof}
+                              alt="Admin UPI Payment Proof"
+                              onClick={() => setZoomImg(currentItem.shopPaymentProof || null)}
+                              style={{ width: 120, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid #86EFAC', cursor: 'zoom-in' }}
+                            />
+                            <div style={{ fontSize: 11, color: '#15803D', marginTop: 4 }}>Tap receipt to show shopkeeper</div>
+                          </div>
+                        )}
+                        <button
+                          className="btn g"
+                          style={{ width: '100%', fontSize: 15, padding: '12px 16px', fontWeight: 700 }}
+                          onClick={() => handleMarkPurchased(currentItem.id)}
+                        >
+                          ✓ Confirm Purchased &amp; Pack Item · {inr(currentItem.approvedAmount || currentItem.shopPaymentAmount || 0)}
+                        </button>
+                      </div>
+                    ) : currentItem.shopPaymentStatus === 'qr_uploaded' ? (
+                      <div>
+                        <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 8, padding: '10px 12px', marginBottom: 10 }}>
+                          <b style={{ color: '#92400E', fontSize: 13.5 }}>Waiting for Admin to Pay Shop Counter</b>
+                          <div style={{ color: '#B45309', fontSize: 12, marginTop: 2 }}>
+                            Shop QR sent to Admin ({inr(currentItem.shopPaymentAmount || currentItem.approvedAmount || 0)}). Stay at the counter — unlocks automatically as soon as Admin completes UPI payment.
+                          </div>
+                        </div>
+                        {currentItem.shopPaymentQr && (
+                          <img
+                            src={currentItem.shopPaymentQr}
+                            alt="Uploaded Store QR"
+                            onClick={() => setZoomImg(currentItem.shopPaymentQr || null)}
+                            style={{ width: 110, height: 110, objectFit: 'contain', borderRadius: 8, border: '1px solid #CBD5E1', marginBottom: 8 }}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 8 }}>
+                          Ask the shopkeeper for their UPI QR code, upload a photo below, and Admin will send the money directly to the shop.
+                        </div>
+                        <label className="upload">
+                          {uploadingDoc === 'shopQr' ? (
+                            <div style={{ padding: 14, textAlign: 'center', color: 'var(--brand)', fontWeight: 600 }}>
+                              Uploading QR Code...
+                            </div>
+                          ) : shopQrImage ? (
+                            <img src={shopQrImage} alt="QR" />
+                          ) : (
+                            <>{svg(ICONS.cam)}<span>Take / Upload Shop Counter QR</span></>
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={uploadingDoc === 'shopQr'}
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (f) {
+                                const url = await handleWorkerFileUpload(f, 'shopQr');
+                                if (url) setShopQrImage(url);
+                              }
+                            }}
+                          />
+                        </label>
+                        <button
+                          className="btn"
+                          style={{ marginTop: 8, width: '100%' }}
+                          disabled={!shopQrImage}
+                          onClick={handleSendShopQr}
+                        >
+                          Send Shop QR to Admin · {inr(currentItem.approvedAmount || currentItem.options.find(o => o.status === 'approved')?.price || 0)}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -19,12 +19,18 @@ export async function POST(req: Request) {
     // 1. Assign Worker to Session
     if (action === 'assign' && slotKey && workerId) {
       const decodedKey = decodeURIComponent(slotKey);
+      const existingSession = await prisma.liveSession.findUnique({
+        where: { slotKey: decodedKey },
+        select: { handoverOtp: true },
+      });
+      const handoverOtp = existingSession?.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
         data: {
           workerId,
           stage: 'assigned',
           status: 'live',
+          handoverOtp,
         },
       });
 
@@ -154,7 +160,7 @@ export async function POST(req: Request) {
         where: { id: itemId },
         data: {
           shopPaymentStatus: 'paid',
-          shopPaymentProof: proofUrl || '/images/decor/visasra-bag.png',
+          shopPaymentProof: typeof proofUrl === 'string' && proofUrl.trim() ? proofUrl.trim() : null,
         },
         include: {
           order: {
