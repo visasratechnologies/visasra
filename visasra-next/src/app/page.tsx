@@ -2848,25 +2848,18 @@ export default function CustomerApp() {
                     </button>
 
                     <div className="cat-detail-hero">
+                      <img
+                        src={selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                        alt={selectedSpecialForView.title}
+                        className="cd-hero-banner-img cd-hero-img-desktop"
+                      />
+                      <img
+                        src={selectedSpecialForView.mobileImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                        alt={selectedSpecialForView.title}
+                        className="cd-hero-banner-img cd-hero-img-mobile"
+                      />
                       <div className="cat-detail-hero-content">
-                        <div className="cd-hero-eyebrow">Special Collection</div>
                         <h2>{selectedSpecialForView.title}</h2>
-                        <p>{selectedSpecialForView.tagline || `Explore curated subcategories and floor items under ${selectedSpecialForView.title}.`}</p>
-                        <div className="cd-hero-count">
-                          {specialSubcats.length} {specialSubcats.length === 1 ? 'subcategory' : 'subcategories'} in {selectedSpecialForView.title}
-                        </div>
-                      </div>
-                      <div className="cat-detail-hero-media">
-                        <img
-                          src={selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
-                          alt={selectedSpecialForView.title}
-                          className="cd-hero-img-desktop"
-                        />
-                        <img
-                          src={selectedSpecialForView.mobileImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
-                          alt={selectedSpecialForView.title}
-                          className="cd-hero-img-mobile"
-                        />
                       </div>
                     </div>
 
@@ -2951,18 +2944,13 @@ export default function CustomerApp() {
                   </button>
 
                   <div className="cat-detail-hero">
+                    <img
+                      src={getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name)}
+                      alt={selectedProductForTypes.name}
+                      className="cd-hero-banner-img"
+                    />
                     <div className="cat-detail-hero-content">
-                      <div className="cd-hero-eyebrow">
-                        {selectedCategoryForView.name} · Sub-category
-                      </div>
                       <h2>{selectedProductForTypes.name}</h2>
-                      <p>Select any specific variety or style below for your dedicated in-store personal shopper.</p>
-                    </div>
-                    <div className="cat-detail-hero-media">
-                      <img
-                        src={getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name)}
-                        alt={selectedProductForTypes.name}
-                      />
                     </div>
                   </div>
 
@@ -3078,27 +3066,18 @@ export default function CustomerApp() {
                   </button>
 
                   <div className="cat-detail-hero">
+                    <img
+                      src={selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
+                      alt={selectedCategoryForView.name}
+                      className="cd-hero-banner-img cd-hero-img-desktop"
+                    />
+                    <img
+                      src={selectedCategoryForView.bannerMobileImage || selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
+                      alt={selectedCategoryForView.name}
+                      className="cd-hero-banner-img cd-hero-img-mobile"
+                    />
                     <div className="cat-detail-hero-content">
-                      <div className="cd-hero-eyebrow">
-                        {selectedSpecialForView ? selectedSpecialForView.title : 'Category'}
-                      </div>
                       <h2>{selectedCategoryForView.name}</h2>
-                      <p>Browse authentic subcategories and curated store floor items.</p>
-                      <div className="cd-hero-count">
-                        {(selectedCategoryForView.products || []).length} products in this category
-                      </div>
-                    </div>
-                    <div className={`cat-detail-hero-media ${selectedCategoryForView.bannerImage && selectedCategoryForView.bannerImage !== selectedCategoryForView.image ? 'is-wide' : ''}`}>
-                      <img
-                        src={selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
-                        alt={selectedCategoryForView.name}
-                        className="cd-hero-img-desktop"
-                      />
-                      <img
-                        src={selectedCategoryForView.bannerMobileImage || selectedCategoryForView.bannerImage || selectedCategoryForView.image || '/images/placeholders/placeholder-category.svg'}
-                        alt={selectedCategoryForView.name}
-                        className="cd-hero-img-mobile"
-                      />
                     </div>
                   </div>
 

@@ -8027,151 +8027,79 @@ html.logged-out body {
 /* 2. Category Detail & Est. Budget UX */
 .cat-detail-hero {
   position: relative;
-  border-radius: 20px;
+  width: 100%;
+  aspect-ratio: 16 / 5;
+  border-radius: 18px;
   overflow: hidden;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 22px 26px;
-  background: radial-gradient(circle at 86% 22%, rgba(56, 189, 248, 0.16) 0%, transparent 56%),
-    linear-gradient(135deg, #061A38 0%, #0A2E5C 58%, #0E3F7D 100%);
-  border: 1px solid rgba(186, 230, 253, 0.16);
+  align-items: flex-end;
+  background: #061A38;
   margin-bottom: 20px;
-  box-shadow: 0 14px 32px rgba(6, 26, 56, 0.16);
+  box-shadow: var(--shadow-md);
+}
+
+.cat-detail-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cd-hero-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  z-index: 0;
 }
 
 .cat-detail-hero-content {
   position: relative;
   z-index: 2;
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  padding: 18px 24px;
   color: #fff;
-}
-
-.cd-hero-eyebrow {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.9px;
-  color: #7DD3FC;
-  margin-bottom: 6px;
 }
 
 .cat-detail-hero-content h2 {
   font-family: var(--font-display);
   font-size: 26px;
   font-weight: 800;
-  line-height: 1.18;
-  margin: 0 0 6px;
-  color: #FFFFFF;
-}
-
-.cat-detail-hero-content p {
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: #D6E4F7;
+  line-height: 1.15;
   margin: 0;
-  max-width: 520px;
-}
-
-.cat-detail-hero-content .cd-hero-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: 12px;
-  font-weight: 700;
-  color: #E0F2FE;
-}
-
-.cat-detail-hero-media {
-  position: relative;
-  flex-shrink: 0;
-  width: 148px;
-  aspect-ratio: 4 / 4.4;
-  border-radius: 16px;
-  overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
-  background: #0B254B;
-}
-
-.cat-detail-hero-media.is-wide {
-  width: 216px;
-  aspect-ratio: 16 / 10;
-}
-
-.cat-detail-hero-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+  color: #FFFFFF;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
 }
 
 .cd-hero-img-mobile {
   display: none !important;
 }
 
-@media (max-width: 900px) {
-  .cat-detail-hero {
-    padding: 18px 20px;
-    gap: 18px;
-  }
-
-  .cat-detail-hero-media {
-    width: 130px;
-  }
-
-  .cat-detail-hero-media.is-wide {
-    width: 180px;
-  }
-}
-
 @media (max-width: 768px) {
+  .cat-detail-hero {
+    aspect-ratio: 2 / 1;
+    border-radius: 16px;
+    margin-bottom: 16px;
+  }
+
+  .cat-detail-hero-content {
+    padding: 14px 16px;
+  }
+
+  .cat-detail-hero-content h2 {
+    font-size: 20px;
+  }
+
   .cd-hero-img-desktop {
     display: none !important;
   }
 
   .cd-hero-img-mobile {
     display: block !important;
-  }
-}
-
-@media (max-width: 640px) {
-  .cat-detail-hero {
-    padding: 14px 16px;
-    gap: 14px;
-    border-radius: 16px;
-  }
-
-  .cat-detail-hero-content h2 {
-    font-size: 19px;
-  }
-
-  .cat-detail-hero-content p {
-    font-size: 12px;
-    line-height: 1.4;
-  }
-
-  .cat-detail-hero-content .cd-hero-count {
-    font-size: 11px;
-    padding: 4px 10px;
-    margin-top: 8px;
-  }
-
-  .cat-detail-hero-media {
-    width: 96px;
-    border-radius: 12px;
-  }
-
-  .cat-detail-hero-media.is-wide {
-    width: 112px;
-    aspect-ratio: 4 / 4.4;
   }
 }
 
