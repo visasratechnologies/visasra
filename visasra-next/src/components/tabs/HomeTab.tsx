@@ -6,7 +6,7 @@ import {
   readBannersCache,
   writeBannersCache,
   readCatalogCache,
-  isCacheFresh,
+  fetchServerCatalogVersion,
   preloadCatalogImages,
 } from '@/lib/catalogCache';
 
@@ -153,35 +153,57 @@ export function HomeTab({
   }, [specialCategories]);
 
   useEffect(() => {
-    const cachedBanners = readBannersCache<{
-      id: string;
-      title: string;
-      desktopImage: string;
-      mobileImage?: string | null;
-      linkUrl?: string | null;
-    }>();
+    let active = true;
 
-    if (cachedBanners && isCacheFresh(cachedBanners.savedAt)) {
-      preloadCatalogImages(
-        cachedBanners.banners.flatMap(b => [b.desktopImage, b.mobileImage])
-      );
-      return;
-    }
+    const syncBanners = async (force = false) => {
+      const cachedBanners = readBannersCache<{
+        id: string;
+        title: string;
+        desktopImage: string;
+        mobileImage?: string | null;
+        linkUrl?: string | null;
+      }>();
 
-    fetch('/api/dev/banners?activeOnly=1')
-      .then(r => r.ok ? r.json() : { banners: [] })
-      .then(d => {
-        if (Array.isArray(d.banners)) {
-          writeBannersCache(d.banners);
-          if (d.banners.length > 0) {
+      const serverVersion = await fetchServerCatalogVersion(force);
+      if (!active) return;
+
+      if (cachedBanners && serverVersion && cachedBanners.version === serverVersion) {
+        preloadCatalogImages(
+          cachedBanners.banners.flatMap(b => [b.desktopImage, b.mobileImage])
+        );
+        return;
+      }
+
+      fetch('/api/dev/banners?activeOnly=1', { cache: 'no-store' })
+        .then(r => r.ok ? r.json() : { banners: [] })
+        .then(d => {
+          if (!active) return;
+          if (Array.isArray(d.banners)) {
+            writeBannersCache(d.banners, serverVersion || undefined);
             setActiveBanners(d.banners);
-            preloadCatalogImages(
-              d.banners.flatMap((b: { desktopImage: string; mobileImage?: string | null }) => [b.desktopImage, b.mobileImage])
-            );
+            if (d.banners.length > 0) {
+              preloadCatalogImages(
+                d.banners.flatMap((b: { desktopImage: string; mobileImage?: string | null }) => [b.desktopImage, b.mobileImage])
+              );
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    };
+
+    syncBanners();
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncBanners();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
   }, []);
 
   return (

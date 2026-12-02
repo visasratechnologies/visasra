@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive, categoryIds } = body;
+    const { title, slug, tagline, buttonText, linkUrl, image, mobileImage, bannerImage, bannerMobileImage, bgGradient, sort, isActive, categoryIds } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Title is required' }, { status: 400 });
@@ -96,6 +96,8 @@ export async function POST(req: Request) {
         linkUrl: (linkUrl || `/categories?filter=${cleanSlug}`).trim(),
         image: image.trim(),
         mobileImage: mobileImage ? mobileImage.trim() : null,
+        bannerImage: bannerImage && typeof bannerImage === 'string' && bannerImage.trim() ? bannerImage.trim() : null,
+        bannerMobileImage: bannerMobileImage && typeof bannerMobileImage === 'string' && bannerMobileImage.trim() ? bannerMobileImage.trim() : null,
         bgGradient: (bgGradient || 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)').trim(),
         sort: Number(sort) || 0,
         isActive: isActive !== undefined ? Boolean(isActive) : true,
@@ -145,7 +147,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, title, slug, tagline, buttonText, linkUrl, image, mobileImage, bgGradient, sort, isActive, categoryIds } = body;
+    const { id, title, slug, tagline, buttonText, linkUrl, image, mobileImage, bannerImage, bannerMobileImage, bgGradient, sort, isActive, categoryIds } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Special Category ID is required' }, { status: 400 });
@@ -176,6 +178,8 @@ export async function PUT(req: Request) {
         ...(linkUrl !== undefined ? { linkUrl: linkUrl.trim() } : {}),
         ...(image !== undefined ? { image: image.trim() } : {}),
         ...(mobileImage !== undefined ? { mobileImage: mobileImage ? mobileImage.trim() : null } : {}),
+        ...(bannerImage !== undefined ? { bannerImage: bannerImage ? String(bannerImage).trim() : null } : {}),
+        ...(bannerMobileImage !== undefined ? { bannerMobileImage: bannerMobileImage ? String(bannerMobileImage).trim() : null } : {}),
         ...(bgGradient !== undefined ? { bgGradient: bgGradient.trim() } : {}),
         ...(sort !== undefined ? { sort: Number(sort) || 0 } : {}),
         ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),

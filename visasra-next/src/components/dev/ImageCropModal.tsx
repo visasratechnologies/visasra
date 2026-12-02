@@ -70,6 +70,7 @@ export function ImageCropModal({
   const [zoom, setZoom] = useState<number>(1);
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [bgColor, setBgColor] = useState<string>('#FFFFFF');
+  const [showLiveOverlay, setShowLiveOverlay] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
 
   const dragRef = useRef<{
@@ -341,6 +342,7 @@ export function ImageCropModal({
           borderRadius: 14,
           border: '1px solid #1E3A66',
           padding: 18,
+          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -362,9 +364,9 @@ export function ImageCropModal({
                 height: frameH,
                 position: 'relative',
                 overflow: 'hidden',
-                borderRadius: activeSpec.key === 'card' ? 16 : 12,
+                borderRadius: activeSpec.key === 'card' ? 16 : 16,
                 border: '2px solid #38BDF8',
-                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0,0,0,0.6)',
+                boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
                 background: bgColor,
                 cursor: dragRef.current.dragging ? 'grabbing' : 'grab',
                 touchAction: 'none',
@@ -397,26 +399,37 @@ export function ImageCropModal({
                 />
               )}
 
-              {/* Rule-of-Thirds Grid Overlay */}
+              {/* Rule-of-Thirds & Exact Live Storefront Safe-Zone Overlay */}
               <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
-                <div style={{ position: 'absolute', left: '33.33%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.22)' }} />
-                <div style={{ position: 'absolute', left: '66.66%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.22)' }} />
-                <div style={{ position: 'absolute', top: '33.33%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.22)' }} />
-                <div style={{ position: 'absolute', top: '66.66%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.22)' }} />
-                {activeSpec.key === 'card' && (
+                <div style={{ position: 'absolute', left: '33.33%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.2)' }} />
+                <div style={{ position: 'absolute', left: '66.66%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.2)' }} />
+                <div style={{ position: 'absolute', top: '33.33%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.2)' }} />
+                <div style={{ position: 'absolute', top: '66.66%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.2)' }} />
+                {showLiveOverlay && activeSpec.key === 'card' && (
                   <div style={{
                     position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: '24%',
-                    background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(5,15,30,0.72) 100%)',
+                    inset: 0,
+                    background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)',
                     display: 'flex',
                     alignItems: 'flex-end',
-                    padding: '8px 12px',
+                    padding: '16px 16px 14px',
                   }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.75)' }}>
-                      Title overlay zone
+                    <span style={{ fontSize: 13.5, fontWeight: 800, color: '#FFFFFF', textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}>
+                      Live Card Title Safe Zone
+                    </span>
+                  </div>
+                )}
+                {showLiveOverlay && (activeSpec.key === 'banner_desktop' || activeSpec.key === 'banner_mobile') && (
+                  <div style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: 'linear-gradient(180deg, transparent 52%, rgba(5,15,30,0.78) 100%)',
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    padding: '14px 18px',
+                  }}>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: '#FFFFFF', textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
+                      Category / Collection Title Zone
                     </span>
                   </div>
                 )}
@@ -484,6 +497,22 @@ export function ImageCropModal({
                 style={{ padding: '5px 10px', borderRadius: 7, background: '#1E3A66', color: '#94A3B8', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
               >
                 Re-Center
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLiveOverlay((v) => !v)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 7,
+                  background: showLiveOverlay ? '#0284C7' : '#1E3A66',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {showLiveOverlay ? 'Live Overlay: On' : 'Live Overlay: Off'}
               </button>
             </div>
 

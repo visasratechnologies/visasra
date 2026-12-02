@@ -10,14 +10,50 @@ export interface CachedCatalogPayload<TCat, TSpec> {
   categories: TCat[];
   specialCategories: TSpec[];
   savedAt: number;
+  version?: string;
 }
 
 export interface CachedBannersPayload<TBanner> {
   banners: TBanner[];
   savedAt: number;
+  version?: string;
 }
 
 const preloadedImageUrls = new Set<string>();
+let inFlightVersionPromise: Promise<string | null> | null = null;
+let lastVersionCheckedAt = 0;
+let lastKnownServerVersion: string | null = null;
+
+/**
+ * Fetches the tiny live catalog+banner version fingerprint (~64 bytes, no-store).
+ * Coalesces simultaneous mount checks across components within a 2s window.
+ */
+export async function fetchServerCatalogVersion(force = false): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const now = Date.now();
+  if (!force && inFlightVersionPromise) return inFlightVersionPromise;
+  if (!force && lastKnownServerVersion && now - lastVersionCheckedAt < 2000) {
+    return lastKnownServerVersion;
+  }
+
+  inFlightVersionPromise = fetch('/api/catalog-version', { cache: 'no-store' })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const d = await res.json();
+      const v = typeof d?.version === 'string' && d.version ? d.version : null;
+      if (v) {
+        lastKnownServerVersion = v;
+        lastVersionCheckedAt = Date.now();
+      }
+      return v;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inFlightVersionPromise = null;
+    });
+
+  return inFlightVersionPromise;
+}
 
 export function readCatalogCache<TCat, TSpec>(): CachedCatalogPayload<TCat, TSpec> | null {
   if (typeof window === 'undefined') return null;
@@ -34,13 +70,18 @@ export function readCatalogCache<TCat, TSpec>(): CachedCatalogPayload<TCat, TSpe
   }
 }
 
-export function writeCatalogCache<TCat, TSpec>(categories: TCat[], specialCategories: TSpec[]): void {
+export function writeCatalogCache<TCat, TSpec>(
+  categories: TCat[],
+  specialCategories: TSpec[],
+  version?: string
+): void {
   if (typeof window === 'undefined') return;
   try {
     const payload: CachedCatalogPayload<TCat, TSpec> = {
       categories,
       specialCategories,
       savedAt: Date.now(),
+      ...(version ? { version } : {}),
     };
     localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(payload));
   } catch {
@@ -63,12 +104,13 @@ export function readBannersCache<TBanner>(): CachedBannersPayload<TBanner> | nul
   }
 }
 
-export function writeBannersCache<TBanner>(banners: TBanner[]): void {
+export function writeBannersCache<TBanner>(banners: TBanner[], version?: string): void {
   if (typeof window === 'undefined') return;
   try {
     const payload: CachedBannersPayload<TBanner> = {
       banners,
       savedAt: Date.now(),
+      ...(version ? { version } : {}),
     };
     localStorage.setItem(BANNERS_CACHE_KEY, JSON.stringify(payload));
   } catch {

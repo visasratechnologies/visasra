@@ -38,6 +38,8 @@ interface SpecialCategory {
   linkUrl?: string | null;
   image: string;
   mobileImage?: string | null;
+  bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   bgGradient?: string | null;
   sort: number;
   isActive: boolean;
@@ -124,6 +126,8 @@ export default function DevPortalPage() {
     linkUrl: string;
     image: string;
     mobileImage: string;
+    bannerImage: string;
+    bannerMobileImage: string;
     bgGradient: string;
     sort: number;
     isActive: boolean;
@@ -136,6 +140,8 @@ export default function DevPortalPage() {
     linkUrl: '',
     image: '',
     mobileImage: '',
+    bannerImage: '',
+    bannerMobileImage: '',
     bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
     sort: 0,
     isActive: true,
@@ -208,6 +214,8 @@ export default function DevPortalPage() {
     | 'banner_mobile'
     | 'special_desktop'
     | 'special_mobile'
+    | 'special_banner'
+    | 'special_banner_mobile'
     | 'category'
     | 'category_banner'
     | 'category_banner_mobile'
@@ -362,10 +370,10 @@ export default function DevPortalPage() {
   };
 
   const getCropSpecForTarget = (target: UploadTarget): CropSpec => {
-    if (target === 'banner_desktop' || target === 'category_banner') {
+    if (target === 'banner_desktop' || target === 'category_banner' || target === 'special_banner') {
       return CROP_SPECS.banner_desktop;
     }
-    if (target === 'banner_mobile' || target === 'category_banner_mobile') {
+    if (target === 'banner_mobile' || target === 'category_banner_mobile' || target === 'special_banner_mobile') {
       return CROP_SPECS.banner_mobile;
     }
     return CROP_SPECS.card;
@@ -380,6 +388,10 @@ export default function DevPortalPage() {
       setSpecialForm(prev => ({ ...prev, image: uploadedUrl }));
     } else if (target === 'special_mobile') {
       setSpecialForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
+    } else if (target === 'special_banner') {
+      setSpecialForm(prev => ({ ...prev, bannerImage: uploadedUrl }));
+    } else if (target === 'special_banner_mobile') {
+      setSpecialForm(prev => ({ ...prev, bannerMobileImage: uploadedUrl }));
     } else if (target === 'category') {
       setCategoryForm(prev => ({ ...prev, image: uploadedUrl }));
     } else if (target === 'category_banner') {
@@ -462,6 +474,8 @@ export default function DevPortalPage() {
         linkUrl: special.linkUrl || `/categories?filter=${special.slug}`,
         image: special.image,
         mobileImage: special.mobileImage || '',
+        bannerImage: special.bannerImage || '',
+        bannerMobileImage: special.bannerMobileImage || '',
         bgGradient: special.bgGradient || 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
         sort: special.sort,
         isActive: special.isActive,
@@ -477,6 +491,8 @@ export default function DevPortalPage() {
         linkUrl: '',
         image: '',
         mobileImage: '',
+        bannerImage: '',
+        bannerMobileImage: '',
         bgGradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%)',
         sort: specialCategories.length + 1,
         isActive: true,
@@ -1183,38 +1199,57 @@ export default function DevPortalPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
               {specialCategories.map((sc) => (
                 <div key={sc.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  {/* Admin Card Image Header (matches Standard Categories compact height) */}
-                  <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
-                    <img
-                      src={sc.image || '/images/placeholders/placeholder-category.svg'}
-                      alt={sc.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (!target.src.includes('placeholder-category.svg')) {
-                          target.src = '/images/placeholders/placeholder-category.svg';
-                        }
-                      }}
-                    />
-                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(10,25,47,0.85) 100%)' }} />
-                    <span style={{
-                      position: 'absolute',
-                      top: 10,
-                      right: 10,
-                      padding: '3px 8px',
-                      borderRadius: 6,
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      background: sc.isActive ? 'rgba(16, 185, 129, 0.9)' : 'rgba(239, 68, 68, 0.9)',
-                      color: '#FFFFFF',
-                    }}>
-                      {sc.isActive ? '● Active Live' : '○ Inactive'}
-                    </span>
-                    {sc.mobileImage && (
-                      <span style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(2, 132, 199, 0.85)', color: '#FFFFFF', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 5 }}>
-                        📱 Mobile Crop
+                  {/* Proportional Collection Previews: 16:5 Header Banner + 4:4.4 Card */}
+                  <div style={{ padding: '12px 14px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', borderRadius: 10, overflow: 'hidden', background: '#070F1E', border: '1px solid #1E3A66' }}>
+                      <img
+                        src={sc.bannerImage || sc.image || '/images/placeholders/placeholder-category.svg'}
+                        alt={`${sc.title} header banner`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (!target.src.includes('placeholder-category.svg')) {
+                            target.src = '/images/placeholders/placeholder-category.svg';
+                          }
+                        }}
+                      />
+                      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5,15,30,0.78) 100%)' }} />
+                      <div style={{ position: 'absolute', left: 10, bottom: 7, fontSize: 13, fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.7)' }}>
+                        {sc.title}
+                      </div>
+                      <span style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        padding: '2px 7px',
+                        borderRadius: 5,
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        background: sc.isActive ? 'rgba(16, 185, 129, 0.92)' : 'rgba(239, 68, 68, 0.92)',
+                        color: '#FFFFFF',
+                      }}>
+                        {sc.isActive ? '● Active' : '○ Inactive'}
                       </span>
-                    )}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ position: 'relative', width: 88, flexShrink: 0, aspectRatio: '4 / 4.4', borderRadius: 12, overflow: 'hidden', background: '#050B16', border: '1px solid #1E3A66' }}>
+                        <img
+                          src={sc.image || '/images/placeholders/placeholder-category.svg'}
+                          alt={sc.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)' }} />
+                        <div style={{ position: 'absolute', left: 7, right: 7, bottom: 6, fontSize: 10.5, fontWeight: 800, color: '#fff', lineHeight: 1.15 }}>
+                          {sc.title}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#94A3B8', lineHeight: 1.5 }}>
+                        <div><strong style={{ color: '#38BDF8' }}>Banner (16:5):</strong> {sc.bannerImage ? 'Custom' : 'Card Fallback'}</div>
+                        <div><strong style={{ color: '#34D399' }}>Card (4:4.4):</strong> Active</div>
+                        <div><strong style={{ color: '#CBD5E1' }}>Mobile:</strong> {sc.mobileImage ? 'Custom' : 'Auto'}</div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Metadata & Controls */}
@@ -1622,30 +1657,34 @@ export default function DevPortalPage() {
                 })
                 .map((c) => (
                 <div key={c.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  {/* BOTH VIEWS TOGETHER */}
+                  {/* BOTH VIEWS TOGETHER (True 16:5 Header Banner + True 4:4.4 Card Thumbnail) */}
                   {studioCategoryView === 'both' && (
-                    <div>
-                      {/* Top: Header Banner Section */}
-                      <div style={{ position: 'relative', height: 110, background: '#070F1E', borderBottom: '1px solid #1E3A66' }}>
-                        <img src={c.bannerImage || c.image} alt={`${c.name} banner`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4 }}>
-                          🖼️ Header Banner
+                    <div style={{ padding: '12px 14px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {/* Top: Header Banner Section (exact 16:5 live ratio) */}
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', background: '#070F1E', borderRadius: 10, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                        <img src={c.bannerImage || c.image} alt={`${c.name} banner`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5,15,30,0.78) 100%)' }} />
+                        <div style={{ position: 'absolute', left: 10, bottom: 7, fontSize: 13, fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.7)' }}>
+                          {c.name}
+                        </div>
+                        <span style={{ position: 'absolute', top: 6, right: 6, background: c.bannerImage ? 'rgba(16,185,129,0.9)' : 'rgba(100,116,139,0.85)', color: '#fff', fontSize: 9, fontWeight: 800, padding: '2px 6px', borderRadius: 4 }}>
+                          {c.bannerImage ? '16:5 Banner' : 'Auto Fallback'}
                         </span>
-                        {c.bannerMobileImage && (
-                          <span style={{ position: 'absolute', top: 6, right: 6, background: '#10B981', color: '#fff', fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4 }}>
-                            📱 Mobile Crop Set
-                          </span>
-                        )}
                       </div>
-                      {/* Bottom: Card Thumbnail Section */}
-                      <div style={{ position: 'relative', height: 120, background: '#050B16' }}>
-                        <img src={c.image} alt={`${c.name} card`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,0.7)', color: '#34D399', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4 }}>
-                          🎴 Card Grid Thumbnail
-                        </span>
-                        <span style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4 }}>
-                          {c.productCount} products
-                        </span>
+                      {/* Bottom: Exact 4:4.4 Store Grid Card Thumbnail */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <div style={{ position: 'relative', width: 92, flexShrink: 0, aspectRatio: '4 / 4.4', background: '#050B16', borderRadius: 12, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                          <img src={c.image} alt={`${c.name} card`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)' }} />
+                          <div style={{ position: 'absolute', left: 7, right: 7, bottom: 6, fontSize: 10.5, fontWeight: 800, color: '#fff', lineHeight: 1.15 }}>
+                            {c.name}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#94A3B8', lineHeight: 1.55 }}>
+                          <div><strong style={{ color: '#34D399' }}>Store Card:</strong> 4 : 4.4 (800×880)</div>
+                          <div><strong style={{ color: '#38BDF8' }}>Products:</strong> {c.productCount} items</div>
+                          <div><strong style={{ color: '#CBD5E1' }}>Mobile Crop:</strong> {c.bannerMobileImage ? '2:1 Set' : 'Laptop Fallback'}</div>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1669,16 +1708,17 @@ export default function DevPortalPage() {
 
                   {/* BANNERS VIEW ONLY */}
                   {studioCategoryView === 'banners' && (
-                    <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
-                      <img src={c.bannerImage || c.image} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <span style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 10.5, fontWeight: 800, padding: '3px 7px', borderRadius: 5 }}>
-                        🖼️ Header Banner (Panoramic)
-                      </span>
-                      <span style={{ position: 'absolute', top: 10, right: 10, background: c.bannerImage ? '#10B981' : '#64748B', color: '#fff', fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 6 }}>
-                        {c.bannerImage ? 'CUSTOM BANNER' : 'AUTO FALLBACK'}
+                    <div style={{ width: '100%', aspectRatio: '16 / 5', background: '#070F1E', position: 'relative', overflow: 'hidden' }}>
+                      <img src={c.bannerImage || c.image} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5,15,30,0.78) 100%)' }} />
+                      <div style={{ position: 'absolute', left: 14, bottom: 10, fontSize: 15, fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.7)' }}>
+                        {c.name}
+                      </div>
+                      <span style={{ position: 'absolute', top: 8, right: 8, background: c.bannerImage ? '#10B981' : '#64748B', color: '#fff', fontSize: 9.5, fontWeight: 800, padding: '2px 7px', borderRadius: 5 }}>
+                        {c.bannerImage ? 'CUSTOM 16:5' : 'AUTO FALLBACK'}
                       </span>
                       {c.bannerMobileImage && (
-                        <div style={{ position: 'absolute', bottom: 10, right: 10, width: 50, height: 60, borderRadius: 6, overflow: 'hidden', border: '2px solid #38BDF8' }} title="Mobile Crop">
+                        <div style={{ position: 'absolute', bottom: 8, right: 8, width: 64, aspectRatio: '2 / 1', borderRadius: 6, overflow: 'hidden', border: '2px solid #38BDF8' }} title="Mobile 2:1 Banner">
                           <img src={c.bannerMobileImage} alt="Mobile crop" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         </div>
                       )}
@@ -1806,8 +1846,8 @@ export default function DevPortalPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20 }}>
               {filteredProducts.map((p) => (
                 <div key={p.id} style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ height: 160, background: '#070F1E', position: 'relative' }}>
-                    <img src={p.image} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <div style={{ width: '100%', aspectRatio: '4 / 4.4', background: '#070F1E', position: 'relative' }}>
+                    <img src={p.image} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                     {p.tag && (
                       <span style={{ position: 'absolute', top: 10, left: 10, background: '#F59E0B', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase' }}>
                         {p.tag}
@@ -2163,32 +2203,29 @@ export default function DevPortalPage() {
                   padding: 16,
                   overflow: 'hidden',
                 }}>
-                  {/* Laptop View */}
+                  {/* Laptop View (Exact 16:5 Live Hero Banner) */}
                   {modalPreviewDevice === 'laptop' && (
-                    <div style={{ width: '100%', maxWidth: 440, background: '#000', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                    <div style={{ width: '100%', maxWidth: 460, background: '#000', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
                       <div style={{ height: 16, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 8px', gap: 5 }}>
                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444' }} />
                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B' }} />
                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
-                        <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>Visasra Home · Laptop 1440px</span>
+                        <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>Visasra Home · Laptop (16:5)</span>
                       </div>
-                      <div style={{ position: 'relative', height: 150, background: '#070F1E', overflow: 'hidden' }}>
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', background: '#070F1E', overflow: 'hidden' }}>
                         <img
                           src={bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
                           alt="Banner preview"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.92) 0%, rgba(8, 27, 54, 0.4) 65%, rgba(0,0,0,0) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '14px 18px', color: '#FFFFFF' }}>
-                          <div style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.6, marginBottom: 2 }}>
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.82) 0%, rgba(6, 32, 78, 0.55) 45%, rgba(6, 32, 78, 0) 78%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '12px 18px', color: '#FFFFFF' }}>
+                          <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.6, marginBottom: 2 }}>
                             Authentic Indian Products
                           </div>
-                          <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.15, marginBottom: 4 }}>
+                          <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.15, marginBottom: 4, maxWidth: '56%' }}>
                             {bannerForm.title || 'Bringing India to the World'}
                           </div>
-                          <div style={{ fontSize: 10, color: '#D6E4F7', marginBottom: 8, maxWidth: '75%' }}>
-                            Shop from local stores in India with trusted shoppers.
-                          </div>
-                          <button type="button" style={{ width: 'fit-content', padding: '4px 10px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 14, fontSize: 10, fontWeight: 800 }}>
+                          <button type="button" style={{ width: 'fit-content', padding: '4px 10px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 14, fontSize: 9.5, fontWeight: 800 }}>
                             Shop Now →
                           </button>
                         </div>
@@ -2198,24 +2235,24 @@ export default function DevPortalPage() {
 
                   {/* Tablet View */}
                   {modalPreviewDevice === 'tablet' && (
-                    <div style={{ width: 340, background: '#000', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                    <div style={{ width: 380, background: '#000', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
                       <div style={{ height: 14, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad · Tablet (768px)</span>
+                        <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad · Tablet (~2.6:1)</span>
                       </div>
-                      <div style={{ position: 'relative', height: 140, background: '#070F1E', overflow: 'hidden' }}>
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '2.6 / 1', background: '#070F1E', overflow: 'hidden' }}>
                         <img
                           src={bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
                           alt="Banner preview"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.9) 0%, rgba(8, 27, 54, 0.35) 75%, transparent 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '12px 14px', color: '#FFFFFF' }}>
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.82) 0%, rgba(6, 32, 78, 0.55) 45%, rgba(6, 32, 78, 0) 78%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '12px 14px', color: '#FFFFFF' }}>
                           <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.5, marginBottom: 2 }}>
                             Authentic Indian Products
                           </div>
-                          <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.2, marginBottom: 4 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.2, marginBottom: 4, maxWidth: '58%' }}>
                             {bannerForm.title || 'Bringing India to the World'}
                           </div>
-                          <button type="button" style={{ width: 'fit-content', padding: '3px 8px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 12, fontSize: 9.5, fontWeight: 800 }}>
+                          <button type="button" style={{ width: 'fit-content', padding: '3px 9px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 12, fontSize: 9, fontWeight: 800 }}>
                             Shop Now →
                           </button>
                         </div>
@@ -2223,32 +2260,34 @@ export default function DevPortalPage() {
                     </div>
                   )}
 
-                  {/* Mobile View */}
+                  {/* Mobile View (Exact 2:1 Ratio) */}
                   {modalPreviewDevice === 'mobile' && (
-                    <div style={{ width: 230, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
+                    <div style={{ width: 250, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
                       <div style={{ height: 18, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                         <div style={{ width: 60, height: 10, background: '#1E293B', borderRadius: 6 }} />
                       </div>
-                      <div style={{ position: 'relative', height: 135, background: '#070F1E', borderRadius: 18, overflow: 'hidden' }}>
-                        <img
-                          src={bannerForm.mobileImage || bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
-                          alt="Banner preview"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8, 27, 54, 0.2) 0%, rgba(8, 27, 54, 0.92) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '10px 10px', color: '#FFFFFF' }}>
-                          <div style={{ fontSize: 8, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD' }}>
-                            Authentic Indian Products
+                      <div style={{ padding: '4px 6px 8px', background: '#070F1E', borderRadius: 20 }}>
+                        <div style={{ position: 'relative', width: '100%', aspectRatio: '2 / 1', background: '#070F1E', borderRadius: 14, overflow: 'hidden' }}>
+                          <img
+                            src={bannerForm.mobileImage || bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
+                            alt="Banner preview"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.84) 0%, rgba(6, 32, 78, 0.5) 55%, rgba(6, 32, 78, 0) 85%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '10px 12px', color: '#FFFFFF' }}>
+                            <div style={{ fontSize: 7.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', marginBottom: 2 }}>
+                              Authentic Indian Products
+                            </div>
+                            <div style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.15, marginBottom: 6, maxWidth: '68%' }}>
+                              {bannerForm.title || 'Bringing India to the World'}
+                            </div>
+                            <button type="button" style={{ width: 'fit-content', padding: '3px 9px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 10, fontSize: 8.5, fontWeight: 800 }}>
+                              Shop Now →
+                            </button>
                           </div>
-                          <div style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.2, marginBottom: 6 }}>
-                            {bannerForm.title || 'Bringing India to the World'}
-                          </div>
-                          <button type="button" style={{ width: '100%', padding: '5px 0', background: '#0284C7', color: '#FFFFFF', border: 'none', borderRadius: 8, fontSize: 10, fontWeight: 800, textAlign: 'center' }}>
-                            Shop Now →
-                          </button>
                         </div>
                       </div>
-                      <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '6px 0 2px' }}>
-                        {bannerForm.mobileImage ? '✓ Mobile Crop active' : '○ Using Desktop image'}
+                      <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '4px 0 2px' }}>
+                        {bannerForm.mobileImage ? '✓ Mobile 2:1 Crop active' : '○ Falling back to Desktop Banner'}
                       </div>
                     </div>
                   )}
@@ -2596,70 +2635,93 @@ export default function DevPortalPage() {
                   padding: 16,
                   overflow: 'hidden',
                 }}>
-                  {/* BOTH VIEWS DISPLAYED SEPARATELY AT THE SAME TIME */}
+                  {/* BOTH VIEWS DISPLAYED SEPARATELY AT EXACT LIVE RATIOS */}
                   {categoryPreviewView === 'both' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', maxWidth: modalPreviewDevice === 'mobile' ? 240 : (modalPreviewDevice === 'tablet' ? 360 : 450) }}>
-                      {/* 1. SEPARATE HEADER BANNER CONTAINER */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', maxWidth: modalPreviewDevice === 'mobile' ? 260 : (modalPreviewDevice === 'tablet' ? 380 : 460) }}>
+                      {/* 1. EXACT HEADER BANNER CONTAINER (16:5 Laptop/Tablet, 2:1 Mobile — Title Only) */}
                       <div style={{ background: '#0F172A', borderRadius: 14, border: '1px solid #1E3A66', overflow: 'hidden', padding: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <span style={{ fontSize: 10.5, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            🖼️ 1. Category Header Banner
+                            🖼️ 1. Category Header Banner ({modalPreviewDevice === 'mobile' ? '2 : 1' : '16 : 5'})
                           </span>
                           <span style={{ fontSize: 9.5, color: '#64748B' }}>{modalPreviewDevice.toUpperCase()} VIEW</span>
                         </div>
                         <div style={{
                           position: 'relative',
-                          borderRadius: 10,
+                          width: '100%',
+                          aspectRatio: modalPreviewDevice === 'mobile' ? '2 / 1' : '16 / 5',
+                          borderRadius: modalPreviewDevice === 'mobile' ? 14 : 16,
                           overflow: 'hidden',
-                          minHeight: modalPreviewDevice === 'mobile' ? 100 : (modalPreviewDevice === 'tablet' ? 90 : 105),
                           display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'flex-end',
-                          padding: '12px 14px',
-                          backgroundImage: `url('${(modalPreviewDevice === 'mobile' && categoryForm.bannerMobileImage) ? categoryForm.bannerMobileImage : (categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg')}')`,
-                          backgroundSize: 'cover',
-                          backgroundPosition: 'center',
+                          alignItems: 'flex-end',
+                          background: '#061A38',
                         }}>
-                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.15) 0%, rgba(9,27,53,0.9) 100%)' }} />
-                          <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                            <div style={{ fontSize: modalPreviewDevice === 'mobile' ? 13 : 15, fontWeight: 800, margin: '0 0 2px' }}>
+                          <img
+                            src={(modalPreviewDevice === 'mobile' && categoryForm.bannerMobileImage) ? categoryForm.bannerMobileImage : (categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg')}
+                            alt={categoryForm.name || 'Category Banner'}
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                          <div style={{ position: 'relative', zIndex: 2, padding: modalPreviewDevice === 'mobile' ? '10px 12px' : '14px 18px', color: '#fff' }}>
+                            <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: modalPreviewDevice === 'mobile' ? 15 : 18, fontWeight: 800, lineHeight: 1.15, textShadow: '0 2px 10px rgba(0,0,0,0.4)' }}>
                               {categoryForm.name || 'Category Name'}
                             </div>
-                            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 8, fontSize: 8.5, fontWeight: 700 }}>
-                              11 products in this category
-                            </span>
                           </div>
                         </div>
-                        <div style={{ fontSize: 9.5, color: '#94A3B8', marginTop: 4, textAlign: 'right' }}>
+                        <div style={{ fontSize: 9.5, color: '#94A3B8', marginTop: 5, textAlign: 'right' }}>
                           {modalPreviewDevice === 'mobile'
-                            ? (categoryForm.bannerMobileImage ? '✓ Mobile Crop Active' : '○ Falling back to Laptop Banner')
-                            : (categoryForm.bannerImage ? '✓ Custom Laptop Banner Active' : '○ Falling back to Card Image')}
+                            ? (categoryForm.bannerMobileImage ? '✓ Mobile 2:1 Banner Active' : '○ Falling back to Laptop Banner')
+                            : (categoryForm.bannerImage ? '✓ Custom 16:5 Banner Active' : '○ Falling back to Card Image')}
                         </div>
                       </div>
 
-                      {/* 2. SEPARATE CARD IN GRID CONTAINER */}
+                      {/* 2. EXACT STORE GRID CARD (.cat-tile.home-cat — Always 4:4.4 with Bottom Gradient & Title Only) */}
                       <div style={{ background: '#0F172A', borderRadius: 14, border: '1px solid #1E3A66', overflow: 'hidden', padding: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <span style={{ fontSize: 10.5, fontWeight: 800, color: '#34D399', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            🎴 2. Card in Store Grid
+                            🎴 2. Card in Store Grid (4 : 4.4)
                           </span>
-                          <span style={{ fontSize: 9.5, color: '#64748B' }}>HOMEPAGE &amp; STORE GRID</span>
+                          <span style={{ fontSize: 9.5, color: '#64748B' }}>
+                            {modalPreviewDevice === 'mobile' ? '2-COL GRID' : modalPreviewDevice === 'tablet' ? '4-COL GRID' : '4-COL GRID'}
+                          </span>
                         </div>
-                        <div style={{ background: '#0E1B33', borderRadius: 10, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                          <div style={{ height: modalPreviewDevice === 'mobile' ? 100 : 120, background: '#070F1E', position: 'relative' }}>
+                        <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0' }}>
+                          <div style={{
+                            position: 'relative',
+                            width: modalPreviewDevice === 'mobile' ? 128 : modalPreviewDevice === 'tablet' ? 148 : 168,
+                            aspectRatio: '4 / 4.4',
+                            borderRadius: modalPreviewDevice === 'mobile' ? 14 : modalPreviewDevice === 'tablet' ? 16 : 18,
+                            overflow: 'hidden',
+                            background: '#050B16',
+                            boxShadow: '0 8px 22px rgba(0,0,0,0.45)',
+                          }}>
                             <img
                               src={categoryForm.image || '/images/categories/cookware.jpg'}
                               alt={categoryForm.name || 'Category'}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                             />
-                            <span style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4 }}>
-                              11 products
-                            </span>
-                          </div>
-                          <div style={{ padding: '8px 10px' }}>
-                            <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF' }}>{categoryForm.name || 'Category Title'}</div>
-                            <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>
-                              Slug: /categories?cat={categoryForm.slug || 'slug'}
+                            <div style={{
+                              position: 'absolute',
+                              inset: 0,
+                              background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)',
+                            }} />
+                            <div style={{
+                              position: 'absolute',
+                              bottom: 0,
+                              left: 0,
+                              right: 0,
+                              padding: modalPreviewDevice === 'mobile' ? '12px 11px 10px' : modalPreviewDevice === 'tablet' ? '15px 14px 13px' : '18px 16px 15px',
+                            }}>
+                              <div style={{
+                                fontFamily: 'var(--font-display, Georgia, serif)',
+                                fontSize: modalPreviewDevice === 'mobile' ? 13.5 : modalPreviewDevice === 'tablet' ? 15.5 : 17.5,
+                                fontWeight: 800,
+                                color: '#FFFFFF',
+                                lineHeight: 1.2,
+                                textShadow: '0 2px 6px rgba(0,0,0,0.8)',
+                              }}>
+                                {categoryForm.name || 'Category Name'}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -2672,34 +2734,34 @@ export default function DevPortalPage() {
                     <>
                       {/* Laptop */}
                       {modalPreviewDevice === 'laptop' && (
-                        <div style={{ width: '100%', maxWidth: 450, background: '#0F172A', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                        <div style={{ width: '100%', maxWidth: 460, background: '#0F172A', borderRadius: 12, overflow: 'hidden', border: '1px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
                           <div style={{ height: 16, background: '#1E293B', display: 'flex', alignItems: 'center', padding: '0 8px', gap: 5 }}>
                             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444' }} />
                             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B' }} />
                             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
-                            <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>/categories?cat={categoryForm.slug || 'category'} · Laptop (1440px)</span>
+                            <span style={{ fontSize: 9, color: '#64748B', marginLeft: 6 }}>/categories?cat={categoryForm.slug || 'category'} · Laptop (16:5)</span>
                           </div>
                           <div style={{ padding: 12 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 12,
+                              width: '100%',
+                              aspectRatio: '16 / 5',
+                              borderRadius: 16,
                               overflow: 'hidden',
-                              minHeight: 110,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '14px 16px',
-                              backgroundImage: `url('${categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.88) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 16, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
-                                <div style={{ fontSize: 10, color: '#D6E4F7', marginBottom: 6 }}>Browse authentic subcategories and store floor items verified with official bills.</div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)', padding: '2px 8px', borderRadius: 10, fontSize: 9.5, fontWeight: 700 }}>
-                                  11 products in this category
-                                </span>
+                              <img
+                                src={categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}
+                                alt={categoryForm.name || 'Category'}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '14px 18px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 19, fontWeight: 800, lineHeight: 1.15 }}>
+                                  {categoryForm.name || 'Category Name'}
+                                </div>
                               </div>
                             </div>
                             <div style={{ marginTop: 10, background: '#070F1E', borderRadius: 8, padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #1E3A66' }}>
@@ -2711,30 +2773,31 @@ export default function DevPortalPage() {
 
                       {/* Tablet */}
                       {modalPreviewDevice === 'tablet' && (
-                        <div style={{ width: 340, background: '#0F172A', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
+                        <div style={{ width: 380, background: '#0F172A', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
                           <div style={{ height: 14, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad / Tablet (768px)</span>
+                            <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad / Tablet (16:5)</span>
                           </div>
                           <div style={{ padding: 10 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 10,
+                              width: '100%',
+                              aspectRatio: '16 / 5',
+                              borderRadius: 14,
                               overflow: 'hidden',
-                              minHeight: 95,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '12px 14px',
-                              backgroundImage: `url('${categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.9) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 14, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 8, fontSize: 8.5, fontWeight: 700 }}>
-                                  11 products
-                                </span>
+                              <img
+                                src={categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}
+                                alt={categoryForm.name || 'Category'}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '12px 14px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 17, fontWeight: 800, lineHeight: 1.15 }}>
+                                  {categoryForm.name || 'Category Name'}
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -2743,34 +2806,35 @@ export default function DevPortalPage() {
 
                       {/* Mobile */}
                       {modalPreviewDevice === 'mobile' && (
-                        <div style={{ width: 235, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
+                        <div style={{ width: 250, background: '#000', borderRadius: 26, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 15px 35px rgba(0,0,0,0.8)', padding: 4 }}>
                           <div style={{ height: 18, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                             <div style={{ width: 60, height: 10, background: '#1E293B', borderRadius: 6 }} />
                           </div>
-                          <div style={{ background: '#070F1E', borderRadius: 18, padding: 8, minHeight: 220 }}>
+                          <div style={{ background: '#070F1E', borderRadius: 18, padding: 8, minHeight: 200 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 10,
+                              width: '100%',
+                              aspectRatio: '2 / 1',
+                              borderRadius: 14,
                               overflow: 'hidden',
-                              minHeight: 110,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '10px 10px',
-                              backgroundImage: `url('${categoryForm.bannerMobileImage || categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.15) 0%, rgba(9,27,53,0.92) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 13, fontWeight: 800, margin: '0 0 2px' }}>{categoryForm.name || 'Category Name'}</div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 8, fontSize: 8.5, fontWeight: 700 }}>
-                                  11 products
-                                </span>
+                              <img
+                                src={categoryForm.bannerMobileImage || categoryForm.bannerImage || categoryForm.image || '/images/categories/cookware.jpg'}
+                                alt={categoryForm.name || 'Category'}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '10px 12px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 15, fontWeight: 800, lineHeight: 1.15 }}>
+                                  {categoryForm.name || 'Category Name'}
+                                </div>
                               </div>
                             </div>
-                            <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '6px 0 2px' }}>
-                              {categoryForm.bannerMobileImage ? '✓ Mobile Banner image active' : '○ Fallback to Laptop banner'}
+                            <div style={{ fontSize: 9.5, color: '#38BDF8', textAlign: 'center', padding: '8px 0 2px' }}>
+                              {categoryForm.bannerMobileImage ? '✓ Mobile 2:1 Banner active' : '○ Fallback to Laptop banner'}
                             </div>
                           </div>
                         </div>
@@ -2780,12 +2844,15 @@ export default function DevPortalPage() {
 
                   {/* PREVIEW: CARD IN GRID VIEW ONLY */}
                   {categoryPreviewView === 'card' && (
-                    <div style={{ width: '100%', maxWidth: modalPreviewDevice === 'mobile' ? 220 : (modalPreviewDevice === 'tablet' ? 270 : 320) }}>
+                    <div style={{
+                      width: '100%',
+                      maxWidth: modalPreviewDevice === 'mobile' ? 140 : (modalPreviewDevice === 'tablet' ? 165 : 195),
+                    }}>
                       <div
                         className="cat-tile home-cat"
                         style={{
                           aspectRatio: '4 / 4.4',
-                          borderRadius: 18,
+                          borderRadius: modalPreviewDevice === 'mobile' ? 14 : modalPreviewDevice === 'tablet' ? 16 : 18,
                           cursor: 'default',
                         }}
                       >
@@ -2795,7 +2862,12 @@ export default function DevPortalPage() {
                           className="cat-tile-bg-img"
                         />
                         <div className="cat-tile-body">
-                          <div className="name">{categoryForm.name || 'Category Title'}</div>
+                          <div
+                            className="name"
+                            style={{ fontSize: modalPreviewDevice === 'mobile' ? 13.5 : modalPreviewDevice === 'tablet' ? 15.5 : 17.5 }}
+                          >
+                            {categoryForm.name || 'Category Name'}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -3005,6 +3077,81 @@ export default function DevPortalPage() {
                   </div>
                 </div>
 
+                {/* Collection Header Banners (Optional 16:5 Desktop & 2:1 Mobile) */}
+                <div style={{ marginBottom: 14, paddingTop: 10, borderTop: '1px dashed #1E3A66' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase' }}>
+                      🖼️ Collection Header Banner (Laptop / Tablet 16:5)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {specialForm.bannerImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('special_banner', specialForm.bannerImage)}
+                          style={{ background: '#1E3A66', color: '#38BDF8', border: '1px solid #0284C7', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('special_banner')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Banner
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={specialForm.bannerImage}
+                    onChange={(e) => setSpecialForm({ ...specialForm, bannerImage: e.target.value })}
+                    placeholder="Optional 16:5 header banner (defaults to card image)"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 11, color: '#38BDF8', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(56,189,248,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Desktop Header Ratio: 16:5 · Recommended Size: 1600 × 500 px
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
+                      📱 Mobile Header Banner (2:1 Optional)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {specialForm.bannerMobileImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('special_banner_mobile', specialForm.bannerMobileImage)}
+                          style={{ background: '#1E3A66', color: '#34D399', border: '1px solid #059669', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('special_banner_mobile')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload Mobile Banner
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={specialForm.bannerMobileImage}
+                    onChange={(e) => setSpecialForm({ ...specialForm, bannerMobileImage: e.target.value })}
+                    placeholder="Optional 2:1 mobile header banner"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 12.5, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 11, color: '#34D399', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(52,211,153,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Mobile Header Ratio: 2:1 · Recommended Size: 900 × 450 px
+                  </div>
+                </div>
+
                 {/* ================= ASSIGN STORE CATEGORIES & SUB-PRODUCTS ================= */}
                 <div style={{ marginBottom: 18, background: '#070F1E', padding: 14, borderRadius: 12, border: '1px solid #1E3A66' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -3190,30 +3337,90 @@ export default function DevPortalPage() {
                   </div>
                 </div>
 
-                {/* Preview Canvas */}
+                {/* Preview Canvas: Exact Header Banner (16:5 / 2:1) + Store Card (4:4.4) */}
                 <div style={{
                   display: 'flex',
+                  flexDirection: 'column',
                   justifyContent: 'center',
                   alignItems: 'center',
+                  gap: 16,
                   minHeight: 320,
                   background: 'radial-gradient(ellipse at top, #0D1C38 0%, #050B16 100%)',
                   borderRadius: 12,
-                  padding: 20,
+                  padding: 16,
                   overflow: 'hidden',
                 }}>
                   <div style={{
                     width: '100%',
-                    maxWidth: specialPreviewDevice === 'mobile' ? 260 : (specialPreviewDevice === 'tablet' ? 320 : 380),
-                    transition: 'all 0.25s ease',
+                    maxWidth: specialPreviewDevice === 'mobile' ? 250 : (specialPreviewDevice === 'tablet' ? 370 : 440),
+                    background: '#0F172A',
+                    borderRadius: 14,
+                    border: '1px solid #1E3A66',
+                    padding: 10,
                   }}>
-                    <div
-                      className="special-cat-card"
-                      style={{ cursor: 'default' }}
-                    >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase' }}>
+                        🖼️ 1. Collection Header Banner ({specialPreviewDevice === 'mobile' ? '2 : 1' : '16 : 5'})
+                      </span>
+                      <span style={{ fontSize: 9.5, color: '#64748B' }}>{specialPreviewDevice.toUpperCase()}</span>
+                    </div>
+                    <div style={{
+                      position: 'relative',
+                      width: '100%',
+                      aspectRatio: specialPreviewDevice === 'mobile' ? '2 / 1' : '16 / 5',
+                      borderRadius: specialPreviewDevice === 'mobile' ? 14 : 16,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      background: '#061A38',
+                    }}>
+                      <img
+                        src={
+                          specialPreviewDevice === 'mobile'
+                            ? (specialForm.bannerMobileImage || specialForm.bannerImage || specialForm.mobileImage || specialForm.image || '/images/placeholders/placeholder-category.svg')
+                            : (specialForm.bannerImage || specialForm.image || '/images/placeholders/placeholder-category.svg')
+                        }
+                        alt={specialForm.title || 'Banner'}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                      <div style={{ position: 'relative', zIndex: 2, padding: specialPreviewDevice === 'mobile' ? '10px 12px' : '14px 18px', color: '#fff' }}>
+                        <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: specialPreviewDevice === 'mobile' ? 15 : 18, fontWeight: 800, lineHeight: 1.15 }}>
+                          {specialForm.title || 'Special Collection'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{
+                    width: '100%',
+                    maxWidth: specialPreviewDevice === 'mobile' ? 250 : (specialPreviewDevice === 'tablet' ? 370 : 440),
+                    background: '#0F172A',
+                    borderRadius: 14,
+                    border: '1px solid #1E3A66',
+                    padding: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                  }}>
+                    <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: '#34D399', textTransform: 'uppercase' }}>
+                        🎴 2. Card in Store Grid (4 : 4.4)
+                      </span>
+                      <span style={{ fontSize: 9.5, color: '#64748B' }}>HOME &amp; CATEGORIES</span>
+                    </div>
+                    <div style={{
+                      position: 'relative',
+                      width: specialPreviewDevice === 'mobile' ? 128 : (specialPreviewDevice === 'tablet' ? 148 : 168),
+                      aspectRatio: '4 / 4.4',
+                      borderRadius: specialPreviewDevice === 'mobile' ? 14 : (specialPreviewDevice === 'tablet' ? 16 : 18),
+                      overflow: 'hidden',
+                      background: '#050B16',
+                    }}>
                       <img
                         src={(specialPreviewDevice === 'mobile' && specialForm.mobileImage) ? specialForm.mobileImage : (specialForm.image || '/images/placeholders/placeholder-category.svg')}
                         alt={specialForm.title || 'Artwork'}
-                        className="special-cat-bg-img"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                         onError={(e) => {
                           const target = e.currentTarget;
                           if (!target.src.includes('placeholder-category.svg')) {
@@ -3221,9 +3428,26 @@ export default function DevPortalPage() {
                           }
                         }}
                       />
-                      <div className="cat-tile-body">
-                        <div className="name" style={{ fontSize: specialPreviewDevice === 'mobile' ? 14 : 16 }}>
-                          {specialForm.title || 'Special Category'}
+                      <div style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)',
+                      }} />
+                      <div style={{
+                        position: 'absolute',
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        padding: specialPreviewDevice === 'mobile' ? '12px 11px 10px' : (specialPreviewDevice === 'tablet' ? '15px 14px 13px' : '18px 16px 15px'),
+                      }}>
+                        <div style={{
+                          fontFamily: 'var(--font-display, Georgia, serif)',
+                          fontSize: specialPreviewDevice === 'mobile' ? 13.5 : (specialPreviewDevice === 'tablet' ? 15.5 : 17.5),
+                          fontWeight: 800,
+                          color: '#FFFFFF',
+                          lineHeight: 1.2,
+                        }}>
+                          {specialForm.title || 'Special Collection'}
                         </div>
                       </div>
                     </div>
@@ -3236,15 +3460,20 @@ export default function DevPortalPage() {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL: PRODUCT CREATOR / EDITOR */}
+      {/* MODAL: PRODUCT CREATOR / EDITOR (WITH LIVE CARD PREVIEW)      */}
       {/* ------------------------------------------------------------- */}
       {productModalOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 20 }}>
-          <div style={{ width: '100%', maxWidth: 660, background: '#0E1B33', borderRadius: 20, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0, color: '#FFFFFF' }}>
-                {editingProduct ? 'Edit Product / Subcategory' : 'Add New Product / Subcategory'}
-              </h2>
+          <div style={{ width: '100%', maxWidth: 960, background: '#0E1B33', borderRadius: 22, padding: '28px', border: '1px solid #1E3A66', maxHeight: '92vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, borderBottom: '1px solid #1E3A66', paddingBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 19, fontWeight: 800, margin: 0, color: '#FFFFFF' }}>
+                  {editingProduct ? 'Edit Product / Subcategory' : 'Add New Product / Subcategory'}
+                </h2>
+                <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>
+                  Live preview matches exact customer store product cards (4 : 4.4).
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setProductModalOpen(false)}
@@ -3254,6 +3483,7 @@ export default function DevPortalPage() {
               </button>
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 500px) 1fr', gap: 26, alignItems: 'start' }}>
             <form onSubmit={handleSaveProduct}>
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
@@ -3635,6 +3865,87 @@ export default function DevPortalPage() {
                 </button>
               </div>
             </form>
+
+              {/* Right Column: Live Customer Product Card Preview */}
+              <div style={{ background: '#070F1E', borderRadius: 16, border: '1px solid #1E3A66', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: '#94A3B8' }}>
+                    Live Customer Card Preview
+                  </div>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#34D399' }}>4 : 4.4 (800 × 880)</span>
+                </div>
+
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 340,
+                  background: '#EFF5FF',
+                  borderRadius: 12,
+                  padding: 20,
+                }}>
+                  <div style={{
+                    width: 196,
+                    background: '#FFFFFF',
+                    border: '1.5px solid #E2E8F0',
+                    borderRadius: 16,
+                    overflow: 'hidden',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    boxShadow: '0 8px 24px rgba(9, 43, 85, 0.08)',
+                  }}>
+                    <div style={{ position: 'relative', width: '100%', aspectRatio: '4 / 4.4', background: '#F8FAFC', overflow: 'hidden' }}>
+                      <img
+                        src={productForm.image || '/images/placeholders/placeholder-item.svg'}
+                        alt={productForm.name || 'Product'}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                      {productForm.types.length > 0 && (
+                        <span style={{
+                          position: 'absolute',
+                          top: 8,
+                          left: 8,
+                          background: '#092B55',
+                          color: '#FFFFFF',
+                          fontSize: 10,
+                          fontWeight: 800,
+                          padding: '3px 8px',
+                          borderRadius: 999,
+                        }}>
+                          {productForm.types.length} {productForm.types.length === 1 ? 'Variety' : 'Varieties'}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ padding: '10px 12px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', lineHeight: 1.25 }}>
+                        {productForm.name || 'Product / Subcategory Name'}
+                      </div>
+                      <div style={{ background: '#F1F5F9', borderRadius: 8, padding: '6px 8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0B4F9C' }}>
+                          Est. Budget: ₹{(productForm.estMin || 0).toLocaleString('en-IN')} – ₹{(productForm.estMax || 0).toLocaleString('en-IN')}
+                        </div>
+                        {productForm.types.length > 0 && (
+                          <div style={{ fontSize: 10, color: '#64748B', marginTop: 2 }}>
+                            {productForm.types.length} distinct sub-types available
+                          </div>
+                        )}
+                      </div>
+                      <div style={{
+                        background: '#0B4F9C',
+                        color: '#FFFFFF',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        textAlign: 'center',
+                      }}>
+                        {productForm.types.length > 0 ? 'View Varieties →' : 'Add to Cart'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -3809,31 +4120,27 @@ export default function DevPortalPage() {
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} />
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B' }} />
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
-                            <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>https://visasra.com/categories?cat={theaterModal.data.slug} · Laptop Widescreen</span>
+                            <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>https://visasra.com/categories?cat={theaterModal.data.slug} · Laptop (16:5 Banner)</span>
                           </div>
                           <div style={{ padding: 18 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 14,
+                              width: '100%',
+                              aspectRatio: '16 / 5',
+                              borderRadius: 18,
                               overflow: 'hidden',
-                              minHeight: 150,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '22px 24px',
-                              backgroundImage: `url('${theaterModal.data.bannerImage || theaterModal.data.image}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.88) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px' }}>{theaterModal.data.name}</div>
-                                <div style={{ fontSize: 12.5, color: '#D6E4F7', marginBottom: 8, maxWidth: 500 }}>
-                                  Browse authentic subcategories and store floor items verified with official bills.
-                                </div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)', padding: '3px 10px', borderRadius: 12, fontSize: 11, fontWeight: 700 }}>
-                                  {theaterModal.data.productCount || 11} products in this category
-                                </span>
+                              <img
+                                src={theaterModal.data.bannerImage || theaterModal.data.image}
+                                alt={theaterModal.data.name}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '18px 24px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 24, fontWeight: 800, lineHeight: 1.15 }}>{theaterModal.data.name}</div>
                               </div>
                             </div>
                             <div style={{ marginTop: 14, background: '#070F1E', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #1E3A66' }}>
@@ -3845,30 +4152,29 @@ export default function DevPortalPage() {
 
                       {/* Tablet */}
                       {theaterDevice === 'tablet' && (
-                        <div style={{ width: 500, background: '#0F172A', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                        <div style={{ width: 520, background: '#0F172A', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
                           <div style={{ height: 18, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (768px Viewport)</span>
+                            <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (16:5 Banner)</span>
                           </div>
                           <div style={{ padding: 14 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 12,
+                              width: '100%',
+                              aspectRatio: '16 / 5',
+                              borderRadius: 16,
                               overflow: 'hidden',
-                              minHeight: 125,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '16px 18px',
-                              backgroundImage: `url('${theaterModal.data.bannerImage || theaterModal.data.image}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.2) 0%, rgba(9,27,53,0.9) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 18, fontWeight: 800, margin: '0 0 3px' }}>{theaterModal.data.name}</div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 700 }}>
-                                  {theaterModal.data.productCount || 11} products
-                                </span>
+                              <img
+                                src={theaterModal.data.bannerImage || theaterModal.data.image}
+                                alt={theaterModal.data.name}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '14px 18px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 20, fontWeight: 800, lineHeight: 1.15 }}>{theaterModal.data.name}</div>
                               </div>
                             </div>
                           </div>
@@ -3877,37 +4183,36 @@ export default function DevPortalPage() {
 
                       {/* Mobile */}
                       {theaterDevice === 'mobile' && (
-                        <div style={{ width: 280, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
+                        <div style={{ width: 300, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
                           <div style={{ height: 22, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                             <div style={{ width: 80, height: 12, background: '#1E293B', borderRadius: 8 }} />
                           </div>
-                          <div style={{ background: '#070F1E', borderRadius: 24, padding: 10, minHeight: 250 }}>
+                          <div style={{ background: '#070F1E', borderRadius: 24, padding: 10, minHeight: 230 }}>
                             <div style={{
                               position: 'relative',
-                              borderRadius: 14,
+                              width: '100%',
+                              aspectRatio: '2 / 1',
+                              borderRadius: 16,
                               overflow: 'hidden',
-                              minHeight: 130,
                               display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'flex-end',
-                              padding: '14px 12px',
-                              backgroundImage: `url('${theaterModal.data.bannerMobileImage || theaterModal.data.bannerImage || theaterModal.data.image}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
+                              alignItems: 'flex-end',
+                              background: '#061A38',
                             }}>
-                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,35,70,0.15) 0%, rgba(9,27,53,0.92) 100%)' }} />
-                              <div style={{ position: 'relative', zIndex: 2, color: '#fff' }}>
-                                <div style={{ fontSize: 15, fontWeight: 800, margin: '0 0 2px' }}>{theaterModal.data.name}</div>
-                                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 10, fontSize: 9.5, fontWeight: 700 }}>
-                                  {theaterModal.data.productCount || 11} products
-                                </span>
+                              <img
+                                src={theaterModal.data.bannerMobileImage || theaterModal.data.bannerImage || theaterModal.data.image}
+                                alt={theaterModal.data.name}
+                                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 52%, rgba(5, 15, 30, 0.78) 100%)' }} />
+                              <div style={{ position: 'relative', zIndex: 2, padding: '12px 14px', color: '#fff' }}>
+                                <div style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontSize: 18, fontWeight: 800, lineHeight: 1.15 }}>{theaterModal.data.name}</div>
                               </div>
                             </div>
                             <div style={{ marginTop: 10, background: '#0B1933', borderRadius: 8, padding: '7px 10px', fontSize: 11, color: '#64748B' }}>
-                              🔍 Search in {theaterModal.data.name}...
+                              🔍 Search within {theaterModal.data.name}...
                             </div>
                             <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', marginTop: 10 }}>
-                              {theaterModal.data.bannerMobileImage ? '✓ Custom Mobile Banner Active' : '○ Fallback to Laptop Banner'}
+                              {theaterModal.data.bannerMobileImage ? '✓ Custom Mobile 2:1 Banner Active' : '○ Fallback to Laptop Banner'}
                             </div>
                           </div>
                         </div>
@@ -3915,32 +4220,50 @@ export default function DevPortalPage() {
                     </div>
                   )}
 
-                  {/* 2. CARD IN GRID SECTION (Shown if 'both' or 'card') */}
+                  {/* 2. CARD IN GRID SECTION (Exact 4:4.4 .cat-tile.home-cat Proportions) */}
                   {(theaterCategoryView === 'both' || theaterCategoryView === 'card') && (
                     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                       {theaterCategoryView === 'both' && (
-                        <div style={{ width: '100%', maxWidth: theaterDevice === 'mobile' ? 300 : (theaterDevice === 'tablet' ? 520 : 780), marginBottom: 6, fontSize: 11, fontWeight: 800, color: '#34D399', textTransform: 'uppercase', letterSpacing: 0.6 }}>
-                          🎴 2. Category Card in Store Grid View ({theaterDevice.toUpperCase()})
+                        <div style={{ width: '100%', maxWidth: theaterDevice === 'mobile' ? 300 : (theaterDevice === 'tablet' ? 520 : 760), marginBottom: 8, fontSize: 11, fontWeight: 800, color: '#34D399', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                          🎴 2. Category Card in Store Grid View ({theaterDevice.toUpperCase()} · 4 : 4.4)
                         </div>
                       )}
 
-                      <div style={{ width: '100%', maxWidth: theaterDevice === 'mobile' ? 280 : (theaterDevice === 'tablet' ? 380 : 440) }}>
-                        <div style={{ background: '#0E1B33', borderRadius: 16, border: '1px solid #1E3A66', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                          <div style={{ height: theaterDevice === 'mobile' ? 140 : 180, background: '#070F1E', position: 'relative' }}>
-                            <img
-                              src={theaterModal.data.image}
-                              alt={theaterModal.data.name}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            />
-                            <span style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,0.7)', color: '#38BDF8', fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 6 }}>
-                              {theaterModal.data.productCount || 11} products
-                            </span>
-                          </div>
-                          <div style={{ padding: 14 }}>
-                            <div style={{ fontSize: 16, fontWeight: 800, color: '#FFFFFF' }}>{theaterModal.data.name}</div>
-                            <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>
-                              Store Grid Card · <code style={{ color: '#38BDF8' }}>/categories?cat={theaterModal.data.slug}</code>
-                            </div>
+                      <div style={{
+                        position: 'relative',
+                        width: theaterDevice === 'mobile' ? 148 : (theaterDevice === 'tablet' ? 175 : 210),
+                        aspectRatio: '4 / 4.4',
+                        borderRadius: theaterDevice === 'mobile' ? 14 : (theaterDevice === 'tablet' ? 16 : 18),
+                        overflow: 'hidden',
+                        background: '#050B16',
+                        boxShadow: '0 14px 30px rgba(0,0,0,0.6)',
+                      }}>
+                        <img
+                          src={theaterModal.data.image}
+                          alt={theaterModal.data.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                        <div style={{
+                          position: 'absolute',
+                          inset: 0,
+                          background: 'linear-gradient(180deg, rgba(0,0,0,0) 48%, rgba(10,25,47,0.72) 82%, rgba(5,15,30,0.92) 100%)',
+                        }} />
+                        <div style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          padding: theaterDevice === 'mobile' ? '12px 11px 10px' : (theaterDevice === 'tablet' ? '15px 14px 13px' : '18px 16px 15px'),
+                        }}>
+                          <div style={{
+                            fontFamily: 'var(--font-display, Georgia, serif)',
+                            fontSize: theaterDevice === 'mobile' ? 13.5 : (theaterDevice === 'tablet' ? 15.5 : 17.5),
+                            fontWeight: 800,
+                            color: '#FFFFFF',
+                            lineHeight: 1.2,
+                            textShadow: '0 2px 6px rgba(0,0,0,0.8)',
+                          }}>
+                            {theaterModal.data.name}
                           </div>
                         </div>
                       </div>
@@ -3959,22 +4282,22 @@ export default function DevPortalPage() {
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} />
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B' }} />
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
-                        <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>Visasra Home · Hero Banner (1440px)</span>
+                        <span style={{ fontSize: 10, color: '#94A3B8', marginLeft: 8 }}>Visasra Home · Hero Banner (16:5)</span>
                       </div>
-                      <div style={{ position: 'relative', height: 230, background: '#070F1E', overflow: 'hidden' }}>
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', background: '#070F1E', overflow: 'hidden' }}>
                         <img
                           src={theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
                           alt={theaterModal.data.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.92) 0%, rgba(8, 27, 54, 0.45) 60%, rgba(0,0,0,0) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '24px 32px', color: '#FFFFFF' }}>
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.82) 0%, rgba(6, 32, 78, 0.55) 45%, rgba(6, 32, 78, 0) 78%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '24px 32px', color: '#FFFFFF' }}>
                           <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', letterSpacing: 0.8, marginBottom: 4 }}>
                             Authentic Indian Products
                           </div>
-                          <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.15, marginBottom: 6 }}>
+                          <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.15, marginBottom: 6, maxWidth: '55%' }}>
                             {theaterModal.data.title}
                           </div>
-                          <div style={{ fontSize: 13, color: '#D6E4F7', marginBottom: 14, maxWidth: 440 }}>
+                          <div style={{ fontSize: 13, color: '#D6E4F7', marginBottom: 14, maxWidth: 400 }}>
                             Shop from local stores in India with trusted shoppers.
                           </div>
                           <button type="button" style={{ width: 'fit-content', padding: '6px 16px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 20, fontSize: 12, fontWeight: 800 }}>
@@ -3987,21 +4310,21 @@ export default function DevPortalPage() {
 
                   {/* Tablet */}
                   {theaterDevice === 'tablet' && (
-                    <div style={{ width: 500, background: '#000', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
+                    <div style={{ width: 520, background: '#000', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
                       <div style={{ height: 18, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (768px Viewport)</span>
+                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (~2.6:1 Viewport)</span>
                       </div>
-                      <div style={{ position: 'relative', height: 180, background: '#070F1E', overflow: 'hidden' }}>
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '2.6 / 1', background: '#070F1E', overflow: 'hidden' }}>
                         <img
                           src={theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
                           alt={theaterModal.data.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8, 27, 54, 0.9) 0%, rgba(8, 27, 54, 0.4) 75%, transparent 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '18px 22px', color: '#FFFFFF' }}>
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.82) 0%, rgba(6, 32, 78, 0.55) 45%, rgba(6, 32, 78, 0) 78%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '18px 22px', color: '#FFFFFF' }}>
                           <div style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', marginBottom: 3 }}>
                             Authentic Indian Products
                           </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
+                          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2, marginBottom: 8, maxWidth: '58%' }}>
                             {theaterModal.data.title}
                           </div>
                           <button type="button" style={{ width: 'fit-content', padding: '5px 12px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 16, fontSize: 11, fontWeight: 800 }}>
@@ -4014,30 +4337,32 @@ export default function DevPortalPage() {
 
                   {/* Mobile */}
                   {theaterDevice === 'mobile' && (
-                    <div style={{ width: 280, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
+                    <div style={{ width: 300, background: '#000', borderRadius: 32, overflow: 'hidden', border: '4px solid #334155', boxShadow: '0 25px 60px rgba(0,0,0,0.9)', padding: 6 }}>
                       <div style={{ height: 22, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                         <div style={{ width: 80, height: 12, background: '#1E293B', borderRadius: 8 }} />
                       </div>
-                      <div style={{ position: 'relative', height: 175, background: '#070F1E', borderRadius: 24, overflow: 'hidden' }}>
-                        <img
-                          src={theaterModal.data.mobileImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
-                          alt={theaterModal.data.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8, 27, 54, 0.2) 0%, rgba(8, 27, 54, 0.94) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '14px 12px', color: '#FFFFFF' }}>
-                          <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD' }}>
-                            Authentic Indian Products
+                      <div style={{ background: '#070F1E', borderRadius: 24, padding: 10 }}>
+                        <div style={{ position: 'relative', width: '100%', aspectRatio: '2 / 1', background: '#070F1E', borderRadius: 16, overflow: 'hidden' }}>
+                          <img
+                            src={theaterModal.data.mobileImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
+                            alt={theaterModal.data.title}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6, 32, 78, 0.84) 0%, rgba(6, 32, 78, 0.5) 55%, rgba(6, 32, 78, 0) 85%)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '12px 14px', color: '#FFFFFF' }}>
+                            <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#BAE6FD', marginBottom: 2 }}>
+                              Authentic Indian Products
+                            </div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.15, marginBottom: 8, maxWidth: '68%' }}>
+                              {theaterModal.data.title}
+                            </div>
+                            <button type="button" style={{ width: 'fit-content', padding: '4px 11px', background: '#FFFFFF', color: '#092B55', border: 'none', borderRadius: 12, fontSize: 9.5, fontWeight: 800 }}>
+                              Shop Now →
+                            </button>
                           </div>
-                          <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
-                            {theaterModal.data.title}
-                          </div>
-                          <button type="button" style={{ width: '100%', padding: '6px 0', background: '#0284C7', color: '#FFFFFF', border: 'none', borderRadius: 8, fontSize: 11, fontWeight: 800, textAlign: 'center' }}>
-                            Shop Now →
-                          </button>
                         </div>
-                      </div>
-                      <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', padding: '8px 0 3px' }}>
-                        {theaterModal.data.mobileImage ? '✓ Mobile Image Active' : '○ Fallback to Desktop Image'}
+                        <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', padding: '8px 0 3px' }}>
+                          {theaterModal.data.mobileImage ? '✓ Mobile 2:1 Image Active' : '○ Fallback to Desktop Image'}
+                        </div>
                       </div>
                     </div>
                   )}

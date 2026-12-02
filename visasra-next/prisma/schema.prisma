@@ -124,9 +124,11 @@ model SpecialCategory {
   tagline     String
   buttonText  String   @default("Explore →")
   linkUrl     String?  @default("")
-  image       String
-  mobileImage String?
-  bgGradient  String?  @default("amber") // 'amber' | 'purple' | 'cyan' | custom gradient
+  image             String
+  mobileImage       String?
+  bannerImage       String?
+  bannerMobileImage String?
+  bgGradient        String?  @default("amber") // 'amber' | 'purple' | 'cyan' | custom gradient
   sort        Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())

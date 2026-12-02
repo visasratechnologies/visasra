@@ -22,9 +22,7 @@ export async function GET(req: Request) {
       { banners },
       {
         headers: {
-          'Cache-Control': activeOnly
-            ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
-            : 'no-store',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         },
       }
     );

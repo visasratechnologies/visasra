@@ -23,7 +23,7 @@ import { resolveItemImage } from '@/lib/placeholders';
 import {
   readCatalogCache,
   writeCatalogCache,
-  isCacheFresh,
+  fetchServerCatalogVersion,
   preloadCatalogImages,
 } from '@/lib/catalogCache';
 
@@ -182,6 +182,8 @@ interface SpecialCategory {
   linkUrl?: string | null;
   image: string;
   mobileImage?: string | null;
+  bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   bgGradient?: string | null;
   sort: number;
   isActive: boolean;
@@ -1626,10 +1628,13 @@ export default function CustomerApp() {
     specials.forEach((sc) => {
       if (sc.image) urls.push(sc.image);
       if (sc.mobileImage) urls.push(sc.mobileImage);
+      if (sc.bannerImage) urls.push(sc.bannerImage);
+      if (sc.bannerMobileImage) urls.push(sc.bannerMobileImage);
     });
     cats.forEach((c) => {
       if (c.image) urls.push(c.image);
       if (c.bannerImage) urls.push(c.bannerImage);
+      if (c.bannerMobileImage) urls.push(c.bannerMobileImage);
       (c.products || []).forEach((p) => {
         if (p.image) urls.push(p.image);
       });
@@ -1666,17 +1671,25 @@ export default function CustomerApp() {
     }
   };
 
-  // Load Catalog Categories & Products once and serve subsequent loads instantly from local cache
+  // Load Catalog Categories & Products once; check tiny version hash to pick up /dev edits immediately
   const fetchCatalog = async (forceRefresh = false) => {
     try {
       const cached = readCatalogCache<Category, SpecialCategory>();
-      if (!forceRefresh && cached && cached.categories.length > 0 && isCacheFresh(cached.savedAt)) {
+      const serverVersion = await fetchServerCatalogVersion(forceRefresh);
+
+      if (
+        !forceRefresh &&
+        cached &&
+        cached.categories.length > 0 &&
+        serverVersion &&
+        cached.version === serverVersion
+      ) {
         return;
       }
 
       const [catRes, specialRes] = await Promise.all([
-        fetch('/api/categories'),
-        fetch('/api/special-categories'),
+        fetch('/api/categories', { cache: 'no-store' }),
+        fetch('/api/special-categories', { cache: 'no-store' }),
       ]);
       const catData = await catRes.json();
       const specialData = await specialRes.json();
@@ -1689,9 +1702,9 @@ export default function CustomerApp() {
       const prevSig = cached ? JSON.stringify({ c: cached.categories, s: cached.specialCategories }) : '';
       const nextSig = JSON.stringify({ c: nextCats, s: nextSpecials });
 
-      writeCatalogCache(nextCats, nextSpecials);
+      writeCatalogCache(nextCats, nextSpecials, serverVersion || undefined);
 
-      if (prevSig !== nextSig) {
+      if (prevSig !== nextSig || !cached) {
         if (nextCats.length > 0) {
           setCategories(nextCats);
           setPopularProducts(computePopularProducts(nextCats));
@@ -1710,6 +1723,17 @@ export default function CustomerApp() {
 
   useEffect(() => {
     fetchCatalog();
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchCatalog();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, []);
 
   // Fetch authoritative saved delivery addresses from PostgreSQL
@@ -2849,12 +2873,12 @@ export default function CustomerApp() {
 
                     <div className="cat-detail-hero">
                       <img
-                        src={selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                        src={selectedSpecialForView.bannerImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
                         alt={selectedSpecialForView.title}
                         className="cd-hero-banner-img cd-hero-img-desktop"
                       />
                       <img
-                        src={selectedSpecialForView.mobileImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
+                        src={selectedSpecialForView.bannerMobileImage || selectedSpecialForView.bannerImage || selectedSpecialForView.mobileImage || selectedSpecialForView.image || '/images/placeholders/placeholder-category.svg'}
                         alt={selectedSpecialForView.title}
                         className="cd-hero-banner-img cd-hero-img-mobile"
                       />

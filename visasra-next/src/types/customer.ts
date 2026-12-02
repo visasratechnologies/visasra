@@ -173,6 +173,8 @@ export interface SpecialCategory {
   linkUrl?: string | null;
   image: string;
   mobileImage?: string | null;
+  bannerImage?: string | null;
+  bannerMobileImage?: string | null;
   bgGradient?: string | null;
   sort: number;
   isActive: boolean;
