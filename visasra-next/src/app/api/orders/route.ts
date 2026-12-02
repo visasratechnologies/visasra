@@ -367,7 +367,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       order,
-      newWalletBalance: updatedUser.walletBalance,
+      newWalletBalance: Number(updatedUser.walletBalance) || 0,
       token: sessionToken,
     });
   } catch (err: unknown) {

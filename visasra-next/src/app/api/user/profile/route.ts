@@ -108,7 +108,10 @@ export async function PUT(req: Request) {
     return NextResponse.json({
       success: true,
       message: 'Profile updated successfully',
-      user: updated,
+      user: {
+        ...updated,
+        walletBalance: Number(updated.walletBalance) || 0,
+      },
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update profile';

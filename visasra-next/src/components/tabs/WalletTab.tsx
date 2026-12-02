@@ -90,7 +90,7 @@ export const WalletTab: React.FC<WalletTabProps> = ({
       <div className="wallet-card" style={{ marginTop: 14 }}>
         <div>
           <div className="label">Available balance</div>
-          <div className="amount money">₹{user.walletBalance.toLocaleString('en-IN')}</div>
+          <div className="amount money">₹{Number(user.walletBalance || 0).toLocaleString('en-IN')}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 11, color: '#9FC0E6', fontWeight: 600 }}>Zero hold fees</div>

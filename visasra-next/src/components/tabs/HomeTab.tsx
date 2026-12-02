@@ -266,7 +266,7 @@ export function HomeTab({
           <div className="wallet-card" onClick={() => onNavigate('wallet')} style={{ cursor: 'pointer' }}>
             <div>
               <div className="label"><span className="visasra-name">Visasra</span> Money</div>
-              <div className="amount money">₹{user.walletBalance.toLocaleString('en-IN')}</div>
+              <div className="amount money">₹{Number(user.walletBalance || 0).toLocaleString('en-IN')}</div>
             </div>
             <button className="btn btn-secondary btn-sm" onClick={e => { e.stopPropagation(); onNavigate('wallet'); }}>
               Add money

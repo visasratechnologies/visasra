@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 import { getUserFromRequest } from '@/lib/session';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -57,11 +59,21 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    return NextResponse.json({
-      success: true,
-      balance: user.walletBalance,
-      transactions: user.transactions,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        balance: Number(user.walletBalance) || 0,
+        transactions: user.transactions.map((tx) => ({
+          ...tx,
+          amount: Number(tx.amount) || 0,
+        })),
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch wallet';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -177,8 +189,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      balance: updatedUser.walletBalance,
-      transaction: tx,
+      balance: Number(updatedUser.walletBalance) || 0,
+      transaction: {
+        ...tx,
+        amount: Number(tx.amount) || 0,
+      },
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Top-up failed';

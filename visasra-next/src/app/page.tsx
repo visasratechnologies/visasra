@@ -307,12 +307,13 @@ export default function CustomerApp() {
     }
   };
 
-  const getAuthHeaders = (): Record<string, string> => {
+  const getAuthHeaders = (targetUser?: Partial<User> | null): Record<string, string> => {
     const t = getCustomerToken();
+    const u = targetUser ?? user;
     const headers: Record<string, string> = {};
     if (t) headers['Authorization'] = `Bearer ${t}`;
-    if (user?.id) headers['x-user-id'] = user.id;
-    if (user?.email) headers['x-user-email'] = user.email;
+    if (u?.id) headers['x-user-id'] = u.id;
+    if (u?.email) headers['x-user-email'] = u.email;
     return headers;
   };
 
@@ -354,6 +355,8 @@ export default function CustomerApp() {
         if (u && (u.id || u.email)) {
           if (u.email === 'customer@visasra.com') {
             u.walletBalance = 0;
+          } else {
+            u.walletBalance = Number(u.walletBalance) || 0;
           }
           restoredUser = u;
           setUser(u);
@@ -363,12 +366,13 @@ export default function CustomerApp() {
           setIsLoggedIn(true);
 
           // Fetch authoritative wallet balance from DB
-          fetch('/api/wallet', { headers: getAuthHeaders() })
+          fetch('/api/wallet', { cache: 'no-store', headers: getAuthHeaders(u) })
             .then((r) => r.json())
             .then((d) => {
-              if (d && typeof d.balance === 'number') {
+              const parsedBalance = Number(d?.balance);
+              if (d && d.balance !== undefined && d.balance !== null && Number.isFinite(parsedBalance)) {
                 setUser((prev) => {
-                  const updated = { ...prev, walletBalance: d.balance };
+                  const updated = { ...prev, walletBalance: parsedBalance };
                   try {
                     localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
                   } catch { }
@@ -450,13 +454,14 @@ export default function CustomerApp() {
   useEffect(() => {
     const syncWallet = () => {
       if (!isLoggedIn) return;
-      fetch('/api/wallet', { headers: getAuthHeaders() })
+      fetch('/api/wallet', { cache: 'no-store', headers: getAuthHeaders() })
         .then((r) => r.json())
         .then((d) => {
-          if (d && typeof d.balance === 'number') {
+          const parsedBalance = Number(d?.balance);
+          if (d && d.balance !== undefined && d.balance !== null && Number.isFinite(parsedBalance)) {
             setUser((prev) => {
-              if (prev.walletBalance !== d.balance) {
-                const updated = { ...prev, walletBalance: d.balance };
+              if (Number(prev.walletBalance) !== parsedBalance) {
+                const updated = { ...prev, walletBalance: parsedBalance };
                 try {
                   localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
                 } catch { }
@@ -484,22 +489,23 @@ export default function CustomerApp() {
       window.removeEventListener('focus', syncWallet);
       clearInterval(interval);
     };
-  }, [isLoggedIn, user.email]);
+  }, [isLoggedIn, user.email, activeTab]);
 
   const handleAuthSuccess = (authUser: User, token?: string, fullPhone?: string) => {
-    setUser(authUser);
+    const normalizedUser = { ...authUser, walletBalance: Number(authUser.walletBalance) || 0 };
+    setUser(normalizedUser);
     if (fullPhone) {
       setCustomerPhone(fullPhone);
     }
     setIsLoggedIn(true);
     setActiveTab(prev => (prev === 'cart' || prev === 'bookslot' ? prev : 'home'));
     try {
-      localStorage.setItem('visasra_customer_session_v1', JSON.stringify(authUser));
+      localStorage.setItem('visasra_customer_session_v1', JSON.stringify(normalizedUser));
       if (token) localStorage.setItem('visasra_token', token);
     } catch { }
-    showToast(`Welcome back, ${authUser.name || 'Customer'}!`);
-    loadData(authUser, true);
-    syncCartWithDatabase(authUser);
+    showToast(`Welcome back, ${normalizedUser.name || 'Customer'}!`);
+    loadData(normalizedUser, true);
+    syncCartWithDatabase(normalizedUser);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1411,7 +1417,8 @@ export default function CustomerApp() {
           });
           const data = await res.json();
           if (data.success) {
-            const newBal = typeof data.balance === 'number' ? data.balance : (user.walletBalance + depositAmt);
+            const parsedBal = Number(data.balance);
+            const newBal = data.balance !== undefined && data.balance !== null && Number.isFinite(parsedBal) ? parsedBal : (Number(user.walletBalance || 0) + depositAmt);
             setUser(prev => ({ ...prev, walletBalance: newBal }));
             try {
               localStorage.setItem('visasra_customer_session_v1', JSON.stringify({ ...user, walletBalance: newBal }));
@@ -2392,9 +2399,10 @@ export default function CustomerApp() {
         });
         const data = await res.json();
         if (data.success) {
-          const finalBal = data.newWalletBalance !== undefined
-            ? data.newWalletBalance
-            : ((confirmedBalance !== undefined ? confirmedBalance : user.walletBalance) - currentSlotFee);
+          const parsedFinalBal = Number(data.newWalletBalance);
+          const finalBal = data.newWalletBalance !== undefined && data.newWalletBalance !== null && Number.isFinite(parsedFinalBal)
+            ? parsedFinalBal
+            : ((confirmedBalance !== undefined ? confirmedBalance : Number(user.walletBalance || 0)) - currentSlotFee);
           setUser(prev => ({ ...prev, walletBalance: finalBal }));
           try {
             localStorage.setItem('visasra_customer_session_v1', JSON.stringify({ ...user, walletBalance: finalBal }));
@@ -2481,9 +2489,10 @@ export default function CustomerApp() {
             });
             const topupData = await topupRes.json();
             if (topupData.success) {
-              const creditedBalance = typeof topupData.balance === 'number'
-                ? topupData.balance
-                : (user.walletBalance + shortfall);
+              const parsedCredited = Number(topupData.balance);
+              const creditedBalance = topupData.balance !== undefined && topupData.balance !== null && Number.isFinite(parsedCredited)
+                ? parsedCredited
+                : (Number(user.walletBalance || 0) + shortfall);
               setUser(prev => ({ ...prev, walletBalance: creditedBalance }));
               await finalizeOrder(creditedBalance);
             } else {
@@ -2545,7 +2554,8 @@ export default function CustomerApp() {
             });
             const data = await res.json();
             if (data.success) {
-              const newBal = typeof data.balance === 'number' ? data.balance : optimisticBal;
+              const parsedNewBal = Number(data.balance);
+              const newBal = data.balance !== undefined && data.balance !== null && Number.isFinite(parsedNewBal) ? parsedNewBal : optimisticBal;
               setUser(prev => ({ ...prev, walletBalance: newBal }));
               try {
                 localStorage.setItem('visasra_customer_session_v1', JSON.stringify({ ...user, walletBalance: newBal }));
@@ -4277,7 +4287,8 @@ export default function CustomerApp() {
                       const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
                       const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
                       const totalDepositRequired = merchandiseBudget + currentSlotFee;
-                      const walletShortfall = Math.max(0, totalDepositRequired - user.walletBalance);
+                      const walletBalanceNum = Number(user.walletBalance || 0);
+                      const walletShortfall = Math.max(0, totalDepositRequired - walletBalanceNum);
 
                       return (
                         <div className="slot-mockup-bottom-bar">
@@ -4285,11 +4296,11 @@ export default function CustomerApp() {
                             <div>Slot fee ₹{currentSlotFee} · Product budget held in wallet</div>
                             {walletShortfall > 0 ? (
                               <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
-                                Wallet balance: ₹{user.walletBalance.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
+                                Wallet balance: ₹{walletBalanceNum.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
                               </div>
                             ) : (
                               <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 3 }}>
-                                Visasra Wallet: ₹{user.walletBalance.toLocaleString('en-IN')} (Sufficient Balance)
+                                Visasra Wallet: ₹{walletBalanceNum.toLocaleString('en-IN')} (Sufficient Balance)
                               </div>
                             )}
                           </div>
