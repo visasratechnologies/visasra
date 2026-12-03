@@ -620,16 +620,11 @@ export default function WorkerSlotFlow({
       )}
 
       {subScreen === 'finish' && (
-        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
-          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
-            <BackIcon />
-          </button>
-          <div className="w2-topbar-title">
-            <h2>Finish shopping</h2>
-            <p>
-              Slot {orderCode}
-              {session.windowEndsAt ? ` · Window ends ${formatClock(session.windowEndsAt)}` : ''}
-            </p>
+        <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: '#14213D' }}>Finish shopping</div>
+          <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+            Slot {orderCode}
+            {session.windowEndsAt ? ` · Window ends ${formatClock(session.windowEndsAt)}` : ''}
           </div>
         </header>
       )}

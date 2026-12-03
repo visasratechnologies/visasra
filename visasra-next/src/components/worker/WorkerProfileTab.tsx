@@ -101,31 +101,25 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
         {/* 1. HERO PARTNER PROFILE CARD                              */}
         {/* ========================================================= */}
         <div
-          className="card"
+          className="w2-card"
           style={{
-            background: '#FFFFFF',
-            borderRadius: 16,
-            padding: '18px',
-            border: '1px solid #E2E8F0',
-            boxShadow: '0 4px 16px rgba(11, 30, 54, 0.05)',
-            marginBottom: 14,
+            marginBottom: 12,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {/* Avatar */}
             <div
               style={{
-                width: 60,
-                height: 60,
+                width: 56,
+                height: 56,
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #0C3270 0%, #1A5FA8 100%)',
+                background: '#0C4DA2',
                 color: '#FFFFFF',
-                fontSize: 20,
-                fontWeight: 800,
+                fontSize: 18,
+                fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(12, 50, 112, 0.25)',
                 flexShrink: 0,
                 overflow: 'hidden',
               }}
@@ -198,13 +192,12 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
         {/* 2. KYC VERIFIED TRUST SHIELD (NO BUREAUCRATIC RAW TABLE)   */}
         {/* ========================================================= */}
         <div
-          className="card"
+          className="w2-card"
           style={{
-            background: isVerified ? '#F0FDF4' : '#FFFBEB',
-            borderRadius: 14,
+            background: '#FFFFFF',
+            borderColor: isVerified ? '#C8E6C9' : '#F5D9A8',
             padding: '14px 16px',
-            border: isVerified ? '1px solid #86EFAC' : '1px solid #FDE68A',
-            marginBottom: 14,
+            marginBottom: 12,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
@@ -265,14 +258,9 @@ export const WorkerProfileTab: React.FC<WorkerProfileTabProps> = ({
         {/* 3. BANK & PAYOUTS CARD                                    */}
         {/* ========================================================= */}
         <div
-          className="card"
+          className="w2-card"
           style={{
-            background: '#FFFFFF',
-            borderRadius: 14,
-            padding: '16px',
-            border: '1px solid #E2E8F0',
-            marginBottom: 14,
-            boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+            marginBottom: 12,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
