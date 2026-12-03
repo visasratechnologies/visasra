@@ -2328,42 +2328,79 @@ nextjs-portal:hover,
 /* ==========================================================================
    VISASRA SHOPPER APP REDESIGN (.w2-*) — Exact 14-Screen Clean Design System
    ========================================================================== */
-.worker-viewport.w2-viewport {
-  background: #EEF1F6;
+.w2-viewport {
+  min-height: 100dvh;
+  width: 100%;
+  background: #EAEFF5;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
   font-family: 'Inter', var(--font-ui), system-ui, -apple-system, sans-serif;
   color: #14213D;
 }
 
-#worker-app.w2-app {
-  max-width: 440px;
+.w2-app {
+  width: 100%;
+  max-width: 412px;
+  min-height: 100dvh;
+  height: 100dvh;
   background: #F6F7FA;
-}
-
-#worker-app.w2-app.kyc-wide-container {
-  max-width: 680px;
-  background: #FFFFFF;
-}
-
-.w2-shell {
-  flex: 1;
-  min-height: 0;
+  color: #14213D;
   display: flex;
   flex-direction: column;
   position: relative;
-  background: #F6F7FA;
-  color: #14213D;
   overflow: hidden;
+  box-sizing: border-box;
+}
+
+@media (min-width: 500px) {
+  .w2-viewport {
+    padding: 16px 0;
+    align-items: center;
+  }
+  .w2-app {
+    height: min(860px, calc(100dvh - 32px));
+    min-height: 0;
+    border-radius: 24px;
+    border: 1px solid #D5DEEE;
+    box-shadow: 0 24px 60px rgba(20, 33, 61, 0.14);
+  }
 }
 
 .w2-topbar {
   background: #FFFFFF;
-  padding: 16px 18px 14px;
+  padding: 18px 20px 14px;
   border-bottom: 1px solid #E3E7EE;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex: none;
   z-index: 5;
+}
+
+.w2-topbar.col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.w2-topbar-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.w2-topbar-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #14213D;
+  line-height: 1.25;
+}
+
+.w2-topbar-title p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #5B6578;
 }
 
 .w2-back-btn {
@@ -2384,11 +2421,15 @@ nextjs-portal:hover,
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 18px 124px;
+  padding: 18px 20px 120px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   -webkit-overflow-scrolling: touch;
+}
+
+.w2-scroll.has-nav {
+  padding-bottom: 96px;
 }
 
 .w2-card {
@@ -2417,11 +2458,21 @@ nextjs-portal:hover,
   padding: 18px;
 }
 
+.w2-section-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #14213D;
+  margin-top: 4px;
+}
+
 .w2-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
@@ -2475,7 +2526,7 @@ nextjs-portal:hover,
   flex: 1;
   border: none;
   background: transparent;
-  padding: 9px 8px;
+  padding: 9px 6px;
   border-radius: 9px;
   font: inherit;
   font-size: 13px;
@@ -2497,12 +2548,17 @@ nextjs-portal:hover,
   right: 0;
   background: #FFFFFF;
   border-top: 1px solid #E3E7EE;
-  padding: 12px 18px 20px;
+  padding: 12px 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: none;
   z-index: 6;
+}
+
+.w2-sticky-bar.row {
+  flex-direction: row;
+  gap: 10px;
 }
 
 .w2-btn {
@@ -2511,7 +2567,7 @@ nextjs-portal:hover,
   border-radius: 14px;
   padding: 14px 16px;
   font: inherit;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -2519,10 +2575,19 @@ nextjs-portal:hover,
   justify-content: center;
   gap: 8px;
   transition: opacity 0.15s ease;
+  box-sizing: border-box;
+}
+
+.w2-btn-sm {
+  width: auto;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
 }
 
 .w2-btn:disabled {
-  opacity: 0.55;
+  background: #9AA6B8;
+  color: #FFFFFF;
   cursor: not-allowed;
 }
 
@@ -2547,9 +2612,32 @@ nextjs-portal:hover,
   border: 1px solid #E3E7EE;
 }
 
+.w2-btn-outline-blue {
+  background: #FFFFFF;
+  color: #0C4DA2;
+  border: 1px solid #0C4DA2;
+}
+
 .w2-btn-muted {
-  background: #9AA6B8;
-  color: #FFFFFF;
+  background: #EDF0F5;
+  color: #14213D;
+}
+
+.w2-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #E3E7EE;
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  font-size: 14px;
+  color: #14213D;
+  background: #FFFFFF;
+  outline: none;
+}
+
+.w2-input:focus {
+  border-color: #0C4DA2;
 }
 
 .w2-bottom-nav {
@@ -2579,17 +2667,17 @@ nextjs-portal:hover,
 }
 
 .w2-nav-btn.active {
-  font-weight: 700;
+  font-weight: 600;
   color: #14213D;
 }
 
 .w2-pin-input {
   height: 52px;
   border-radius: 12px;
-  border: 1.5px solid #D5DEEE;
+  border: 1px solid #E3E7EE;
   background: #F6F7FA;
   text-align: center;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: #14213D;
   outline: none;
@@ -2601,4 +2689,18 @@ nextjs-portal:hover,
 .w2-pin-input:focus {
   border-color: #0C4DA2;
   background: #FFFFFF;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.w2-scroll > .screen {
+  flex: none !important;
+  padding-bottom: 0 !important;
+}
+
+.w2-scroll > .screen > .body {
+  padding: 0 !important;
+  overflow: visible !important;
 }

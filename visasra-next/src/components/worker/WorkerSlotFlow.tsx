@@ -31,18 +31,20 @@ interface WorkerSlotFlowProps {
 }
 
 const DARK_STORE_NAME = 'Visasra Dark Store';
-const DARK_STORE_ADDRESS =
-  '324 Lakdikapool DownTown Mall, 4th Floor, Hyderabad, Telangana 500004';
+const DARK_STORE_LINE1 = '324 Lakdikapool DownTown Mall';
+const DARK_STORE_LINE2 = '4th Floor, Hyderabad, Telangana 500004';
+const DARK_STORE_FULL = `${DARK_STORE_LINE1}, ${DARK_STORE_LINE2}`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const COLOUR_SWATCHES: { name: string; hex: string }[] = [
-  { name: 'Crimson Red', hex: '#C62828' },
-  { name: 'Maroon Gold', hex: '#7A1C33' },
+  { name: 'Brass', hex: '#B5813A' },
+  { name: 'Copper', hex: '#C77B5A' },
+  { name: 'Wine Red', hex: '#8E1D3B' },
+  { name: 'Bottle Green', hex: '#1B5E20' },
   { name: 'Royal Blue', hex: '#0C4DA2' },
-  { name: 'Emerald Green', hex: '#1B5E20' },
-  { name: 'Mustard Gold', hex: '#D4AF37' },
-  { name: 'Blush Pink', hex: '#C2185B' },
-  { name: 'Ivory Cream', hex: '#F3EFE0' },
-  { name: 'Jet Black', hex: '#111827' },
+  { name: 'Pink', hex: '#D81B60' },
+  { name: 'Ivory', hex: '#EFECE6' },
+  { name: 'Black', hex: '#14213D' },
 ];
 
 function formatClock(iso?: string | null): string {
@@ -57,21 +59,33 @@ function formatClock(iso?: string | null): string {
   });
 }
 
-function formatCountdown(windowEndsAt?: string | null, nowMs?: number): {
+function formatShortDate(slotDate?: string): string {
+  if (!slotDate) return '';
+  const [y, m, d] = slotDate.split('-').map(Number);
+  if (!y || !m || !d) return slotDate;
+  return `${MONTHS[m - 1]} ${d}`;
+}
+
+function formatSlotStartTime(slotLabel?: string): string {
+  if (!slotLabel) return '11:00 AM';
+  return slotLabel.split(/[–-]/)[0]?.trim() || slotLabel;
+}
+
+function formatWindowRemaining(windowEndsAt?: string | null, nowMs?: number): {
   label: string;
   expired: boolean;
 } {
-  if (!windowEndsAt) return { label: '--:--:--', expired: false };
+  if (!windowEndsAt) return { label: '--', expired: false };
   const target = new Date(windowEndsAt).getTime();
-  if (Number.isNaN(target)) return { label: '--:--:--', expired: false };
+  if (Number.isNaN(target)) return { label: '--', expired: false };
   const diff = Math.max(0, target - (nowMs ?? Date.now()));
-  if (diff === 0) return { label: '00:00:00', expired: true };
-  const totalSec = Math.floor(diff / 1000);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return { label: `${pad(hrs)}:${pad(mins)}:${pad(secs)}`, expired: false };
+  if (diff === 0) return { label: '0 min', expired: true };
+  const totalMins = Math.floor(diff / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hrs > 0) return { label: `${hrs} h ${mins} min`, expired: false };
+  const secs = Math.floor((diff % 60000) / 1000);
+  return { label: `${mins} min ${String(secs).padStart(2, '0')} s`, expired: false };
 }
 
 function parseScheduledStartPreview(slotDate?: string, slotLabel?: string): Date | null {
@@ -86,10 +100,8 @@ function parseScheduledStartPreview(slotDate?: string, slotLabel?: string): Date
   if (meridiem === 'AM' && hr === 12) hr = 0;
   const [y, mo, day] = slotDate.split('-').map(Number);
   if (!y || !mo || !day) return null;
-  // Treat slot date/time as IST (+05:30)
   const pad = (n: number) => String(n).padStart(2, '0');
-  const iso = `${y}-${pad(mo)}-${pad(day)}T${pad(hr)}:${pad(min)}:00+05:30`;
-  const parsed = new Date(iso);
+  const parsed = new Date(`${y}-${pad(mo)}-${pad(day)}T${pad(hr)}:${pad(min)}:00+05:30`);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
@@ -99,6 +111,19 @@ function getOptionImages(opt: ProductOption): string[] {
   }
   return opt.image ? [opt.image] : [];
 }
+
+const BackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14213D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M15 5l-7 7 7 7" />
+  </svg>
+);
+
+const BagIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 8h14l-1 12H6z" />
+    <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+  </svg>
+);
 
 export default function WorkerSlotFlow({
   session,
@@ -132,7 +157,6 @@ export default function WorkerSlotFlow({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [busy, setBusy] = useState(false);
 
-  // Sync when parent passes explicit initialSubScreen/initialItemId
   useEffect(() => {
     if (initialSubScreen) setSubScreen(initialSubScreen);
   }, [initialSubScreen]);
@@ -141,13 +165,11 @@ export default function WorkerSlotFlow({
     if (initialItemId) setActiveItemId(initialItemId);
   }, [initialItemId]);
 
-  // 1-second timer for live slot window & Go Live preview
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  // One-slot-at-a-time guard check
   const anotherLiveSession = useMemo(() => {
     return allSessions.find(
       (s) =>
@@ -163,29 +185,24 @@ export default function WorkerSlotFlow({
     return items.find((i) => i.id === activeItemId) || items[0] || null;
   }, [items, activeItemId]);
 
-  // ------------------------------------------------------------------
-  // Go Live screen state (Screen 05)
-  // ------------------------------------------------------------------
+  // Go live screen state (05)
   const [shareLocationOnGoLive, setShareLocationOnGoLive] = useState<boolean>(
     session.locationSharingEnabled !== false
   );
 
-  // ------------------------------------------------------------------
-  // Add Item Modal state (Screen 06)
-  // ------------------------------------------------------------------
+  // Add Item Modal state (06)
   const [showAddItemModal, setShowAddItemModal] = useState(false);
   const [newItemName, setNewItemName] = useState('');
   const [newItemQty, setNewItemQty] = useState('1');
   const [newItemMaxPrice, setNewItemMaxPrice] = useState('');
   const [newItemNote, setNewItemNote] = useState('');
 
-  // ------------------------------------------------------------------
-  // Add Options & Colours state (Screen 07)
-  // ------------------------------------------------------------------
+  // Add Item & Colour Options state (07)
+  const [composerOpen, setComposerOpen] = useState(true);
   const [editingOptionId, setEditingOptionId] = useState<string | null>(null);
   const [compPhotos, setCompPhotos] = useState<string[]>([]);
-  const [compColorName, setCompColorName] = useState('Crimson Red');
-  const [compColorHex, setCompColorHex] = useState('#C62828');
+  const [compColorName, setCompColorName] = useState('Brass');
+  const [compColorHex, setCompColorHex] = useState('#B5813A');
   const [compPrice, setCompPrice] = useState('');
   const [compDesc, setCompDesc] = useState('');
   const [workerNoteInput, setWorkerNoteInput] = useState('');
@@ -195,12 +212,11 @@ export default function WorkerSlotFlow({
     if (activeItem) {
       setWorkerNoteInput(activeItem.workerNote || '');
       setCompPrice((prev) => prev || String(activeItem.estMax || activeItem.estMin || ''));
+      setComposerOpen(activeItem.options.length === 0);
     }
   }, [activeItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ------------------------------------------------------------------
-  // Rejected -> Source New state (Screen 09)
-  // ------------------------------------------------------------------
+  // Rejected replacement state (09)
   const [replacementName, setReplacementName] = useState('');
   useEffect(() => {
     if (activeItem && subScreen === 'rejected') {
@@ -208,9 +224,7 @@ export default function WorkerSlotFlow({
     }
   }, [activeItem?.id, subScreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ------------------------------------------------------------------
-  // Accepted -> Send QR to Admin state (Screen 10)
-  // ------------------------------------------------------------------
+  // Accepted -> Send QR state (10)
   const [qrUploadUrl, setQrUploadUrl] = useState('');
   const [qrAmountInput, setQrAmountInput] = useState('');
   const qrInputRef = useRef<HTMLInputElement | null>(null);
@@ -228,15 +242,13 @@ export default function WorkerSlotFlow({
     }
   }, [activeItem?.id, activeItem?.shopPaymentQr, activeItem?.approvedAmount]);
 
-  // ------------------------------------------------------------------
-  // Handover 4-digit OTP state (Screen 13)
-  // ------------------------------------------------------------------
+  // Handover 4-digit PIN state (13)
   const [pinDigits, setPinDigits] = useState<string[]>(['', '', '', '']);
   const pinRefs = useRef<(HTMLInputElement | null)[]>([]);
   const billUploadItemRef = useRef<string | null>(null);
   const billInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Derived counters for Screen 06 Live Slot
+  // Derived counters
   const acceptedItems = useMemo(
     () => items.filter((i) => i.status === 'approved' || i.status === 'purchased'),
     [items]
@@ -254,7 +266,7 @@ export default function WorkerSlotFlow({
     [items]
   );
 
-  // Payments metrics (Screen 11)
+  // Payments metrics (11)
   const sentQrCount = useMemo(
     () =>
       acceptedItems.filter(
@@ -262,8 +274,18 @@ export default function WorkerSlotFlow({
       ).length,
     [acceptedItems]
   );
-  const paidByAdminCount = useMemo(
-    () => acceptedItems.filter((i) => i.shopPaymentStatus === 'paid').length,
+  const paidAmountSum = useMemo(
+    () =>
+      acceptedItems
+        .filter((i) => i.shopPaymentStatus === 'paid')
+        .reduce((s, i) => s + (i.shopPaymentAmount || i.approvedAmount || 0), 0),
+    [acceptedItems]
+  );
+  const waitingAdminAmountSum = useMemo(
+    () =>
+      acceptedItems
+        .filter((i) => i.shopPaymentStatus === 'qr_uploaded')
+        .reduce((s, i) => s + (i.shopPaymentAmount || i.approvedAmount || 0), 0),
     [acceptedItems]
   );
   const collectedCount = useMemo(
@@ -276,11 +298,7 @@ export default function WorkerSlotFlow({
       onExitToSlots();
       return;
     }
-    if (subScreen === 'route' || subScreen === 'go-live') {
-      setSubScreen('detail');
-      return;
-    }
-    if (subScreen === 'live') {
+    if (subScreen === 'route' || subScreen === 'go-live' || subScreen === 'live') {
       setSubScreen('detail');
       return;
     }
@@ -291,22 +309,18 @@ export default function WorkerSlotFlow({
     setSubScreen(isLive ? 'live' : 'detail');
   };
 
-  // Helper: upload multiple photos (up to 4) into active colour composer
   const handleSelectComposerPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (files.length === 0) return;
     const remaining = 4 - compPhotos.length;
     if (remaining <= 0) {
-      showToast('Maximum 4 photos per colour option');
+      showToast('Up to 4 photos per colour option');
       return;
     }
-    const slice = files.slice(0, remaining);
-    for (const file of slice) {
+    for (const file of files.slice(0, remaining)) {
       const url = await onUploadPhoto(file, `opt_photo_${compPhotos.length}`);
-      if (url) {
-        setCompPhotos((prev) => [...prev.slice(0, 3), url]);
-      }
+      if (url) setCompPhotos((prev) => [...prev.slice(0, 3), url]);
     }
   };
 
@@ -314,55 +328,36 @@ export default function WorkerSlotFlow({
     if (!activeItem) return false;
     const priceNum = Number(compPrice);
     if (!priceNum || priceNum <= 0) {
-      showToast('Enter a valid item price in ₹');
+      showToast('Enter price in ₹');
       return false;
     }
     if (compPhotos.length === 0) {
-      showToast('Upload at least 1 photo of this item');
+      showToast('Upload at least 1 photo');
       return false;
     }
     setBusy(true);
     try {
-      if (editingOptionId) {
-        const res = await onExecAction({
-          action: 'update_option',
-          slotKey: session.slotKey,
-          itemId: activeItem.id,
-          optionId: editingOptionId,
-          image: compPhotos[0],
-          images: compPhotos,
-          colorName: compColorName.trim() || 'Default',
-          colorHex: compColorHex,
-          price: priceNum,
-          description: compDesc.trim() || `Colour: ${compColorName}`,
-        });
-        if (res) {
-          showToast('Colour option updated');
-          setEditingOptionId(null);
-          setCompPhotos([]);
-          setCompDesc('');
-          await onRefresh();
-          return true;
-        }
-      } else {
-        const res = await onExecAction({
-          action: 'upload_option',
-          slotKey: session.slotKey,
-          itemId: activeItem.id,
-          image: compPhotos[0],
-          images: compPhotos,
-          colorName: compColorName.trim() || 'Default',
-          colorHex: compColorHex,
-          price: priceNum,
-          description: compDesc.trim() || `Colour: ${compColorName}`,
-        });
-        if (res) {
-          showToast('Colour option added');
-          setCompPhotos([]);
-          setCompDesc('');
-          await onRefresh();
-          return true;
-        }
+      const actionName = editingOptionId ? 'update_option' : 'upload_option';
+      const res = await onExecAction({
+        action: actionName,
+        slotKey: session.slotKey,
+        itemId: activeItem.id,
+        ...(editingOptionId ? { optionId: editingOptionId } : {}),
+        image: compPhotos[0],
+        images: compPhotos,
+        colorName: compColorName.trim() || 'Default',
+        colorHex: compColorHex,
+        price: priceNum,
+        description: compDesc.trim() || compColorName.trim() || 'Option',
+      });
+      if (res) {
+        showToast(editingOptionId ? 'Colour updated' : 'Colour added');
+        setEditingOptionId(null);
+        setCompPhotos([]);
+        setCompDesc('');
+        setComposerOpen(false);
+        await onRefresh();
+        return true;
       }
       return false;
     } finally {
@@ -372,8 +367,7 @@ export default function WorkerSlotFlow({
 
   const handleSendToCustomer = async () => {
     if (!activeItem) return;
-    // If user currently has photos in the composer that aren't saved yet, save them first!
-    if (compPhotos.length > 0 && Number(compPrice) > 0) {
+    if (composerOpen && compPhotos.length > 0 && Number(compPrice) > 0) {
       const saved = await handleSaveColourOption();
       if (!saved) return;
     }
@@ -386,7 +380,7 @@ export default function WorkerSlotFlow({
         workerNote: workerNoteInput.trim(),
       });
       if (res) {
-        showToast('Sent options to customer!');
+        showToast('Sent to customer');
         await onRefresh();
         setSubScreen('waiting');
       }
@@ -399,19 +393,13 @@ export default function WorkerSlotFlow({
     setActiveItemId(item.id);
     setEditingOptionId(null);
     setCompPhotos([]);
-    if (item.status === 'needs_options') {
-      setSubScreen('rejected');
-    } else if (item.status === 'approved') {
-      if (item.shopPaymentStatus === 'paid' || item.shopPaymentStatus === 'qr_uploaded') {
-        setSubScreen('payments');
-      } else {
-        setSubScreen('accept-qr');
-      }
-    } else if (item.status === 'purchased') {
-      setSubScreen('payments');
-    } else {
-      setSubScreen('item-add');
-    }
+    if (item.status === 'needs_options') setSubScreen('rejected');
+    else if (item.status === 'approved') {
+      if (item.shopPaymentStatus === 'paid' || item.shopPaymentStatus === 'qr_uploaded') setSubScreen('payments');
+      else setSubScreen('accept-qr');
+    } else if (item.status === 'purchased') setSubScreen('payments');
+    else if (item.status === 'options_ready') setSubScreen('waiting');
+    else setSubScreen('item-add');
   };
 
   const handleTriggerBillUpload = (itemId: string) => {
@@ -444,9 +432,7 @@ export default function WorkerSlotFlow({
     const next = [...pinDigits];
     next[idx] = clean;
     setPinDigits(next);
-    if (clean && idx < 3) {
-      pinRefs.current[idx + 1]?.focus();
-    }
+    if (clean && idx < 3) pinRefs.current[idx + 1]?.focus();
   };
 
   const handlePinKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -455,36 +441,21 @@ export default function WorkerSlotFlow({
     }
   };
 
-  // Top bar title mapping
-  const topTitle: Record<SlotSubScreen, string> = {
-    detail: `Slot #${session.order?.orderNumber || session.slotKey}`,
-    route: 'Preferred Store Route',
-    'go-live': 'Go Live',
-    live: 'Live Slot',
-    'item-add': activeItem?.name || 'Add Item & Colours',
-    waiting: 'Waiting for Customer',
-    rejected: 'Rejected · Source New',
-    'accept-qr': 'Accepted · Send QR',
-    payments: 'Payments & Collection',
-    finish: 'Finish Shopping',
-    handover: 'Dark Store Handover',
-  };
-
-  const countdown = formatCountdown(session.windowEndsAt, nowMs);
-  const scheduledStart = parseScheduledStartPreview(
-    session.order?.slotDate,
-    session.order?.slotLabel
-  );
+  const countdown = formatWindowRemaining(session.windowEndsAt, nowMs);
+  const scheduledStart = parseScheduledStartPreview(session.order?.slotDate, session.order?.slotLabel);
+  const scheduledStartLabel = formatSlotStartTime(session.order?.slotLabel);
   const durationHours = session.slotDurationHours || 3;
   const previewEnd = new Date(nowMs + durationHours * 3600000);
   const previewLateMins =
     scheduledStart && nowMs > scheduledStart.getTime()
       ? Math.floor((nowMs - scheduledStart.getTime()) / 60000)
       : 0;
+  const shortDate = formatShortDate(session.order?.slotDate);
+  const orderCode = session.order?.orderNumber || session.slotKey;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {/* Hidden shared inputs */}
+      {/* Hidden shared file inputs */}
       <input
         ref={photoInputRef}
         type="file"
@@ -514,583 +485,788 @@ export default function WorkerSlotFlow({
         onChange={handleBillFileSelected}
       />
 
-      {/* Top Bar */}
-      <header className="w2-topbar">
-        <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Go back">
-          ←
-        </button>
-        <div className="w2-topbar-title">
-          <h2>{topTitle[subScreen]}</h2>
-          <p>
-            {session.user?.name || 'Customer'} · {session.order?.slotLabel || 'Slot'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {isLive && subScreen === 'live' && (
-            <button
-              type="button"
-              className="w2-btn w2-btn-muted w2-btn-sm"
-              style={{ borderRadius: 999, padding: '6px 10px' }}
-              onClick={() => setSubScreen('payments')}
-            >
-              💳 {acceptedItems.length}
-            </button>
-          )}
-          <span className={`w2-pill ${isPremium ? 'w2-pill-premium' : 'w2-pill-local'}`}>
-            {isPremium ? 'Premium' : 'Local'}
-          </span>
-        </div>
-      </header>
+      {/* ============================================================
+          TOP HEADER PER SCREEN (Exact 03..13 Markup)
+      ============================================================ */}
+      {subScreen === 'detail' && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>Slot {orderCode}</h2>
+            <p>
+              {isPremium ? 'Premium' : 'Local'} · {shortDate}
+            </p>
+          </div>
+        </header>
+      )}
 
-      {/* Scrollable Screen Body */}
+      {subScreen === 'route' && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>Go to preferred store</h2>
+            <p>
+              {isPremium ? 'Premium slot' : 'Local slot'} · {scheduledStartLabel}
+            </p>
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'go-live' && (
+        <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: '#14213D' }}>Go live</div>
+          <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+            Slot {orderCode} · {isPremium ? 'Premium' : 'Local'}
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'live' && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>Live slot</h2>
+            <p>{session.storeName || 'Any local shop in Hyderabad'}</p>
+          </div>
+          <button
+            type="button"
+            className="w2-pill w2-pill-neutral"
+            style={{ border: 0, cursor: 'pointer' }}
+            onClick={() => setSubScreen('payments')}
+          >
+            Payments
+          </button>
+          <span className="w2-pill w2-pill-green">● Live</span>
+        </header>
+      )}
+
+      {subScreen === 'item-add' && activeItem && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>{activeItem.name}</h2>
+            <p>
+              Qty {activeItem.qty} · Budget ₹{activeItem.estMin.toLocaleString('en-IN')} – ₹
+              {activeItem.estMax.toLocaleString('en-IN')}
+            </p>
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'waiting' && activeItem && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>{activeItem.name}</h2>
+            <p>
+              Qty {activeItem.qty} · Budget ₹{activeItem.estMin.toLocaleString('en-IN')} – ₹
+              {activeItem.estMax.toLocaleString('en-IN')}
+            </p>
+          </div>
+          <span className="w2-pill w2-pill-blue">Waiting</span>
+        </header>
+      )}
+
+      {subScreen === 'rejected' && activeItem && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>{activeItem.name}</h2>
+            <p>
+              Qty {activeItem.qty} · Budget ₹{activeItem.estMax.toLocaleString('en-IN')}
+            </p>
+          </div>
+          <span className="w2-pill w2-pill-red">Rejected</span>
+        </header>
+      )}
+
+      {subScreen === 'accept-qr' && activeItem && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>{activeItem.name}</h2>
+            <p>
+              {activeItem.options?.find((o) => o.status === 'approved')?.colorName || 'Selected'} ·
+              Customer accepted
+            </p>
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'payments' && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>Payments and collection</h2>
+            <p>Slot {orderCode} · Product by product</p>
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'finish' && (
+        <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+          <button type="button" className="w2-back-btn" onClick={goBack} aria-label="Back">
+            <BackIcon />
+          </button>
+          <div className="w2-topbar-title">
+            <h2>Finish shopping</h2>
+            <p>
+              Slot {orderCode}
+              {session.windowEndsAt ? ` · Window ends ${formatClock(session.windowEndsAt)}` : ''}
+            </p>
+          </div>
+        </header>
+      )}
+
+      {subScreen === 'handover' && (
+        <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: '#14213D' }}>Dark store handover</div>
+          <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+            Hand items to the dark store, then get the code
+          </div>
+        </header>
+      )}
+
+      {/* ============================================================
+          SCROLLABLE SCREEN BODY
+      ============================================================ */}
       <div className="w2-scroll">
-        {/* ============================================================
+        {/* ------------------------------------------------------------
             03 · SLOT DETAIL
-        ============================================================ */}
+        ------------------------------------------------------------ */}
         {subScreen === 'detail' && (
           <>
             <div className="w2-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                <div>
-                  <span className={`w2-pill ${isCompleted ? 'w2-pill-green' : isLive ? 'w2-pill-green' : 'w2-pill-blue'}`}>
-                    {isCompleted ? 'Completed' : isLive ? 'Live now' : 'Assigned · Booked'}
-                  </span>
-                  <h3 style={{ margin: '8px 0 2px', fontSize: 17, fontWeight: 700 }}>
-                    {session.user?.name || 'Customer'}
-                  </h3>
-                  <div style={{ fontSize: 12, color: 'var(--w2-muted)', fontWeight: 600 }}>
-                    Order #{session.order?.orderNumber || session.slotKey} · {session.order?.slotDate}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 12, color: 'var(--w2-muted)' }}>Window</div>
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--w2-ink)' }}>
-                    {session.onlineStartedAt && session.windowEndsAt
-                      ? `${formatClock(session.onlineStartedAt)} – ${formatClock(session.windowEndsAt)}`
-                      : session.order?.slotLabel}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--w2-muted)' }}>
-                    {durationHours}h duration
-                  </div>
-                </div>
-              </div>
-
+              <div style={{ fontSize: 12, color: '#5B6578' }}>Start time</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 2 }}>{scheduledStartLabel}</div>
               <div
                 style={{
                   marginTop: 12,
-                  padding: 12,
+                  background: '#E8EEF9',
+                  color: '#0C4DA2',
                   borderRadius: 12,
-                  background: isPremium ? '#FDF2F8' : '#F4F7FB',
-                  border: `1px solid ${isPremium ? '#FBCFE8' : '#E3E7EE'}`,
+                  padding: 12,
+                  fontSize: 13,
+                  lineHeight: 1.5,
                 }}
               >
-                {isPremium && session.storeName ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#9B0A5C', textTransform: 'uppercase' }}>
-                        Preferred Store
-                      </div>
-                      <div style={{ fontSize: 14, fontWeight: 700, marginTop: 2 }}>{session.storeName}</div>
-                      {session.storeAddress && (
-                        <div style={{ fontSize: 12, color: 'var(--w2-muted)', marginTop: 2 }}>
-                          {session.storeAddress}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="w2-btn w2-btn-outline w2-btn-sm"
-                      onClick={() => setSubScreen('route')}
-                    >
-                      Directions
-                    </button>
-                  </div>
-                ) : (
-                  <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#0C4DA2', textTransform: 'uppercase' }}>
-                      Local Market Freedom
-                    </div>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>
-                      Choose any suitable shop in Hyderabad
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--w2-muted)', marginTop: 2 }}>
-                      No fixed store address required. Reach the market before your slot time and tap Go live.
-                    </div>
-                  </div>
-                )}
+                <b>How the {durationHours} hours work.</b> Your {durationHours} hours start when you go
+                live, not at {scheduledStartLabel}. Late starts are recorded.
               </div>
+            </div>
+
+            <div className="w2-card">
+              {isPremium && session.storeName ? (
+                <>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#9B0A5C' }}>
+                    Customer&apos;s preferred store
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>{session.storeName}</div>
+                  <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
+                    You must shop at this store for this slot.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#0C4DA2' }}>
+                    Local shopping flexibility
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>
+                    Any local shop in Hyderabad
+                  </div>
+                  <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
+                    You can choose any suitable shop once you start shopping.
+                  </div>
+                </>
+              )}
             </div>
 
             {anotherLiveSession && !isLive && !isCompleted && (
-              <div className="w2-card" style={{ background: '#FFF4E5', borderColor: '#FDBA74' }}>
-                <div style={{ fontWeight: 700, color: '#8A5300', fontSize: 13.5 }}>
-                  One slot at a time
-                </div>
-                <div style={{ fontSize: 12.5, color: '#8A5300', marginTop: 4 }}>
-                  You currently have an active live slot (#{anotherLiveSession.order?.orderNumber || anotherLiveSession.slotKey}).
-                  Complete dark store handover for that slot before starting this one.
-                </div>
+              <div
+                style={{
+                  background: '#FFF4E5',
+                  border: '1px solid #F5D9A8',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  color: '#5D3A00',
+                  lineHeight: 1.5,
+                }}
+              >
+                <b>One slot at a time.</b> Finish live slot{' '}
+                {anotherLiveSession.order?.orderNumber || anotherLiveSession.slotKey} before starting
+                this one.
               </div>
             )}
 
-            <div className="w2-section-hd">
-              <span>Items to source ({items.length})</span>
-            </div>
-
-            {items.map((item) => (
-              <div key={item.id} className="w2-card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                {item.image ? (
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: 10,
-                      background: '#EFF3F8',
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 20,
-                      flexShrink: 0,
-                    }}
-                  >
-                    🛍️
-                  </div>
-                )}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14.5 }}>{item.name}</div>
-                  <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                    Qty {item.qty} · Budget ₹{item.estMin} – ₹{item.estMax}
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600 }}>Items to buy · {items.length}</div>
+              {items.map((item, idx) => (
+                <div
+                  key={item.id}
+                  style={{
+                    marginTop: idx === 0 ? 12 : 14,
+                    paddingTop: idx === 0 ? 0 : 12,
+                    borderTop: idx === 0 ? 'none' : '1px solid #EDF0F5',
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 12,
+                          objectFit: 'cover',
+                          flex: 'none',
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 12,
+                          background: '#EDF0F5',
+                          flex: 'none',
+                        }}
+                      />
+                    )}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>{item.name}</div>
+                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                        Qty {item.qty} · Budget ₹{item.estMin.toLocaleString('en-IN')} – ₹
+                        {item.estMax.toLocaleString('en-IN')}
+                      </div>
+                    </div>
                   </div>
                   {item.notes && (
-                    <div style={{ fontSize: 12, color: '#8A5300', background: '#FFF4E5', padding: '4px 8px', borderRadius: 6, marginTop: 4 }}>
-                      {item.notes}
+                    <div style={{ marginTop: 12, fontSize: 13, color: '#5B6578', lineHeight: 1.5 }}>
+                      Customer note: {item.notes}
                     </div>
                   )}
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </>
         )}
 
-        {/* ============================================================
+        {/* ------------------------------------------------------------
             04 · PREMIUM ROUTE
-        ============================================================ */}
+        ------------------------------------------------------------ */}
         {subScreen === 'route' && (
-          <div className="w2-card">
-            <span className="w2-pill w2-pill-premium">Premium Preferred Store</span>
-            <h3 style={{ margin: '10px 0 4px', fontSize: 18, fontWeight: 700 }}>
-              {session.storeName || 'Preferred Store'}
-            </h3>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--w2-muted)' }}>
-              {session.storeAddress || 'Hyderabad'}
-            </p>
-
+          <>
             <div
               style={{
-                marginTop: 14,
-                padding: 12,
-                borderRadius: 12,
-                background: '#EFF4FB',
-                fontSize: 13,
-                color: '#0C4DA2',
-                lineHeight: 1.5,
+                height: 200,
+                borderRadius: 16,
+                background: '#E8EEF9',
+                position: 'relative',
+                overflow: 'hidden',
+                border: '1px solid #D5DEEE',
               }}
             >
-              <b>Timing rule:</b> Reach the store before {session.order?.slotLabel?.split(/[–-]/)[0] || 'slot start'}.
-              Your {durationHours}-hour shopping countdown begins only when you tap <b>Go live</b> inside the store.
-            </div>
-
-            <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
+              <svg width="100%" height="100%" viewBox="0 0 350 200" preserveAspectRatio="none">
+                <path
+                  d="M40 170 C 90 150, 110 90, 170 96 S 260 40, 310 40"
+                  fill="none"
+                  stroke="#0C4DA2"
+                  strokeWidth="4"
+                  strokeDasharray="2 9"
+                  strokeLinecap="round"
+                />
+                <circle cx="40" cy="170" r="7" fill="#0C4DA2" />
+                <path
+                  d="M310 22 C 300 22, 292 30, 292 40 C 292 52, 310 66, 310 66 S 328 52, 328 40 C 328 30, 320 22, 310 22 Z"
+                  fill="#9B0A5C"
+                />
+                <circle cx="310" cy="40" r="4" fill="#FFFFFF" />
+              </svg>
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 14,
+                  bottom: 12,
+                  background: '#FFFFFF',
+                  borderRadius: 10,
+                  padding: '6px 10px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                You are here
+              </div>
               <a
                 href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
                   `${session.storeName || ''} ${session.storeAddress || 'Hyderabad'}`
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="w2-btn w2-btn-outline"
-                style={{ textDecoration: 'none' }}
-              >
-                Open in Google Maps ↗
-              </a>
-              <button
-                type="button"
-                className="w2-btn w2-btn-primary"
-                onClick={() => setSubScreen('go-live')}
-              >
-                I reached the store · Continue to Go live
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================
-            05 · GO LIVE & TIMER RULE
-        ============================================================ */}
-        {subScreen === 'go-live' && (
-          <>
-            <div className="w2-hero-card">
-              <div style={{ fontSize: 12, opacity: 0.85, fontWeight: 600 }}>
-                FULL {durationHours}-HOUR SHOPPING WINDOW
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6 }} className="tnum">
-                {formatClock(new Date(nowMs).toISOString())} – {formatClock(previewEnd.toISOString())}
-              </div>
-              <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 6 }}>
-                Scheduled slot: {session.order?.slotDate} · {session.order?.slotLabel}
-              </div>
-            </div>
-
-            {previewLateMins > 0 && (
-              <div className="w2-card" style={{ background: '#FFF4E5', borderColor: '#FDBA74' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, color: '#8A5300', fontSize: 13.5 }}>
-                    Late arrival noted (+{previewLateMins} min)
-                  </span>
-                  <span className="w2-pill w2-pill-amber">Full {durationHours}h granted</span>
-                </div>
-                <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#8A5300', lineHeight: 1.45 }}>
-                  Starting late will be recorded for Admin &amp; Customer transparency, while giving you the full{' '}
-                  {durationHours} hours from right now to shop cleanly.
-                </p>
-              </div>
-            )}
-
-            <div className="w2-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 14.5 }}>Share live location</div>
-                <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                  Visible to Customer &amp; Admin while shopping
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShareLocationOnGoLive((v) => !v)}
                 style={{
-                  width: 50,
-                  height: 28,
-                  borderRadius: 999,
-                  border: 'none',
-                  background: shareLocationOnGoLive ? '#2E7D32' : '#CBD5E1',
-                  position: 'relative',
-                  cursor: 'pointer',
-                  transition: 'background 0.2s',
-                  flexShrink: 0,
+                  position: 'absolute',
+                  right: 14,
+                  bottom: 12,
+                  background: '#0C4DA2',
+                  color: '#FFFFFF',
+                  borderRadius: 10,
+                  padding: '6px 10px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  textDecoration: 'none',
                 }}
-                aria-label="Toggle live location sharing"
               >
-                <span
+                Open Maps ↗
+              </a>
+            </div>
+
+            <div className="w2-card">
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#9B0A5C' }}>Preferred store</div>
+              <div style={{ fontSize: 17, fontWeight: 700, marginTop: 6 }}>
+                {session.storeName || 'Preferred Store'}
+              </div>
+              <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
+                {session.storeAddress || 'Hyderabad, Telangana'}
+              </div>
+            </div>
+
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>What to do</div>
+              <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                <div
                   style={{
-                    position: 'absolute',
-                    top: 3,
-                    left: shareLocationOnGoLive ? 25 : 3,
-                    width: 22,
-                    height: 22,
+                    width: 26,
+                    height: 26,
                     borderRadius: '50%',
-                    background: '#fff',
-                    transition: 'left 0.2s',
+                    background: '#0C4DA2',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
                   }}
-                />
-              </button>
+                >
+                  1
+                </div>
+                <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Reach the store before {scheduledStartLabel}.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                <div
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: '50%',
+                    background: '#0C4DA2',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
+                  }}
+                >
+                  2
+                </div>
+                <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Tap Go live once you are inside. The timer and location sharing start then.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: '50%',
+                    background: '#0C4DA2',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
+                  }}
+                >
+                  3
+                </div>
+                <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Buy items here. Only this store counts for this slot.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: 13, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+              Cannot reach this store? Call Visasra Ops before the slot. Do not change the store yourself.
             </div>
           </>
         )}
 
-        {/* ============================================================
-            06 · LIVE SLOT
-        ============================================================ */}
-        {subScreen === 'live' && (
+        {/* ------------------------------------------------------------
+            05 · GO LIVE & SHIFTED TIMER
+        ------------------------------------------------------------ */}
+        {subScreen === 'go-live' && (
           <>
-            {/* Live Window Countdown */}
-            <div className="w2-hero-card" style={{ padding: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 11.5, opacity: 0.85, fontWeight: 600 }}>TIME REMAINING</div>
-                  <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '0.5px' }} className="tnum">
-                    {countdown.label}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  {(session.lateMinutes || 0) > 0 && (
-                    <span className="w2-pill w2-pill-amber" style={{ marginBottom: 4 }}>
-                      +{session.lateMinutes}m late start
-                    </span>
-                  )}
-                  <div style={{ fontSize: 11.5, opacity: 0.9 }}>
-                    {formatClock(session.onlineStartedAt)} – {formatClock(session.windowEndsAt)}
-                  </div>
-                </div>
+            <div className="w2-card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#5B6578' }}>
+                <span>Scheduled start</span>
+                <span>{scheduledStartLabel}</span>
               </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)' }}>
-                <span style={{ fontSize: 12, fontWeight: 600 }}>
-                  Live GPS: {session.locationSharingEnabled !== false ? 'Sharing with Customer' : 'Paused'}
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const next = session.locationSharingEnabled === false;
-                    await onExecAction({
-                      action: 'toggle_slot_location',
-                      slotKey: session.slotKey,
-                      enabled: next,
-                    });
-                    await onRefresh();
-                    showToast(next ? 'Location sharing ON' : 'Location sharing paused');
-                  }}
-                  style={{
-                    border: '1px solid rgba(255,255,255,0.4)',
-                    background: 'rgba(255,255,255,0.16)',
-                    color: '#fff',
-                    borderRadius: 999,
-                    padding: '4px 10px',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {session.locationSharingEnabled !== false ? 'Pause GPS' : 'Resume GPS'}
-                </button>
-              </div>
-            </div>
-
-            {/* 3-Column Counters */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#1B5E20' }} className="tnum">
-                  {acceptedItems.length}
-                </div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--w2-muted)' }}>Accepted</div>
-              </div>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#8A5300' }} className="tnum">
-                  {waitingItems.length}
-                </div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--w2-muted)' }}>Waiting</div>
-              </div>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#B71C1C' }} className="tnum">
-                  {rejectedItems.length}
-                </div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--w2-muted)' }}>Rejected</div>
-              </div>
-            </div>
-
-            {/* Active Sourcing Items */}
-            <div className="w2-section-hd">
-              <span>Items to source ({activeSourcingItems.length})</span>
-              <button
-                type="button"
-                onClick={() => setShowAddItemModal(true)}
+              <div
                 style={{
-                  border: 'none',
-                  background: '#EFF4FB',
-                  color: '#0C4DA2',
-                  borderRadius: 8,
-                  padding: '5px 10px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13,
+                  color: '#5B6578',
+                  marginTop: 10,
                 }}
               >
-                + Add item
-              </button>
+                <span>Your go-live time</span>
+                <span style={{ color: '#14213D', fontWeight: 600 }}>
+                  {formatClock(new Date(nowMs).toISOString())}
+                </span>
+              </div>
+              <div style={{ height: 1, background: '#EDF0F5', margin: '14px 0' }} />
+              <div style={{ fontSize: 12, color: '#5B6578' }}>Your {durationHours}-hour window</div>
+              <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }} className="tnum">
+                {formatClock(new Date(nowMs).toISOString())} – {formatClock(previewEnd.toISOString())}
+              </div>
             </div>
 
-            {activeSourcingItems.length === 0 ? (
-              <div className="w2-card" style={{ textAlign: 'center', color: 'var(--w2-muted)', fontSize: 13 }}>
-                All items in this list have been accepted! Review payments below.
+            {previewLateMins > 0 && (
+              <div
+                style={{
+                  background: '#FFF4E5',
+                  border: '1px solid #F5D9A8',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  color: '#5D3A00',
+                }}
+              >
+                <b>You are {previewLateMins} minutes late.</b> This delay is recorded. Your window
+                moves to {formatClock(new Date(nowMs).toISOString())} –{' '}
+                {formatClock(previewEnd.toISOString())} so the customer still gets {durationHours} full
+                hours.
               </div>
-            ) : (
-              activeSourcingItems.map((item) => {
-                const isRej = item.status === 'needs_options';
-                const isWait = item.status === 'options_ready';
-                return (
-                  <div
-                    key={item.id}
-                    className={`w2-card ${isRej ? 'rejected' : ''}`}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => handleOpenItem(item)}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>{item.name}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                          Qty {item.qty} · ₹{item.estMin} – ₹{item.estMax}
-                        </div>
-                      </div>
-                      <span
-                        className={`w2-pill ${
-                          isRej ? 'w2-pill-red' : isWait ? 'w2-pill-amber' : 'w2-pill-neutral'
-                        }`}
-                      >
-                        {isRej
-                          ? 'Rejected'
-                          : isWait
-                          ? `Waiting · ${item.options?.length || 0}`
-                          : 'Tap to add photos'}
-                      </span>
-                    </div>
-                    {isRej && item.rejectionReason && (
-                      <div style={{ marginTop: 8, fontSize: 12.5, color: '#B71C1C', fontWeight: 600 }}>
-                        “{item.rejectionReason}”
-                      </div>
-                    )}
-                    <div style={{ marginTop: 8, fontSize: 12, color: '#0C4DA2', fontWeight: 700 }}>
-                      {isRej
-                        ? 'Source a new replacement item →'
-                        : isWait
-                        ? 'View sent colours / add more photos →'
-                        : 'Upload photos & colour options →'}
-                    </div>
-                  </div>
-                );
-              })
             )}
 
-            {/* Accepted by Customer Section at Bottom (Core Redesign Requirement) */}
-            <div className="w2-section-hd" style={{ marginTop: 18 }}>
-              <span style={{ color: '#1B5E20' }}>Accepted by Customer ({acceptedItems.length})</span>
-              {acceptedItems.length > 0 && (
+            <div className="w2-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>Share live location</div>
+                  <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+                    Customer and Visasra Ops can see where you are until the slot ends.
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setSubScreen('payments')}
+                  onClick={() => setShareLocationOnGoLive((v) => !v)}
                   style={{
-                    border: 'none',
-                    background: '#E8F5E9',
-                    color: '#1B5E20',
-                    borderRadius: 8,
-                    padding: '5px 10px',
-                    fontSize: 12,
-                    fontWeight: 700,
+                    width: 44,
+                    height: 26,
+                    borderRadius: 999,
+                    border: 0,
+                    background: shareLocationOnGoLive ? '#2E7D32' : '#CBD5E1',
+                    position: 'relative',
+                    flex: 'none',
                     cursor: 'pointer',
                   }}
+                  aria-label="Share live location"
                 >
-                  Open Payments →
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 3,
+                      right: shareLocationOnGoLive ? 3 : 'auto',
+                      left: shareLocationOnGoLive ? 'auto' : 3,
+                      width: 20,
+                      height: 20,
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                    }}
+                  />
                 </button>
-              )}
+              </div>
             </div>
 
-            {acceptedItems.length === 0 ? (
-              <div className="w2-card" style={{ fontSize: 13, color: 'var(--w2-muted)' }}>
-                Accepted items will appear here at the bottom as soon as the customer approves them in real time.
+            <div className="w2-card" style={{ fontSize: 13, lineHeight: 1.6, color: '#5B6578' }}>
+              {isPremium && session.storeName ? (
+                <>
+                  Confirm you are inside <b style={{ color: '#14213D' }}>{session.storeName}</b>. Going
+                  live from another place is not allowed for a premium slot.
+                </>
+              ) : (
+                <>
+                  Confirm you are inside a shop and ready to photograph options for the customer.
+                </>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ------------------------------------------------------------
+            06 · LIVE SLOT
+        ------------------------------------------------------------ */}
+        {subScreen === 'live' && (
+          <>
+            <div className="w2-hero-card" style={{ padding: 16 }}>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>Time left in your window</div>
+              <div
+                style={{ fontSize: 30, fontWeight: 700, marginTop: 2 }}
+                className="tnum"
+              >
+                {countdown.label}
               </div>
-            ) : (
-              acceptedItems.map((item) => {
-                const approvedOpt = item.options?.find((o) => o.status === 'approved');
-                const optImgs = approvedOpt ? getOptionImages(approvedOpt) : [];
-                const paid = item.shopPaymentStatus === 'paid';
-                const qrSent = item.shopPaymentStatus === 'qr_uploaded';
-                const collected = Boolean(item.collectedAt) || item.status === 'purchased';
-                return (
-                  <div
-                    key={item.id}
-                    className={`w2-card ${collected || paid ? 'accepted' : 'waiting-admin'}`}
-                    style={{ cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center' }}
-                    onClick={() => handleOpenItem(item)}
-                  >
-                    {optImgs[0] ? (
+              <div
+                onClick={async () => {
+                  const next = session.locationSharingEnabled === false;
+                  await onExecAction({
+                    action: 'toggle_slot_location',
+                    slotKey: session.slotKey,
+                    enabled: next,
+                  });
+                  await onRefresh();
+                  showToast(next ? 'Location sharing on' : 'Location sharing paused');
+                }}
+                style={{ fontSize: 12, opacity: 0.85, marginTop: 4, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: 'rgba(255,255,255,0.4)' }}
+              >
+                Ends {formatClock(session.windowEndsAt)} · location sharing{' '}
+                {session.locationSharingEnabled !== false ? 'on' : 'paused'}
+                {(session.lateMinutes || 0) > 0 ? ` · +${session.lateMinutes}m late` : ''}
+              </div>
+            </div>
+
+            {/* 3-Column Summary Strip */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+              <div className="w2-card" style={{ padding: 10, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#1B5E20' }} className="tnum">
+                  {acceptedItems.length}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Accepted</div>
+              </div>
+              <div className="w2-card" style={{ padding: 10, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#0C4DA2' }} className="tnum">
+                  {waitingItems.length}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Waiting</div>
+              </div>
+              <div className="w2-card" style={{ padding: 10, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#B71C1C' }} className="tnum">
+                  {rejectedItems.length}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Rejected</div>
+              </div>
+            </div>
+
+            <div className="w2-section-hd">Items</div>
+
+            {/* Sourcing / Waiting / Rejected Cards */}
+            {activeSourcingItems.map((item) => {
+              const isRej = item.status === 'needs_options';
+              const isWait = item.status === 'options_ready';
+              return (
+                <div
+                  key={item.id}
+                  className={`w2-card ${isRej ? 'rejected' : ''}`}
+                  style={{ padding: 14, cursor: 'pointer' }}
+                  onClick={() => handleOpenItem(item)}
+                >
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    {item.image ? (
                       <img
-                        src={optImgs[0]}
-                        alt={item.name}
-                        style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
+                        src={item.image}
+                        alt=""
+                        style={{ width: 46, height: 46, borderRadius: 12, objectFit: 'cover', flex: 'none' }}
                       />
                     ) : (
-                      <div style={{ width: 52, height: 52, borderRadius: 10, background: '#DCFCE7', flexShrink: 0 }} />
+                      <div style={{ width: 46, height: 46, borderRadius: 12, background: '#EDF0F5', flex: 'none' }} />
                     )}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14.5 }}>{item.name}</div>
-                      <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                        {approvedOpt?.colorName ? `${approvedOpt.colorName} · ` : ''}
-                        <b>₹{item.approvedAmount || approvedOpt?.price || item.estMax}</b>
-                      </div>
-                      <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <span
-                          className={`w2-pill ${
-                            collected
-                              ? 'w2-pill-green'
-                              : paid
-                              ? 'w2-pill-green'
-                              : qrSent
-                              ? 'w2-pill-amber'
-                              : 'w2-pill-blue'
-                          }`}
-                        >
-                          {collected
-                            ? 'Collected for Dark Store'
-                            : paid
-                            ? 'Admin Paid · Collect now'
-                            : qrSent
-                            ? 'QR Sent · Waiting Admin'
-                            : 'Tap to Send Shop QR →'}
-                        </span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>{item.name}</div>
+                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                        {isWait
+                          ? `${item.options.length} colours sent · ₹${item.estMin.toLocaleString('en-IN')} – ₹${item.estMax.toLocaleString('en-IN')}`
+                          : `Qty ${item.qty} · Budget ₹${item.estMax.toLocaleString('en-IN')}`}
                       </div>
                     </div>
+                    <span
+                      className={`w2-pill ${
+                        isRej ? 'w2-pill-red' : isWait ? 'w2-pill-blue' : 'w2-pill-neutral'
+                      }`}
+                    >
+                      {isRej ? 'Rejected' : isWait ? 'Waiting' : 'Sourcing'}
+                    </span>
                   </div>
-                );
-              })
+
+                  {isWait && (
+                    <div style={{ marginTop: 10, fontSize: 12, color: '#5B6578' }}>
+                      Customer will accept or reject. You can keep shopping.
+                    </div>
+                  )}
+
+                  {isRej && (
+                    <button
+                      type="button"
+                      className="w2-btn w2-btn-dark"
+                      style={{ marginTop: 12, borderRadius: 12, padding: 11, fontSize: 14 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenItem(item);
+                      }}
+                    >
+                      Source a new item
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Accepted by Customer Section at Bottom */}
+            {acceptedItems.length > 0 && (
+              <>
+                <div className="w2-section-hd" style={{ color: '#1B5E20' }}>
+                  Accepted by Customer
+                </div>
+                {acceptedItems.map((item) => {
+                  const approvedOpt = item.options?.find((o) => o.status === 'approved');
+                  const thumb = approvedOpt ? getOptionImages(approvedOpt)[0] : item.image;
+                  const amt = item.shopPaymentAmount || item.approvedAmount || approvedOpt?.price || item.estMax;
+                  const isPaid = item.shopPaymentStatus === 'paid';
+                  const isSent = item.shopPaymentStatus === 'qr_uploaded';
+                  const isCollected = Boolean(item.collectedAt) || item.status === 'purchased';
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="w2-card accepted"
+                      style={{ padding: 14, cursor: 'pointer' }}
+                      onClick={() => handleOpenItem(item)}
+                    >
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt=""
+                            style={{ width: 46, height: 46, borderRadius: 12, objectFit: 'cover', flex: 'none' }}
+                          />
+                        ) : (
+                          <div style={{ width: 46, height: 46, borderRadius: 12, background: '#EDF0F5', flex: 'none' }} />
+                        )}
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 14, fontWeight: 600 }}>{item.name}</div>
+                          <div style={{ fontSize: 12, color: '#5B6578' }}>
+                            {approvedOpt?.colorName ? `${approvedOpt.colorName} · ` : ''}₹
+                            {amt.toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                        <span className="w2-pill w2-pill-green">
+                          {isCollected ? 'Collected' : 'Accepted'}
+                        </span>
+                      </div>
+
+                      {!isSent && !isPaid && !isCollected ? (
+                        <button
+                          type="button"
+                          className="w2-btn w2-btn-green"
+                          style={{ marginTop: 12, borderRadius: 12, padding: 11, fontSize: 14 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveItemId(item.id);
+                            setSubScreen('accept-qr');
+                          }}
+                        >
+                          Send QR and price to admin
+                        </button>
+                      ) : !isCollected ? (
+                        <button
+                          type="button"
+                          className={`w2-btn ${isPaid ? 'w2-btn-green' : 'w2-btn-outline-blue'}`}
+                          style={{ marginTop: 12, borderRadius: 12, padding: 11, fontSize: 14 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveItemId(item.id);
+                            setSubScreen('payments');
+                          }}
+                        >
+                          {isPaid ? 'Admin paid · Open Payments' : 'QR sent · Check Payments'}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </>
             )}
 
-            {/* Add Item Inline Modal */}
+            {/* Add Item Modal */}
             {showAddItemModal && (
               <div
                 style={{
                   position: 'fixed',
                   inset: 0,
-                  background: 'rgba(15, 23, 42, 0.5)',
+                  background: 'rgba(20, 33, 61, 0.45)',
                   zIndex: 60,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: 16,
+                  padding: 18,
                 }}
               >
-                <div className="w2-card" style={{ width: '100%', maxWidth: 400, margin: 0 }}>
-                  <h3 style={{ margin: '0 0 10px', fontSize: 17 }}>Add Item to Slot</h3>
-                  <label className="fl">Item Name *</label>
+                <div className="w2-card" style={{ width: '100%', maxWidth: 370 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 12 }}>Add item</div>
                   <input
-                    className="kin"
+                    className="w2-input"
                     value={newItemName}
                     onChange={(e) => setNewItemName(e.target.value)}
-                    placeholder="e.g. Matching Bangles Set"
+                    placeholder="Item name"
                   />
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
-                    <div>
-                      <label className="fl">Qty</label>
-                      <input
-                        className="kin"
-                        type="number"
-                        value={newItemQty}
-                        onChange={(e) => setNewItemQty(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className="fl">Est. Price ₹</label>
-                      <input
-                        className="kin"
-                        type="number"
-                        value={newItemMaxPrice}
-                        onChange={(e) => setNewItemMaxPrice(e.target.value)}
-                        placeholder="1500"
-                      />
-                    </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+                    <input
+                      className="w2-input"
+                      type="number"
+                      value={newItemQty}
+                      onChange={(e) => setNewItemQty(e.target.value)}
+                      placeholder="Qty"
+                    />
+                    <input
+                      className="w2-input"
+                      type="number"
+                      value={newItemMaxPrice}
+                      onChange={(e) => setNewItemMaxPrice(e.target.value)}
+                      placeholder="Budget ₹"
+                    />
                   </div>
-                  <label className="fl" style={{ marginTop: 8 }}>Note</label>
                   <input
-                    className="kin"
+                    className="w2-input"
+                    style={{ marginTop: 10 }}
                     value={newItemNote}
                     onChange={(e) => setNewItemNote(e.target.value)}
-                    placeholder="Customer requested on call / in-store"
+                    placeholder="Note (optional)"
                   />
                   <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
                     <button
                       type="button"
-                      className="w2-btn w2-btn-muted"
-                      style={{ flex: 1 }}
+                      className="w2-btn w2-btn-outline"
+                      style={{ flex: 1, padding: 11, fontSize: 14 }}
                       onClick={() => setShowAddItemModal(false)}
                     >
                       Cancel
@@ -1098,7 +1274,7 @@ export default function WorkerSlotFlow({
                     <button
                       type="button"
                       className="w2-btn w2-btn-primary"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, padding: 11, fontSize: 14 }}
                       onClick={async () => {
                         if (!newItemName.trim()) {
                           showToast('Enter item name');
@@ -1119,11 +1295,11 @@ export default function WorkerSlotFlow({
                           setNewItemName('');
                           setNewItemNote('');
                           await onRefresh();
-                          showToast('Item added to slot');
+                          showToast('Item added');
                         }
                       }}
                     >
-                      Add Item
+                      Add
                     </button>
                   </div>
                 </div>
@@ -1132,73 +1308,44 @@ export default function WorkerSlotFlow({
           </>
         )}
 
-        {/* ============================================================
-            07 · ADD ITEM & COLOUR OPTIONS (REPEATABLE N TIMES)
-        ============================================================ */}
+        {/* ------------------------------------------------------------
+            07 · ADD ITEM AND OPTIONS (REPEATABLE N TIMES)
+        ------------------------------------------------------------ */}
         {subScreen === 'item-add' && activeItem && (
           <>
             <div className="w2-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--w2-muted)', fontWeight: 600 }}>CUSTOMER REQUEST</div>
-                  <div style={{ fontSize: 16, fontWeight: 700 }}>{activeItem.name}</div>
-                  <div style={{ fontSize: 12.5, color: 'var(--w2-muted)' }}>
-                    Qty {activeItem.qty} · Budget ₹{activeItem.estMin} – ₹{activeItem.estMax}
-                  </div>
-                </div>
-                {activeItem.options.length > 0 && (
-                  <button
-                    type="button"
-                    className="w2-btn w2-btn-outline w2-btn-sm"
-                    onClick={() => setSubScreen('waiting')}
-                  >
-                    Waiting view ({activeItem.options.length})
-                  </button>
-                )}
-              </div>
-              {activeItem.notes && (
-                <div style={{ marginTop: 8, fontSize: 12.5, color: '#8A5300', background: '#FFF4E5', padding: 8, borderRadius: 8 }}>
-                  {activeItem.notes}
-                </div>
-              )}
-            </div>
-
-            {/* 4-Photo Upload Grid */}
-            <div className="w2-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <span style={{ fontWeight: 700, fontSize: 14 }}>Photos · {compPhotos.length} of 4</span>
-                <span style={{ fontSize: 12, color: 'var(--w2-muted)' }}>
-                  {uploadingDoc?.startsWith('opt_photo') ? 'Uploading...' : 'Up to 4 per colour'}
-                </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 600 }}>
+                <span>Photos</span>
+                <span style={{ color: '#5B6578', fontWeight: 500 }}>{compPhotos.length} of 4</span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                {[0, 1, 2, 3].map((slotIdx) => {
-                  const url = compPhotos[slotIdx];
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginTop: 12 }}>
+                {[0, 1, 2, 3].map((idx) => {
+                  const url = compPhotos[idx];
                   if (url) {
                     return (
-                      <div key={slotIdx} style={{ position: 'relative', aspectRatio: '1 / 1' }}>
+                      <div key={idx} style={{ position: 'relative', aspectRatio: '1' }}>
                         <img
                           src={url}
-                          alt={`Option ${slotIdx + 1}`}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, border: '1px solid #E3E7EE' }}
+                          alt=""
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 12 }}
                         />
                         <button
                           type="button"
-                          onClick={() => setCompPhotos((prev) => prev.filter((_, i) => i !== slotIdx))}
+                          onClick={() => setCompPhotos((prev) => prev.filter((_, i) => i !== idx))}
                           style={{
                             position: 'absolute',
                             top: -6,
                             right: -6,
-                            width: 22,
-                            height: 22,
+                            width: 20,
+                            height: 20,
                             borderRadius: '50%',
-                            border: 'none',
-                            background: '#111827',
-                            color: '#fff',
+                            border: 0,
+                            background: '#14213D',
+                            color: '#FFFFFF',
                             fontSize: 12,
-                            fontWeight: 700,
                             cursor: 'pointer',
+                            lineHeight: 1,
                           }}
                         >
                           ×
@@ -1208,19 +1355,20 @@ export default function WorkerSlotFlow({
                   }
                   return (
                     <button
-                      key={slotIdx}
+                      key={idx}
                       type="button"
                       onClick={() => photoInputRef.current?.click()}
                       style={{
-                        aspectRatio: '1 / 1',
-                        borderRadius: 10,
-                        border: '1.5px dashed #CBD5E1',
-                        background: '#F8FAFC',
-                        color: '#64748B',
-                        fontSize: 18,
-                        cursor: 'pointer',
+                        aspectRatio: '1',
+                        borderRadius: 12,
+                        border: '1.5px dashed #9AA6B8',
+                        background: '#FFFFFF',
                         display: 'grid',
                         placeItems: 'center',
+                        color: '#0C4DA2',
+                        fontSize: 22,
+                        fontWeight: 500,
+                        cursor: 'pointer',
                       }}
                     >
                       +
@@ -1229,13 +1377,117 @@ export default function WorkerSlotFlow({
                 })}
               </div>
 
-              {/* Colour & Price */}
-              <div style={{ marginTop: 14 }}>
-                <label className="fl">Colour Name &amp; Swatch</label>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                  {COLOUR_SWATCHES.map((sw) => {
-                    const active = compColorHex === sw.hex;
-                    return (
+              <div style={{ fontSize: 12, color: '#5B6578', marginTop: 10 }}>
+                {uploadingDoc?.startsWith('opt_photo')
+                  ? 'Uploading photo...'
+                  : 'Show the item, its label and the price tag. Up to 4 photos.'}
+              </div>
+            </div>
+
+            {/* Colour options Card */}
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600 }}>Colour options</div>
+              <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+                Add each colour you find. Customer picks one.
+              </div>
+
+              {activeItem.options.map((opt) => {
+                const imgs = getOptionImages(opt);
+                return (
+                  <div
+                    key={opt.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      marginTop: 14,
+                      paddingBottom: 12,
+                      borderBottom: '1px solid #EDF0F5',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        background: opt.colorHex || '#B5813A',
+                        border: '2px solid #FFFFFF',
+                        boxShadow: '0 0 0 1px #D5DEEE',
+                        flex: 'none',
+                      }}
+                    />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>{opt.colorName || 'Option'}</div>
+                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                        {imgs.length} {imgs.length === 1 ? 'photo' : 'photos'} · ₹
+                        {opt.price.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingOptionId(opt.id);
+                        setCompPhotos(imgs.slice(0, 4));
+                        setCompColorName(opt.colorName || 'Default');
+                        setCompColorHex(opt.colorHex || '#B5813A');
+                        setCompPrice(String(opt.price));
+                        setCompDesc(opt.description || '');
+                        setComposerOpen(true);
+                      }}
+                      style={{
+                        border: 0,
+                        background: 'none',
+                        fontSize: 12,
+                        color: '#0C4DA2',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                );
+              })}
+
+              {!composerOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingOptionId(null);
+                    setCompPhotos([]);
+                    setComposerOpen(true);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    marginTop: 12,
+                    border: 0,
+                    background: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    width: '100%',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      border: '1.5px dashed #9AA6B8',
+                      flex: 'none',
+                    }}
+                  />
+                  <div style={{ flex: 1, fontSize: 14, color: '#0C4DA2', fontWeight: 600 }}>
+                    Add another colour
+                  </div>
+                </button>
+              ) : (
+                <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #EDF0F5' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                    {COLOUR_SWATCHES.map((sw) => (
                       <button
                         key={sw.hex}
                         type="button"
@@ -1245,235 +1497,205 @@ export default function WorkerSlotFlow({
                         }}
                         title={sw.name}
                         style={{
-                          width: 28,
-                          height: 28,
+                          width: 26,
+                          height: 26,
                           borderRadius: '50%',
                           background: sw.hex,
-                          border: active ? '2.5px solid #0C4DA2' : '1.5px solid #CBD5E1',
+                          border: compColorHex === sw.hex ? '2px solid #0C4DA2' : '2px solid #FFFFFF',
+                          boxShadow: '0 0 0 1px #D5DEEE',
                           cursor: 'pointer',
                         }}
                       />
-                    );
-                  })}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 8 }}>
-                  <input
-                    className="kin"
-                    value={compColorName}
-                    onChange={(e) => setCompColorName(e.target.value)}
-                    placeholder="Colour name"
-                  />
-                  <input
-                    className="kin"
-                    type="number"
-                    value={compPrice}
-                    onChange={(e) => setCompPrice(e.target.value)}
-                    placeholder="Price ₹"
-                  />
-                </div>
-                <input
-                  className="kin"
-                  style={{ marginTop: 8 }}
-                  value={compDesc}
-                  onChange={(e) => setCompDesc(e.target.value)}
-                  placeholder="Material / fabric / size detail (optional)"
-                />
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                  {editingOptionId && (
-                    <button
-                      type="button"
-                      className="w2-btn w2-btn-muted w2-btn-sm"
-                      onClick={() => {
-                        setEditingOptionId(null);
-                        setCompPhotos([]);
-                        setCompDesc('');
-                      }}
-                    >
-                      Cancel Edit
-                    </button>
-                  )}
+                    ))}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 8 }}>
+                    <input
+                      className="w2-input"
+                      value={compColorName}
+                      onChange={(e) => setCompColorName(e.target.value)}
+                      placeholder="Colour name"
+                    />
+                    <input
+                      className="w2-input"
+                      type="number"
+                      value={compPrice}
+                      onChange={(e) => setCompPrice(e.target.value)}
+                      placeholder="Price ₹"
+                    />
+                  </div>
                   <button
                     type="button"
-                    className="w2-btn w2-btn-outline"
-                    style={{ flex: 1 }}
+                    className="w2-btn w2-btn-outline-blue"
+                    style={{ marginTop: 10, padding: 10, fontSize: 13.5 }}
                     disabled={busy}
                     onClick={handleSaveColourOption}
                   >
-                    {editingOptionId ? 'Update Colour Option' : '+ Add colour to item'}
+                    {editingOptionId ? 'Save colour changes' : 'Save colour option'}
                   </button>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Existing / Added Colours on this item (unlimited) */}
-            {activeItem.options.length > 0 && (
-              <>
-                <div className="w2-section-hd">
-                  <span>Added colour options ({activeItem.options.length})</span>
-                </div>
-                {activeItem.options.map((opt) => {
-                  const imgs = getOptionImages(opt);
-                  return (
-                    <div key={opt.id} className="w2-card" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                      {imgs[0] && (
-                        <img
-                          src={imgs[0]}
-                          alt={opt.colorName || 'Option'}
-                          style={{ width: 50, height: 50, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
-                        />
-                      )}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {opt.colorHex && (
-                            <span
-                              style={{
-                                width: 12,
-                                height: 12,
-                                borderRadius: '50%',
-                                background: opt.colorHex,
-                                border: '1px solid #CBD5E1',
-                                flexShrink: 0,
-                              }}
-                            />
-                          )}
-                          <b style={{ fontSize: 14 }}>{opt.colorName || 'Option'}</b>
-                          <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0C4DA2' }}>₹{opt.price}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--w2-muted)', marginTop: 2 }}>
-                          {imgs.length} photo(s) · {opt.status}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="w2-btn w2-btn-muted w2-btn-sm"
-                        onClick={() => {
-                          setEditingOptionId(opt.id);
-                          setCompPhotos(imgs.slice(0, 4));
-                          setCompColorName(opt.colorName || 'Default');
-                          setCompColorHex(opt.colorHex || '#C62828');
-                          setCompPrice(String(opt.price));
-                          setCompDesc(opt.description || '');
-                        }}
-                      >
-                        Edit
-                      </button>
-                    </div>
-                  );
-                })}
-              </>
-            )}
-
-            {/* Note for Customer */}
             <div className="w2-card">
-              <label className="fl">Note for customer</label>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Note for customer</div>
               <textarea
-                className="kin"
+                className="w2-input"
                 rows={2}
                 value={workerNoteInput}
                 onChange={(e) => setWorkerNoteInput(e.target.value)}
-                placeholder="e.g. Shopkeeper says pure silk border, 2 pieces left in stock"
+                placeholder="Brass is the closest to your photo. Copper is lighter."
               />
             </div>
           </>
         )}
 
-        {/* ============================================================
+        {/* ------------------------------------------------------------
             08 · WAITING FOR CUSTOMER
-        ============================================================ */}
+        ------------------------------------------------------------ */}
         {subScreen === 'waiting' && activeItem && (
           <>
-            <div className="w2-card" style={{ background: '#FFFBEB', borderColor: '#FDE68A' }}>
-              <span className="w2-pill w2-pill-amber">Sent to customer</span>
-              <h3 style={{ margin: '8px 0 4px', fontSize: 16 }}>Waiting for {session.user?.name || 'Customer'}</h3>
-              <p style={{ margin: 0, fontSize: 12.5, color: '#78350F', lineHeight: 1.45 }}>
-                You can leave this screen and work on other items. When the customer accepts or rejects, you’ll see it live on your slot screen.
-              </p>
-
-              {/* 3-Step Timeline */}
-              <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#1B5E20' }}>
-                  <span>✓</span> <span>1. Photos &amp; colour options sent</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#8A5300' }}>
-                  <span>●</span> <span>2. Customer reviewing options in app</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--w2-muted)' }}>
-                  <span>○</span> <span>3. Accepted → Upload Shop QR to Admin</span>
-                </div>
-              </div>
-            </div>
-
-            {activeItem.workerNote && (
-              <div className="w2-card">
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--w2-muted)' }}>YOUR NOTE TO CUSTOMER</div>
-                <div style={{ fontSize: 13.5, marginTop: 4 }}>{activeItem.workerNote}</div>
-              </div>
-            )}
-
-            <div className="w2-section-hd">
-              <span>Sent colour options ({activeItem.options.length})</span>
-            </div>
-
-            {activeItem.options.map((opt) => {
-              const imgs = getOptionImages(opt);
-              return (
-                <div key={opt.id} className="w2-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {opt.colorHex && (
-                        <span
-                          style={{
-                            width: 14,
-                            height: 14,
-                            borderRadius: '50%',
-                            background: opt.colorHex,
-                            border: '1px solid #CBD5E1',
-                          }}
-                        />
-                      )}
-                      <b>{opt.colorName || 'Option'}</b>
-                    </div>
-                    <b style={{ color: '#0C4DA2' }}>₹{opt.price}</b>
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 14 }}>Progress</div>
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      background: '#2E7D32',
+                      color: '#FFFFFF',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    ✓
                   </div>
-                  <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
-                    {imgs.map((u, idx) => (
+                  <div style={{ width: 2, flex: 1, background: '#2E7D32', minHeight: 26 }} />
+                </div>
+                <div style={{ paddingBottom: 16 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>Sent to customer</div>
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>
+                    {activeItem.options[0]?.createdAt ? formatClock(activeItem.options[0].createdAt) : 'Just now'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      border: '2px solid #0C4DA2',
+                      background: '#FFFFFF',
+                      flex: 'none',
+                    }}
+                  />
+                  <div style={{ width: 2, flex: 1, background: '#E3E7EE', minHeight: 26 }} />
+                </div>
+                <div style={{ paddingBottom: 16 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#0C4DA2' }}>
+                    Customer decision
+                  </div>
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>Accept or reject this item</div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      border: '2px solid #C8CFDB',
+                      background: '#FFFFFF',
+                      flex: 'none',
+                    }}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: '#5B6578' }}>
+                    Buy and send shop QR
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="w2-section-hd">Colours sent to customer</div>
+            <div className="w2-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {activeItem.options.map((opt, idx) => {
+                const imgs = getOptionImages(opt);
+                return (
+                  <div
+                    key={opt.id}
+                    style={{
+                      display: 'flex',
+                      gap: 12,
+                      alignItems: 'center',
+                      borderTop: idx === 0 ? 'none' : '1px solid #EDF0F5',
+                      paddingTop: idx === 0 ? 0 : 12,
+                    }}
+                  >
+                    {imgs[0] ? (
                       <img
-                        key={idx}
-                        src={u}
+                        src={imgs[0]}
                         alt=""
-                        style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                        style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover', flex: 'none' }}
                       />
-                    ))}
+                    ) : (
+                      <div style={{ width: 44, height: 44, borderRadius: 12, background: '#CFD7E3', flex: 'none' }} />
+                    )}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>{opt.colorName || 'Option'}</div>
+                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                        ₹{opt.price.toLocaleString('en-IN')} · {imgs.length}{' '}
+                        {imgs.length === 1 ? 'photo' : 'photos'}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            <div style={{ fontSize: 13, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+              You do not need to wait here. Keep shopping, and this item will update when the customer replies.
+            </div>
           </>
         )}
 
-        {/* ============================================================
+        {/* ------------------------------------------------------------
             09 · REJECTED, SOURCE NEW
-        ============================================================ */}
+        ------------------------------------------------------------ */}
         {subScreen === 'rejected' && activeItem && (
           <>
             <div className="w2-card rejected">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="w2-pill w2-pill-red">Rejected by customer</span>
-                {activeItem.rejectedAt && (
-                  <span style={{ fontSize: 11.5, color: '#B71C1C', fontWeight: 600 }}>
-                    {formatClock(activeItem.rejectedAt)}
-                  </span>
-                )}
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#B71C1C' }}>
+                Customer rejected this item
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#B71C1C', marginTop: 8 }}>
+              <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 8, color: '#14213D' }}>
                 “{activeItem.rejectionReason || 'Customer requested a different option'}”
+              </div>
+              <div style={{ fontSize: 12, color: '#5B6578', marginTop: 8 }}>
+                {activeItem.rejectedAt ? `Rejected ${formatClock(activeItem.rejectedAt)}` : 'Rejected'}
               </div>
             </div>
 
-            {/* Previous 4-tile photos */}
             <div className="w2-card">
-              <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Previous photos sent</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>What happens next</div>
+              <div style={{ fontSize: 13, color: '#5B6578', lineHeight: 1.6 }}>
+                Find a replacement that matches the note. Send new photos to the customer. The rejected
+                item stays in your history for admin to see.
+              </div>
+            </div>
+
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Previous photos</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8 }}>
                 {activeItem.options
                   .flatMap((o) => getOptionImages(o))
                   .slice(0, 4)
@@ -1482,61 +1704,68 @@ export default function WorkerSlotFlow({
                       key={idx}
                       src={url}
                       alt=""
-                      style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }}
+                      style={{ width: '100%', aspectRatio: '1', borderRadius: 12, objectFit: 'cover' }}
                     />
                   ))}
               </div>
             </div>
 
-            {/* Replacement Input */}
             <div className="w2-card">
-              <label className="fl">New replacement item name</label>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Replacement item</div>
+              <div style={{ fontSize: 13, color: '#5B6578', marginBottom: 12 }}>
+                Choose what you bought instead. This will become a new item in the slot.
+              </div>
               <input
-                className="kin"
+                className="w2-input"
                 value={replacementName}
                 onChange={(e) => setReplacementName(e.target.value)}
-                placeholder="e.g. Floral Pastel Saree (New)"
+                placeholder="Replacement item name"
               />
-              <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--w2-muted)' }}>
-                This keeps the rejected item in slot history and opens a fresh item so you can upload new photos cleanly.
-              </p>
             </div>
           </>
         )}
 
-        {/* ============================================================
+        {/* ------------------------------------------------------------
             10 · ACCEPTED, SEND QR TO ADMIN
-        ============================================================ */}
+        ------------------------------------------------------------ */}
         {subScreen === 'accept-qr' && activeItem && (
           <>
-            <div className="w2-card accepted">
-              <span className="w2-pill w2-pill-green">Customer accepted!</span>
-              <h3 style={{ margin: '8px 0 2px', fontSize: 16 }}>{activeItem.name}</h3>
-              <div style={{ fontSize: 13, color: '#1B5E20', fontWeight: 600 }}>
-                Approved at ₹{activeItem.approvedAmount || qrAmountInput || activeItem.estMax}
-              </div>
+            <div
+              style={{
+                background: '#E8F5E9',
+                border: '1px solid #C8E6C9',
+                borderRadius: 14,
+                padding: 14,
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: '#1B5E20',
+              }}
+            >
+              <b>Customer accepted.</b> Send this item&apos;s shop QR and price to admin. Do not pay
+              the shop yourself.
             </div>
 
             <div className="w2-card">
-              <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>
-                Shop Owner Counter UPI QR
-              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Shop QR for this item</div>
               {qrUploadUrl ? (
-                <div style={{ textAlign: 'center', marginBottom: 12 }}>
+                <div
+                  onClick={() => qrInputRef.current?.click()}
+                  style={{
+                    height: 170,
+                    border: '1.5px dashed #9AA6B8',
+                    borderRadius: 14,
+                    display: 'grid',
+                    placeItems: 'center',
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    background: '#FAFBFD',
+                  }}
+                >
                   <img
                     src={qrUploadUrl}
                     alt="Shop QR"
-                    style={{ maxWidth: 190, maxHeight: 190, borderRadius: 12, border: '1px solid #E3E7EE' }}
+                    style={{ maxHeight: 156, maxWidth: '100%', objectFit: 'contain' }}
                   />
-                  <div style={{ marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="w2-btn w2-btn-muted w2-btn-sm"
-                      onClick={() => qrInputRef.current?.click()}
-                    >
-                      Replace QR photo
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <button
@@ -1544,316 +1773,599 @@ export default function WorkerSlotFlow({
                   onClick={() => qrInputRef.current?.click()}
                   style={{
                     width: '100%',
-                    padding: '22px 12px',
-                    borderRadius: 12,
-                    border: '1.5px dashed #0C4DA2',
-                    background: '#EFF4FB',
+                    height: 170,
+                    border: '1.5px dashed #9AA6B8',
+                    borderRadius: 14,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
                     color: '#0C4DA2',
-                    fontWeight: 700,
-                    fontSize: 13.5,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    background: '#FAFBFD',
                     cursor: 'pointer',
-                    marginBottom: 12,
                   }}
                 >
-                  {uploadingDoc === 'shop_qr' ? 'Uploading Shop QR...' : '📷 Tap to photograph Shop Owner Counter QR'}
+                  <svg
+                    width="34"
+                    height="34"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                    <path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 19h3" />
+                  </svg>
+                  {uploadingDoc === 'shop_qr' ? 'Uploading QR...' : 'Scan or upload the shop QR'}
                 </button>
               )}
 
-              <label className="fl">Exact Counter Amount to Pay (₹)</label>
+              <div style={{ fontSize: 12, color: '#5B6578', marginTop: 10 }}>
+                Use the QR printed at the shop counter for this item. Not your own QR.
+              </div>
+
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#5B6578', marginTop: 16 }}>
+                Price to pay the shop (₹)
+              </div>
               <input
-                className="kin"
                 type="number"
+                className="w2-input tnum"
+                style={{ fontSize: 20, fontWeight: 700, marginTop: 6 }}
                 value={qrAmountInput}
                 onChange={(e) => setQrAmountInput(e.target.value)}
-                placeholder="Enter exact bill amount"
+                placeholder="1850"
               />
+            </div>
 
-              <div style={{ marginTop: 12, padding: 10, borderRadius: 10, background: '#F6F7FA', fontSize: 12, color: 'var(--w2-muted)', lineHeight: 1.5 }}>
-                <b>Next:</b> 1. Send QR to Visasra Admin → 2. Admin pays shopkeeper directly → 3. Collect item &amp; store bill.
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 14 }}>What happens next</div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    background: '#0C4DA2',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
+                  }}
+                >
+                  1
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>Send QR and price to admin</div>
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>You are here</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    border: '1.5px solid #C8CFDB',
+                    color: '#5B6578',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
+                  }}
+                >
+                  2
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#5B6578' }}>
+                    Admin pays the shop
+                  </div>
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>Shown on the item and in Payments</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    border: '1.5px solid #C8CFDB',
+                    color: '#5B6578',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flex: 'none',
+                  }}
+                >
+                  3
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#5B6578' }}>
+                    Collect the product
+                  </div>
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>
+                    Only after admin confirms payment
+                  </div>
+                </div>
               </div>
             </div>
           </>
         )}
 
-        {/* ============================================================
-            11 · PAYMENTS & COLLECTION
-        ============================================================ */}
+        {/* ------------------------------------------------------------
+            11 · PAYMENTS AND COLLECTION
+        ------------------------------------------------------------ */}
         {subScreen === 'payments' && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#0C4DA2' }} className="tnum">
-                  {sentQrCount}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--w2-muted)' }}>QRs Sent</div>
+            <div className="w2-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#5B6578' }}>
+                <span>Items sent to admin</span>
+                <span style={{ fontWeight: 600, color: '#14213D' }} className="tnum">
+                  {sentQrCount} of {acceptedItems.length}
+                </span>
               </div>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#1B5E20' }} className="tnum">
-                  {paidByAdminCount}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--w2-muted)' }}>Admin Paid</div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13,
+                  color: '#5B6578',
+                  marginTop: 8,
+                }}
+              >
+                <span>Admin has paid</span>
+                <span style={{ fontWeight: 600, color: '#1B5E20' }} className="tnum">
+                  ₹{paidAmountSum.toLocaleString('en-IN')}
+                </span>
               </div>
-              <div className="w2-card" style={{ marginBottom: 0, textAlign: 'center', padding: 10 }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }} className="tnum">
-                  {collectedCount}/{acceptedItems.length}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--w2-muted)' }}>Collected</div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13,
+                  color: '#5B6578',
+                  marginTop: 8,
+                }}
+              >
+                <span>Waiting for admin</span>
+                <span style={{ fontWeight: 600, color: '#8A5300' }} className="tnum">
+                  ₹{waitingAdminAmountSum.toLocaleString('en-IN')}
+                </span>
               </div>
             </div>
 
-            {acceptedItems.length === 0 ? (
-              <div className="w2-card" style={{ textAlign: 'center', color: 'var(--w2-muted)' }}>
-                No accepted items yet.
-              </div>
-            ) : (
-              acceptedItems.map((item) => {
-                const isPaid = item.shopPaymentStatus === 'paid';
-                const isSent = item.shopPaymentStatus === 'qr_uploaded';
-                const isCollected = Boolean(item.collectedAt) || item.status === 'purchased';
+            {items.map((item) => {
+              const isPaid = item.shopPaymentStatus === 'paid';
+              const isSent = item.shopPaymentStatus === 'qr_uploaded';
+              const isCollected = Boolean(item.collectedAt) || item.status === 'purchased';
+              const isApproved = item.status === 'approved' || item.status === 'purchased';
+              const amt = item.shopPaymentAmount || item.approvedAmount || item.estMax;
 
+              if (!isApproved) {
                 return (
-                  <div
-                    key={item.id}
-                    className={`w2-card ${isCollected || isPaid ? 'accepted' : isSent ? 'waiting-admin' : ''}`}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>{item.name}</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0C4DA2', marginTop: 2 }}>
-                          ₹{item.shopPaymentAmount || item.approvedAmount || item.estMax}
-                        </div>
-                      </div>
-                      <span
-                        className={`w2-pill ${
-                          isCollected
-                            ? 'w2-pill-green'
-                            : isPaid
-                            ? 'w2-pill-green'
-                            : isSent
-                            ? 'w2-pill-amber'
-                            : 'w2-pill-neutral'
-                        }`}
-                      >
-                        {isCollected
-                          ? 'Collected'
-                          : isPaid
-                          ? 'Admin Paid'
-                          : isSent
-                          ? 'Waiting Admin'
-                          : 'QR Needed'}
-                      </span>
-                    </div>
-
-                    {!isSent && !isPaid && !isCollected && (
-                      <button
-                        type="button"
-                        className="w2-btn w2-btn-primary w2-btn-sm"
-                        style={{ width: '100%', marginTop: 10 }}
-                        onClick={() => {
-                          setActiveItemId(item.id);
-                          setSubScreen('accept-qr');
+                  <div key={item.id} className="w2-card" style={{ padding: 14 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 12,
+                          background: '#EEF2F6',
+                          color: '#5B6578',
+                          display: 'grid',
+                          placeItems: 'center',
+                          flex: 'none',
                         }}
                       >
-                        Upload Shop QR &amp; Send to Admin
-                      </button>
-                    )}
-
-                    {isSent && !isPaid && (
-                      <div style={{ marginTop: 10 }}>
-                        <div style={{ fontSize: 12, color: '#8A5300', marginBottom: 8 }}>
-                          QR sent {item.qrSentAt ? `at ${formatClock(item.qrSentAt)}` : ''} · Admin will pay shopkeeper UPI shortly.
-                          {item.paymentNudgeAt && ` (Nudged at ${formatClock(item.paymentNudgeAt)})`}
-                        </div>
-                        <button
-                          type="button"
-                          className="w2-btn w2-btn-outline w2-btn-sm"
-                          style={{ width: '100%' }}
-                          onClick={async () => {
-                            const res = await onExecAction({
-                              action: 'nudge_payment',
-                              slotKey: session.slotKey,
-                              itemId: item.id,
-                            });
-                            if (res) {
-                              showToast('Urgent payment check sent to Admin');
-                              await onRefresh();
-                            }
-                          }}
-                        >
-                          Ask admin to check payment
-                        </button>
+                        <BagIcon />
                       </div>
-                    )}
-
-                    {isPaid && (
-                      <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                        <div style={{ fontSize: 12.5, color: '#1B5E20', fontWeight: 600 }}>
-                          ✓ Payment completed by Visasra Admin. Verify with shopkeeper &amp; collect item.
-                        </div>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button
-                            type="button"
-                            className="w2-btn w2-btn-outline w2-btn-sm"
-                            style={{ flex: 1 }}
-                            onClick={() => handleTriggerBillUpload(item.id)}
-                          >
-                            {item.billImage ? '✓ Bill attached' : '📄 Upload Store Bill'}
-                          </button>
-                          {!isCollected && (
-                            <button
-                              type="button"
-                              className="w2-btn w2-btn-green w2-btn-sm"
-                              style={{ flex: 1.4 }}
-                              onClick={async () => {
-                                const res = await onExecAction({
-                                  action: 'bought',
-                                  slotKey: session.slotKey,
-                                  itemId: item.id,
-                                });
-                                if (res) {
-                                  showToast('Marked collected for dark store!');
-                                  await onRefresh();
-                                }
-                              }}
-                            >
-                              Collected, send to dark store
-                            </button>
-                          )}
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{item.name}</div>
+                        <div style={{ fontSize: 12, color: '#5B6578' }}>
+                          Waiting for customer to accept
                         </div>
                       </div>
-                    )}
+                      <span className="w2-pill w2-pill-blue">Waiting</span>
+                    </div>
                   </div>
                 );
-              })
-            )}
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  className={`w2-card ${isPaid || isCollected ? 'accepted' : isSent ? 'waiting-admin' : ''}`}
+                  style={{ padding: 14 }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        background: isPaid || isCollected ? '#E8F5E9' : isSent ? '#FDF3E4' : '#EEF2F6',
+                        color: isPaid || isCollected ? '#1B5E20' : isSent ? '#8A5300' : '#5B6578',
+                        display: 'grid',
+                        placeItems: 'center',
+                        flex: 'none',
+                      }}
+                    >
+                      <BagIcon />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>{item.name}</div>
+                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                        ₹{amt.toLocaleString('en-IN')}
+                        {isSent && item.qrSentAt ? ` · QR sent ${formatClock(item.qrSentAt)}` : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={`w2-pill ${
+                        isCollected
+                          ? 'w2-pill-green'
+                          : isPaid
+                          ? 'w2-pill-green'
+                          : isSent
+                          ? 'w2-pill-amber'
+                          : 'w2-pill-neutral'
+                      }`}
+                    >
+                      {isCollected ? 'Collected' : isPaid ? 'Admin paid' : isSent ? 'Admin paying' : 'Send QR'}
+                    </span>
+                  </div>
+
+                  {!isSent && !isPaid && !isCollected && (
+                    <button
+                      type="button"
+                      className="w2-btn w2-btn-primary"
+                      style={{ marginTop: 12, borderRadius: 12, padding: 11, fontSize: 13 }}
+                      onClick={() => {
+                        setActiveItemId(item.id);
+                        setSubScreen('accept-qr');
+                      }}
+                    >
+                      Send QR and price to admin
+                    </button>
+                  )}
+
+                  {isSent && !isPaid && (
+                    <>
+                      <div style={{ marginTop: 12, fontSize: 12, color: '#5B6578', lineHeight: 1.5 }}>
+                        Do not collect yet. You will see a payment confirmation here first.
+                        {item.paymentNudgeAt ? ` Nudged at ${formatClock(item.paymentNudgeAt)}.` : ''}
+                      </div>
+                      <button
+                        type="button"
+                        className="w2-btn w2-btn-outline-blue"
+                        style={{ marginTop: 12, borderRadius: 12, padding: 10, fontSize: 13 }}
+                        onClick={async () => {
+                          const res = await onExecAction({
+                            action: 'nudge_payment',
+                            slotKey: session.slotKey,
+                            itemId: item.id,
+                          });
+                          if (res) {
+                            showToast('Asked admin to check payment');
+                            await onRefresh();
+                          }
+                        }}
+                      >
+                        Ask admin to check payment
+                      </button>
+                    </>
+                  )}
+
+                  {isPaid && (
+                    <>
+                      <div
+                        style={{
+                          marginTop: 12,
+                          fontSize: 12,
+                          color: '#1B5E20',
+                          background: '#F1F8F2',
+                          borderRadius: 10,
+                          padding: 10,
+                        }}
+                      >
+                        {isCollected
+                          ? 'Collected for Visasra Dark Store.'
+                          : 'Payment received. Collect this product from the shop now.'}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                        <button
+                          type="button"
+                          className="w2-btn w2-btn-outline"
+                          style={{ flex: 1, borderRadius: 12, padding: 10, fontSize: 12.5 }}
+                          onClick={() => handleTriggerBillUpload(item.id)}
+                        >
+                          {item.billImage ? 'Bill attached' : 'Upload bill'}
+                        </button>
+                        {!isCollected && (
+                          <button
+                            type="button"
+                            className="w2-btn w2-btn-green"
+                            style={{ flex: 1.6, borderRadius: 12, padding: 10, fontSize: 13 }}
+                            onClick={async () => {
+                              const res = await onExecAction({
+                                action: 'bought',
+                                slotKey: session.slotKey,
+                                itemId: item.id,
+                              });
+                              if (res) {
+                                showToast('Collected for dark store');
+                                await onRefresh();
+                              }
+                            }}
+                          >
+                            Collected, send to dark store
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+
+            <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+              Each product is paid and collected on its own. You get paid for the slot after admin
+              confirms the handover code.
+            </div>
           </>
         )}
 
-        {/* ============================================================
-            12 · FINISH SHOPPING & HEAD TO DARK STORE
-        ============================================================ */}
+        {/* ------------------------------------------------------------
+            12 · COMPLETE SHOPPING
+        ------------------------------------------------------------ */}
         {subScreen === 'finish' && (
           <>
             <div className="w2-card">
-              <h3 style={{ margin: '0 0 10px', fontSize: 16 }}>Pre-departure checklist</h3>
-              <div style={{ display: 'grid', gap: 8, fontSize: 13.5 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Accepted items collected</span>
-                  <b style={{ color: collectedCount === acceptedItems.length && acceptedItems.length > 0 ? '#1B5E20' : '#8A5300' }}>
-                    {collectedCount} / {acceptedItems.length}
-                  </b>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Waiting / unapproved items</span>
-                  <b>{waitingItems.length}</b>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Store bills attached</span>
-                  <b>{acceptedItems.filter((i) => Boolean(i.billImage)).length} / {acceptedItems.length}</b>
-                </div>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>
+                Before you leave the market
               </div>
-              {collectedCount < acceptedItems.length && (
-                <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#FFF4E5', color: '#8A5300', fontSize: 12.5 }}>
-                  Make sure all accepted items are paid by Admin and marked <b>Collected</b> in Payments before leaving the market.
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, padding: '6px 0' }}>
+                <div
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 6,
+                    background: waitingItems.length === 0 ? '#2E7D32' : '#EDF0F5',
+                    color: '#FFFFFF',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    flex: 'none',
+                  }}
+                >
+                  {waitingItems.length === 0 ? '✓' : ''}
                 </div>
-              )}
+                <span>Every item is bought or rejected</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, padding: '6px 0' }}>
+                <div
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 6,
+                    background: collectedCount === acceptedItems.length && acceptedItems.length > 0 ? '#2E7D32' : '#EDF0F5',
+                    color: '#FFFFFF',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    flex: 'none',
+                  }}
+                >
+                  {collectedCount === acceptedItems.length && acceptedItems.length > 0 ? '✓' : ''}
+                </div>
+                <span>Admin has paid the shop for each item you collected</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, padding: '6px 0' }}>
+                <div
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 6,
+                    background:
+                      acceptedItems.length > 0 && acceptedItems.every((i) => Boolean(i.billImage))
+                        ? '#2E7D32'
+                        : 'transparent',
+                    border:
+                      acceptedItems.length > 0 && acceptedItems.every((i) => Boolean(i.billImage))
+                        ? 'none'
+                        : '1.5px solid #9AA6B8',
+                    color: '#FFFFFF',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    flex: 'none',
+                  }}
+                >
+                  {acceptedItems.length > 0 && acceptedItems.every((i) => Boolean(i.billImage)) ? '✓' : ''}
+                </div>
+                <span>All bills photographed</span>
+              </div>
             </div>
 
-            <div className="w2-card" style={{ borderColor: '#0C4DA2' }}>
-              <span className="w2-pill w2-pill-blue">Drop-off Destination</span>
-              <h3 style={{ margin: '8px 0 4px', fontSize: 16.5 }}>{DARK_STORE_NAME}</h3>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--w2-muted)', lineHeight: 1.45 }}>
-                {DARK_STORE_ADDRESS}
-              </p>
-              <div style={{ marginTop: 10, fontSize: 12, color: '#0C4DA2', fontWeight: 600 }}>
-                Your store live-location sharing stops automatically when you head to the dark store.
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+              <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#1B5E20' }} className="tnum">
+                  {collectedCount}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Bought</div>
               </div>
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(DARK_STORE_ADDRESS)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="w2-btn w2-btn-outline w2-btn-sm"
-                style={{ marginTop: 12, textDecoration: 'none' }}
-              >
-                Open Dark Store Route ↗
-              </a>
+              <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#0C4DA2' }} className="tnum">
+                  {waitingItems.length}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Waiting</div>
+              </div>
+              <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#B71C1C' }} className="tnum">
+                  {rejectedItems.length}
+                </div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Rejected</div>
+              </div>
+            </div>
+
+            <div className="w2-card">
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#0C4DA2' }}>
+                Drop-off point · {DARK_STORE_NAME}
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 6 }}>{DARK_STORE_LINE1}</div>
+              <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2, lineHeight: 1.5 }}>
+                {DARK_STORE_LINE2}
+              </div>
+              <div style={{ fontSize: 12, color: '#5B6578', marginTop: 10 }}>
+                This address is the same for every slot.
+              </div>
+            </div>
+
+            <div style={{ fontSize: 13, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+              Tap Head to dark store to stop location sharing for the shop and start the drop-off. Your
+              slot window keeps running until you confirm handover.
             </div>
           </>
         )}
 
-        {/* ============================================================
-            13 · DARK STORE HANDOVER & 4-DIGIT CODE
-        ============================================================ */}
+        {/* ------------------------------------------------------------
+            13 · HANDOVER AND OTP
+        ------------------------------------------------------------ */}
         {subScreen === 'handover' && (
           <>
-            <div className="w2-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 12, fontWeight: 700, color: '#0C4DA2' }}>
-                <span>1. Hand over items</span>
-                <span>2. Request code</span>
-                <span>3. Enter OTP</span>
-              </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ flex: 1, height: 4, borderRadius: 4, background: '#0C4DA2' }} />
+              <div
+                style={{
+                  flex: 1,
+                  height: 4,
+                  borderRadius: 4,
+                  background: session.handoverRequestedAt ? '#0C4DA2' : '#D5DEEE',
+                }}
+              />
+              <div
+                style={{
+                  flex: 1,
+                  height: 4,
+                  borderRadius: 4,
+                  background: pinDigits.join('').length === 4 ? '#0C4DA2' : '#D5DEEE',
+                }}
+              />
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 11,
+                color: '#5B6578',
+                marginTop: -6,
+              }}
+            >
+              <span>Deliver</span>
+              <span>Admin check</span>
+              <span>Enter code</span>
+            </div>
 
-              {acceptedItems.map((item) => (
+            <div className="w2-card">
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+                1 · Hand over these items
+              </div>
+              {acceptedItems.map((item, idx) => (
                 <div
                   key={item.id}
+                  onClick={() => !item.billImage && handleTriggerBillUpload(item.id)}
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 10,
+                    fontSize: 14,
                     padding: '8px 0',
-                    borderTop: '1px solid #F1F5F9',
+                    borderBottom: idx === acceptedItems.length - 1 ? 'none' : '1px solid #EDF0F5',
+                    cursor: item.billImage ? 'default' : 'pointer',
                   }}
                 >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{item.name}</div>
-                    <div style={{ fontSize: 11.5, color: item.billImage ? '#1B5E20' : '#8A5300', fontWeight: 600 }}>
-                      {item.billImage ? '✓ Bill attached' : 'Bill missing (optional)'}
-                    </div>
-                  </div>
-                  {!item.billImage && (
-                    <button
-                      type="button"
-                      className="w2-btn w2-btn-muted w2-btn-sm"
-                      onClick={() => handleTriggerBillUpload(item.id)}
+                  {item.billImage ? (
+                    <div
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 6,
+                        background: '#2E7D32',
+                        color: '#FFFFFF',
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        flex: 'none',
+                      }}
                     >
-                      + Bill
-                    </button>
+                      ✓
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 6,
+                        border: '1.5px solid #9AA6B8',
+                        flex: 'none',
+                      }}
+                    />
                   )}
+                  <span style={{ flex: 1 }}>{item.name}</span>
+                  <span style={{ fontSize: 12, color: item.billImage ? '#5B6578' : '#8A5300' }}>
+                    {item.billImage ? 'Bill attached' : 'Bill missing'}
+                  </span>
                 </div>
               ))}
             </div>
 
             <div className="w2-card">
-              <div style={{ fontWeight: 700, fontSize: 14 }}>2. Request handover code from Admin</div>
-              <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--w2-muted)' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                2 · Request code from admin
+              </div>
+              <div style={{ fontSize: 13, color: '#5B6578', lineHeight: 1.5, marginBottom: 12 }}>
                 {session.handoverRequestedAt
-                  ? `Requested at ${formatClock(session.handoverRequestedAt)} · Ask dark store desk / Admin for the 4-digit code.`
-                  : 'Tap below once you reach Visasra Dark Store desk so Admin generates your 4-digit handover PIN.'}
-              </p>
+                  ? `Requested at ${formatClock(session.handoverRequestedAt)}. Admin checks your list and shares the 4-digit code.`
+                  : 'Admin gets a request with the item list and bills. Admin checks them, then shares a 4-digit code with you.'}
+              </div>
               <button
                 type="button"
-                className="w2-btn w2-btn-outline"
-                style={{ width: '100%' }}
+                className="w2-btn w2-btn-primary"
+                style={{ borderRadius: 12, padding: 12, fontSize: 14 }}
                 onClick={async () => {
                   const res = await onExecAction({
                     action: 'request_handover_code',
                     slotKey: session.slotKey,
                   });
                   if (res) {
-                    showToast('Handover code requested from Admin');
+                    showToast('Code requested from admin');
                     await onRefresh();
                   }
                 }}
               >
-                {session.handoverRequestedAt ? 'Re-send code request to Admin' : 'Request code from admin'}
+                Request code from admin
               </button>
             </div>
 
             <div className="w2-card">
-              <div style={{ fontWeight: 700, fontSize: 14, textAlign: 'center' }}>
-                3. Enter 4-digit handover code
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>3 · Enter the code</div>
+              <div style={{ fontSize: 12, color: '#5B6578', marginBottom: 12 }}>
+                Waiting for admin to share the code.
               </div>
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8 }}>
                 {[0, 1, 2, 3].map((idx) => (
                   <input
                     key={idx}
@@ -1863,6 +2375,7 @@ export default function WorkerSlotFlow({
                     type="text"
                     inputMode="numeric"
                     maxLength={1}
+                    placeholder="–"
                     className="w2-pin-input"
                     value={pinDigits[idx]}
                     onChange={(e) => handlePinInput(idx, e.target.value)}
@@ -1876,30 +2389,55 @@ export default function WorkerSlotFlow({
       </div>
 
       {/* ============================================================
-          STICKY BOTTOM CTA BAR PER SUB-SCREEN
+          STICKY BOTTOM CTA BARS (Exact 03..13 Positioning & Style)
       ============================================================ */}
       {subScreen === 'detail' && !isCompleted && (
         <div className="w2-sticky-bar">
           {isLive ? (
             <button
               type="button"
-              className="w2-btn w2-btn-green"
-              style={{ flex: 1 }}
+              className="w2-btn w2-btn-primary"
               onClick={() => setSubScreen(phase === 'handover' ? 'handover' : 'live')}
             >
-              Continue live shopping →
+              Open live slot
             </button>
           ) : (
             <button
               type="button"
               className="w2-btn w2-btn-primary"
-              style={{ flex: 1 }}
               disabled={Boolean(anotherLiveSession)}
               onClick={() => setSubScreen(isPremium && session.storeName ? 'route' : 'go-live')}
             >
-              Start shopping slot
+              {isPremium && session.storeName ? 'Get directions to store' : 'Start shopping slot'}
             </button>
           )}
+          <div style={{ textAlign: 'center', fontSize: 12, color: '#5B6578' }}>
+            Go live only when you are inside the store
+          </div>
+        </div>
+      )}
+
+      {subScreen === 'route' && (
+        <div className="w2-sticky-bar row">
+          <a
+            href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+              `${session.storeName || ''} ${session.storeAddress || 'Hyderabad'}`
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+            className="w2-btn w2-btn-outline"
+            style={{ flex: 1, fontSize: 14, textDecoration: 'none' }}
+          >
+            Call Ops / Maps
+          </a>
+          <button
+            type="button"
+            className="w2-btn w2-btn-primary"
+            style={{ flex: 1.6, fontSize: 14 }}
+            onClick={() => setSubScreen('go-live')}
+          >
+            I am at the store
+          </button>
         </div>
       )}
 
@@ -1907,8 +2445,7 @@ export default function WorkerSlotFlow({
         <div className="w2-sticky-bar">
           <button
             type="button"
-            className="w2-btn w2-btn-green"
-            style={{ flex: 1 }}
+            className="w2-btn w2-btn-primary"
             disabled={busy || Boolean(anotherLiveSession)}
             onClick={async () => {
               setBusy(true);
@@ -1919,7 +2456,7 @@ export default function WorkerSlotFlow({
                   locationSharingEnabled: shareLocationOnGoLive,
                 });
                 if (res) {
-                  showToast('Slot is LIVE! Timer started.');
+                  showToast('Slot is live');
                   await onRefresh();
                   setSubScreen('live');
                 }
@@ -1928,28 +2465,36 @@ export default function WorkerSlotFlow({
               }
             }}
           >
-            {busy ? 'Starting live slot...' : 'Go live now'}
+            {busy ? 'Going live...' : `Go live now · ${formatClock(new Date(nowMs).toISOString())}`}
+          </button>
+          <button
+            type="button"
+            className="w2-btn w2-btn-outline"
+            style={{ padding: 13, fontSize: 14 }}
+            onClick={() => setSubScreen('detail')}
+          >
+            Not at the store yet
           </button>
         </div>
       )}
 
       {subScreen === 'live' && (
-        <div className="w2-sticky-bar">
+        <div className="w2-sticky-bar row">
           <button
             type="button"
             className="w2-btn w2-btn-outline"
-            style={{ flex: 1 }}
-            onClick={() => setSubScreen('payments')}
+            style={{ flex: 1, fontSize: 14 }}
+            onClick={() => setShowAddItemModal(true)}
           >
-            Payments ({acceptedItems.length})
+            Add item
           </button>
           <button
             type="button"
-            className="w2-btn w2-btn-dark"
-            style={{ flex: 1.4 }}
+            className="w2-btn w2-btn-primary"
+            style={{ flex: 1.4, fontSize: 14 }}
             onClick={() => setSubScreen('finish')}
           >
-            Finish shopping →
+            Finish shopping
           </button>
         </div>
       )}
@@ -1959,29 +2504,31 @@ export default function WorkerSlotFlow({
           <button
             type="button"
             className="w2-btn w2-btn-primary"
-            style={{ flex: 1 }}
             disabled={busy || (activeItem.options.length === 0 && compPhotos.length === 0)}
             onClick={handleSendToCustomer}
           >
             {busy ? 'Sending...' : 'Send to customer'}
           </button>
+          <div style={{ textAlign: 'center', fontSize: 12, color: '#5B6578' }}>
+            You can keep shopping while the customer decides.
+          </div>
         </div>
       )}
 
       {subScreen === 'waiting' && (
-        <div className="w2-sticky-bar">
+        <div className="w2-sticky-bar row">
           <button
             type="button"
             className="w2-btn w2-btn-outline"
-            style={{ flex: 1 }}
+            style={{ flex: 1, fontSize: 14 }}
             onClick={() => setSubScreen('item-add')}
           >
             Add photos
           </button>
           <button
             type="button"
-            className="w2-btn w2-btn-primary"
-            style={{ flex: 1 }}
+            className="w2-btn w2-btn-dark"
+            style={{ flex: 1.2, fontSize: 14 }}
             onClick={() => setSubScreen('live')}
           >
             Back to slot
@@ -1994,7 +2541,6 @@ export default function WorkerSlotFlow({
           <button
             type="button"
             className="w2-btn w2-btn-primary"
-            style={{ flex: 1 }}
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -2009,8 +2555,9 @@ export default function WorkerSlotFlow({
                 await onRefresh();
                 if (created?.id) setActiveItemId(created.id);
                 setCompPhotos([]);
+                setComposerOpen(true);
                 setSubScreen('item-add');
-                showToast('New item ready — upload photos & send!');
+                showToast('New item ready');
               } finally {
                 setBusy(false);
               }
@@ -2025,8 +2572,7 @@ export default function WorkerSlotFlow({
         <div className="w2-sticky-bar">
           <button
             type="button"
-            className="w2-btn w2-btn-primary"
-            style={{ flex: 1 }}
+            className="w2-btn w2-btn-green"
             disabled={busy || !qrUploadUrl}
             onClick={async () => {
               const amt = Number(qrAmountInput);
@@ -2044,7 +2590,7 @@ export default function WorkerSlotFlow({
                   amount: amt,
                 });
                 if (res) {
-                  showToast('QR & price sent to Admin!');
+                  showToast('QR and price sent to admin');
                   await onRefresh();
                   setSubScreen('payments');
                 }
@@ -2063,7 +2609,6 @@ export default function WorkerSlotFlow({
           <button
             type="button"
             className="w2-btn w2-btn-primary"
-            style={{ flex: 1 }}
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -2073,7 +2618,7 @@ export default function WorkerSlotFlow({
                   slotKey: session.slotKey,
                 });
                 if (res) {
-                  showToast('Heading to Visasra Dark Store — store GPS paused');
+                  showToast('Heading to Visasra Dark Store');
                   await onRefresh();
                   setSubScreen('handover');
                 }
@@ -2084,6 +2629,14 @@ export default function WorkerSlotFlow({
           >
             Head to dark store
           </button>
+          <button
+            type="button"
+            className="w2-btn w2-btn-outline"
+            style={{ padding: 13, fontSize: 14 }}
+            onClick={() => setSubScreen('live')}
+          >
+            Back to items
+          </button>
         </div>
       )}
 
@@ -2091,15 +2644,11 @@ export default function WorkerSlotFlow({
         <div className="w2-sticky-bar">
           <button
             type="button"
-            className="w2-btn w2-btn-green"
-            style={{ flex: 1 }}
+            className={`w2-btn ${pinDigits.join('').length === 4 ? 'w2-btn-green' : ''}`}
             disabled={busy || pinDigits.join('').length !== 4}
             onClick={async () => {
               const otp = pinDigits.join('');
-              if (otp.length !== 4) {
-                showToast('Enter 4-digit handover code');
-                return;
-              }
+              if (otp.length !== 4) return;
               setBusy(true);
               try {
                 const res = await onExecAction({
@@ -2108,7 +2657,7 @@ export default function WorkerSlotFlow({
                   otp,
                 });
                 if (res) {
-                  showToast('Handover verified! Earnings credited.');
+                  showToast('Handover confirmed!');
                   await onRefresh();
                   onExitToSlots();
                 }
@@ -2119,6 +2668,9 @@ export default function WorkerSlotFlow({
           >
             {busy ? 'Verifying...' : 'Confirm handover'}
           </button>
+          <div style={{ textAlign: 'center', fontSize: 12, color: '#5B6578' }}>
+            Enable after you enter the 4-digit code
+          </div>
         </div>
       )}
     </div>

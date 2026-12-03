@@ -71,28 +71,21 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
   };
 
   return (
-    <div className="w2-shell">
-      <div style={{ background: '#FFFFFF', padding: '18px 18px 14px', borderBottom: '1px solid #E3E7EE' }}>
-        <div style={{ fontSize: 20, fontWeight: 700, color: '#14213D' }}>Earnings</div>
-        <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
-          Paid every Wednesday by direct deposit
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Available Balance Card (Screen 14) */}
+      <div className="w2-hero-card">
+        <div style={{ fontSize: 12, opacity: 0.85 }}>Available balance</div>
+        <div style={{ fontSize: 32, fontWeight: 700, marginTop: 4 }} className="tnum">
+          ₹{(worker?.walletBalance || 0).toLocaleString('en-IN')}
         </div>
-      </div>
+        <div style={{ fontSize: 12, opacity: 0.85, marginTop: 8 }}>
+          {nextPayoutLabel.toLowerCase().startsWith('next payout') ? nextPayoutLabel : `Next payout: ${nextPayoutLabel}`}
+        </div>
 
-      <div className="w2-scroll">
-        {/* Available Balance Card (Screen 14) */}
-        <div className="w2-hero-card">
-          <div style={{ fontSize: 12, opacity: 0.85 }}>Available balance</div>
-          <div style={{ fontSize: 32, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
-            ₹{(worker?.walletBalance || 0).toLocaleString('en-IN')}
-          </div>
-          <div style={{ fontSize: 12, opacity: 0.85, marginTop: 8 }}>
-            Next payout: {nextPayoutLabel}
-          </div>
-
+        {(worker?.walletBalance || 0) > 0 && (
           <button
             type="button"
-            disabled={isSubmitting || (worker?.walletBalance || 0) <= 0 || !hasPayoutMethod}
+            disabled={isSubmitting || !hasPayoutMethod}
             onClick={() => handleWithdraw(worker?.walletBalance || 0)}
             style={{
               marginTop: 14,
@@ -100,12 +93,12 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
               border: 0,
               borderRadius: 12,
               padding: '11px 14px',
-              background: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? '#FFFFFF' : 'rgba(255,255,255,0.18)',
-              color: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? '#0C4DA2' : '#FFFFFF',
+              background: hasPayoutMethod ? '#FFFFFF' : 'rgba(255,255,255,0.18)',
+              color: hasPayoutMethod ? '#0C4DA2' : '#FFFFFF',
               font: 'inherit',
               fontSize: 13.5,
               fontWeight: 600,
-              cursor: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? 'pointer' : 'not-allowed',
+              cursor: hasPayoutMethod ? 'pointer' : 'not-allowed',
             }}
           >
             {isSubmitting
@@ -114,7 +107,8 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
                 ? `Request payout · ₹${(worker?.walletBalance || 0).toLocaleString('en-IN')}`
                 : 'Add UPI or Bank in Profile to withdraw'}
           </button>
-        </div>
+        )}
+      </div>
 
         {/* Completed Slots List (Screen 14) */}
         <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4, color: '#14213D' }}>
@@ -139,7 +133,7 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
             const lateText = (s.lateMinutes || 0) > 0 ? ` · Late start, ${s.lateMinutes} min recorded` : '';
 
             return (
-              <div key={s.id} className="w2-card">
+              <div key={s.id} className="w2-card" style={{ padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#14213D' }}>
@@ -156,9 +150,8 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
           })
         )}
 
-        <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
-          A slot is paid after admin confirms the handover code.
-        </div>
+      <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+        A slot is paid after admin confirms the handover code.
       </div>
     </div>
   );

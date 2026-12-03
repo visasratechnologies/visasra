@@ -29,16 +29,79 @@ interface WorkerMainPortalProps {
   onMarkNotificationsRead: () => void;
 }
 
-function formatClock(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function parseSlotStartDate(slotDate?: string, slotLabel?: string): Date | null {
+  if (!slotDate || !slotLabel) return null;
+  const first = slotLabel.split(/[–-]/)[0]?.trim() || '';
+  const m = first.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  if (!m) return null;
+  let hr = parseInt(m[1], 10);
+  const min = parseInt(m[2] || '0', 10);
+  const mer = m[3].toUpperCase();
+  if (mer === 'PM' && hr < 12) hr += 12;
+  if (mer === 'AM' && hr === 12) hr = 0;
+  const [y, mo, d] = slotDate.split('-').map(Number);
+  if (!y || !mo || !d) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const parsed = new Date(`${y}-${pad(mo)}-${pad(d)}T${pad(hr)}:${pad(min)}:00+05:30`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatSlotStartTime(slotLabel?: string): string {
+  if (!slotLabel) return '11:00 AM';
+  const first = slotLabel.split(/[–-]/)[0]?.trim();
+  return first || slotLabel;
+}
+
+function formatDayAndTime(slotDate?: string, slotLabel?: string, todayIsoStr?: string): {
+  headline: string;
+  shortDate: string;
+  startsIn: string;
+} {
+  const timeStr = formatSlotStartTime(slotLabel);
+  if (!slotDate) return { headline: timeStr, shortDate: '', startsIn: '' };
+
+  const [y, m, d] = slotDate.split('-').map(Number);
+  const dateObj = new Date(y, (m || 1) - 1, d || 1);
+  const shortDate = `${MONTHS[dateObj.getMonth()]} ${dateObj.getDate()}`;
+
+  const now = new Date();
+  const todayStr = todayIsoStr || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomStr = `${tom.getFullYear()}-${String(tom.getMonth() + 1).padStart(2, '0')}-${String(tom.getDate()).padStart(2, '0')}`;
+
+  const dayWord =
+    slotDate === todayStr
+      ? 'Today'
+      : slotDate === tomStr
+      ? 'Tomorrow'
+      : DAYS[dateObj.getDay()];
+
+  const startDt = parseSlotStartDate(slotDate, slotLabel);
+  let startsIn = '';
+  if (startDt) {
+    const diffMs = startDt.getTime() - Date.now();
+    if (diffMs > 0) {
+      const totalMins = Math.floor(diffMs / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      startsIn = hrs > 0 ? `Starts in ${hrs} h ${mins} min` : `Starts in ${mins} min`;
+    } else {
+      startsIn = 'Ready to start';
+    }
+  }
+
+  return { headline: `${dayWord}, ${timeStr}`, shortDate, startsIn };
+}
+
+function budgetRangeOf(items?: OrderItem[]): string {
+  if (!items || items.length === 0) return '₹0';
+  const minSum = items.reduce((s, i) => s + (i.estMin || 0) * (i.qty || 1), 0);
+  const maxSum = items.reduce((s, i) => s + (i.estMax || i.estMin || 0) * (i.qty || 1), 0);
+  if (minSum === maxSum) return `₹${Math.round(maxSum).toLocaleString('en-IN')}`;
+  return `₹${Math.round(minSum).toLocaleString('en-IN')}–₹${Math.round(maxSum).toLocaleString('en-IN')}`;
 }
 
 export default function WorkerMainPortal({
@@ -47,6 +110,7 @@ export default function WorkerMainPortal({
   notifications,
   nextPayoutLabel,
   greeting,
+  todayDateStr,
   gpsError,
   uploadingDoc,
   phaseOf,
@@ -62,7 +126,7 @@ export default function WorkerMainPortal({
   const [slotsFilter, setSlotsFilter] = useState<'upcoming' | 'live' | 'done'>('upcoming');
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // When non-null, user is inside Screens 03..13 (WorkerSlotFlow)
+  // Active slot workflow view (Screens 03..13)
   const [activeSlotKey, setActiveSlotKey] = useState<string | null>(null);
   const [slotInitialSub, setSlotInitialSub] = useState<SlotSubScreen | undefined>(undefined);
   const [slotInitialItemId, setSlotInitialItemId] = useState<string | null>(null);
@@ -98,8 +162,8 @@ export default function WorkerMainPortal({
   );
 
   const activeLiveSlot = liveSessions[0] || null;
+  const heroSlot = activeLiveSlot || upcomingBooked[0] || openSlots[0] || null;
 
-  // Immediate action items for the shopper
   const actionItems = useMemo(() => {
     const list: {
       session: LiveSession;
@@ -142,7 +206,7 @@ export default function WorkerMainPortal({
     const nextOnline = worker.status !== 'active';
     const res = await onExecAction({ action: 'toggle_online', isOnline: nextOnline });
     if (res) {
-      showToast(nextOnline ? 'You are Online' : 'You are Offline');
+      showToast(nextOnline ? 'Status set to Ready' : 'Status set to Offline');
       if (nextOnline) onRetryGps(activeLiveSlot?.slotKey);
     }
   };
@@ -152,7 +216,7 @@ export default function WorkerMainPortal({
     try {
       const res = await onExecAction({ action: 'accept', slotKey });
       if (res) {
-        showToast('Slot accepted! Added to My Slots.');
+        showToast('Slot accepted');
         await onRefresh();
         openSlotFlow(slotKey, 'detail');
       }
@@ -161,7 +225,7 @@ export default function WorkerMainPortal({
     }
   };
 
-  // Render Screens 03..13 inside WorkerSlotFlow when a slot is open
+  // Screens 03..13 (WorkerSlotFlow)
   if (activeSlotSession) {
     return (
       <div className="w2-viewport">
@@ -189,9 +253,7 @@ export default function WorkerMainPortal({
     );
   }
 
-  const firstName = worker.name?.split(' ')[0] || 'Shopper';
-  const unreadCount = notifications.filter((n) => !n.read).length + actionItems.length;
-
+  const upcomingCount = upcomingBooked.length + openSlots.length;
   const filteredSlotCards: LiveSession[] =
     slotsFilter === 'live'
       ? liveSessions
@@ -199,194 +261,172 @@ export default function WorkerMainPortal({
       ? doneSessions
       : [...upcomingBooked, ...openSlots];
 
+  const heroMeta = heroSlot
+    ? formatDayAndTime(heroSlot.order?.slotDate, heroSlot.order?.slotLabel, todayDateStr)
+    : null;
+  const heroTier = heroSlot ? (heroSlot.slotTier || heroSlot.order?.slotTier || 'local').toLowerCase() : 'local';
+  const heroDuration = heroSlot?.slotDurationHours || 3;
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
+
   return (
     <div className="w2-viewport">
       <div className="w2-app">
-        {/* Top Bar for Home / Slots / Earn / Profile / Notifications */}
-        <header className="w2-topbar">
-          {showNotifications ? (
-            <>
+        {/* ============================================================
+            HEADER BAR PER SCREEN (Matches Redesign Screenshots 01, 02, 14)
+        ============================================================ */}
+        {showNotifications ? (
+          <header className="w2-topbar">
+            <button
+              type="button"
+              className="w2-back-btn"
+              onClick={() => setShowNotifications(false)}
+              aria-label="Back"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14213D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </button>
+            <div className="w2-topbar-title">
+              <h2>Notifications</h2>
+              <p>Live slot &amp; payment alerts</p>
+            </div>
+          </header>
+        ) : activeTab === 'home' ? (
+          <header className="w2-topbar" style={{ padding: '20px 20px 14px' }}>
+            <img src="/logo.png" alt="Visasra" style={{ height: 30, width: 'auto' }} />
+            <div style={{ flex: 1, fontSize: 15, fontWeight: 600, color: '#14213D' }}>
+              Visasra Shopper
+            </div>
+            {unreadNotifCount > 0 && (
               <button
                 type="button"
-                className="w2-back-btn"
-                onClick={() => setShowNotifications(false)}
-                aria-label="Back"
-              >
-                ←
-              </button>
-              <div className="w2-topbar-title">
-                <h2>Notifications</h2>
-                <p>Live slot &amp; customer alerts</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  background: '#EFF4FB',
-                  display: 'grid',
-                  placeItems: 'center',
-                  flexShrink: 0,
-                  overflow: 'hidden',
+                onClick={() => {
+                  onMarkNotificationsRead();
+                  setShowNotifications(true);
                 }}
-              >
-                <img src="/logo.png" alt="Visasra" style={{ width: 26, height: 26, objectFit: 'contain' }} />
-              </div>
-              <div className="w2-topbar-title">
-                <h2>
-                  {activeTab === 'home'
-                    ? `${greeting} ${firstName}`
-                    : activeTab === 'slots'
-                    ? 'My slots'
-                    : activeTab === 'earn'
-                    ? 'Earnings'
-                    : 'Profile'}
-                </h2>
-                <p>
-                  {activeTab === 'home'
-                    ? 'Visasra Shopper · Hyderabad'
-                    : activeTab === 'slots'
-                    ? `${upcomingBooked.length} booked · ${liveSessions.length} live · ${openSlots.length} open`
-                    : activeTab === 'earn'
-                    ? nextPayoutLabel
-                    : worker.email || worker.phone}
-                </p>
-              </div>
-            </>
-          )}
-
-          {/* Online/Offline Pill */}
-          <button
-            type="button"
-            onClick={handleToggleOnline}
-            className={`w2-pill ${worker.status === 'active' ? 'w2-pill-green' : 'w2-pill-neutral'}`}
-            style={{ border: '1px solid #E3E7EE', cursor: 'pointer', flexShrink: 0 }}
-          >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                background: worker.status === 'active' ? '#1B5E20' : '#94A3B8',
-              }}
-            />
-            {worker.status === 'active' ? 'Online' : 'Offline'}
-          </button>
-
-          {/* Notification Bell */}
-          <button
-            type="button"
-            onClick={() => {
-              onMarkNotificationsRead();
-              setShowNotifications((v) => !v);
-            }}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              border: '1px solid var(--w2-border)',
-              background: '#fff',
-              position: 'relative',
-              cursor: 'pointer',
-              display: 'grid',
-              placeItems: 'center',
-              flexShrink: 0,
-            }}
-            aria-label="Notifications"
-          >
-            <span>🔔</span>
-            {unreadCount > 0 && (
-              <span
                 style={{
-                  position: 'absolute',
-                  top: -3,
-                  right: -3,
-                  minWidth: 17,
-                  height: 17,
+                  border: '1px solid #E3E7EE',
+                  background: '#FFFFFF',
                   borderRadius: 999,
-                  background: '#0C4DA2',
-                  color: '#fff',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  display: 'grid',
-                  placeItems: 'center',
-                  padding: '0 4px',
+                  padding: '5px 9px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#0C4DA2',
+                  cursor: 'pointer',
                 }}
               >
-                {unreadCount}
-              </span>
+                {unreadNotifCount} alerts
+              </button>
             )}
-          </button>
-        </header>
+            <button
+              type="button"
+              onClick={handleToggleOnline}
+              style={{
+                border: 0,
+                fontSize: 12,
+                fontWeight: 600,
+                color: worker.status === 'active' ? '#1B5E20' : '#5B6578',
+                background: worker.status === 'active' ? '#E8F5E9' : '#EDF0F5',
+                padding: '5px 10px',
+                borderRadius: 999,
+                cursor: 'pointer',
+              }}
+            >
+              {worker.status === 'active' ? 'Ready' : 'Offline'}
+            </button>
+          </header>
+        ) : activeTab === 'slots' ? (
+          <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#14213D' }}>My slots</div>
+            <div className="w2-seg" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className={`w2-seg-btn ${slotsFilter === 'upcoming' ? 'active' : ''}`}
+                onClick={() => setSlotsFilter('upcoming')}
+              >
+                Upcoming · {upcomingCount}
+              </button>
+              <button
+                type="button"
+                className={`w2-seg-btn ${slotsFilter === 'live' ? 'active' : ''}`}
+                onClick={() => setSlotsFilter('live')}
+              >
+                Live · {liveSessions.length}
+              </button>
+              <button
+                type="button"
+                className={`w2-seg-btn ${slotsFilter === 'done' ? 'active' : ''}`}
+                onClick={() => setSlotsFilter('done')}
+              >
+                Done · {doneSessions.length}
+              </button>
+            </div>
+          </header>
+        ) : activeTab === 'earn' ? (
+          <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#14213D' }}>Earnings</div>
+            <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+              Paid every Wednesday by direct deposit
+            </div>
+          </header>
+        ) : (
+          <header className="w2-topbar col" style={{ padding: '20px 20px 14px' }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#14213D' }}>Profile</div>
+            <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+              {worker.email || worker.phone}
+            </div>
+          </header>
+        )}
 
-        {/* Offline / GPS Alert Strip */}
-        {worker.status !== 'active' && (
+        {/* GPS error strip if needed */}
+        {worker.status === 'active' && gpsError && !showNotifications && (
           <div
             style={{
               background: '#FFF4E5',
-              borderBottom: '1px solid #FDBA74',
-              padding: '8px 16px',
+              borderBottom: '1px solid #F5D9A8',
+              padding: '8px 20px',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
               gap: 10,
               fontSize: 12,
               fontWeight: 600,
-              color: '#8A5300',
-            }}
-          >
-            <span>You are Offline · Go Online when ready at the store</span>
-            <button
-              type="button"
-              className="w2-btn w2-btn-primary w2-btn-sm"
-              style={{ padding: '5px 10px', fontSize: 11.5 }}
-              onClick={handleToggleOnline}
-            >
-              Go Online
-            </button>
-          </div>
-        )}
-
-        {worker.status === 'active' && gpsError && (
-          <div
-            style={{
-              background: '#FEF3C7',
-              borderBottom: '1px solid #FDE68A',
-              padding: '8px 16px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#92400E',
+              color: '#5D3A00',
             }}
           >
             <span>{gpsError}</span>
             <button
               type="button"
-              className="w2-btn w2-btn-outline w2-btn-sm"
-              style={{ padding: '4px 10px', fontSize: 11.5 }}
               onClick={() => onRetryGps(activeLiveSlot?.slotKey)}
+              style={{
+                border: '1px solid #0C4DA2',
+                background: '#FFFFFF',
+                color: '#0C4DA2',
+                borderRadius: 8,
+                padding: '4px 10px',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
             >
               Retry GPS
             </button>
           </div>
         )}
 
-        {/* Main Scrollable Content */}
-        <div className="w2-scroll">
-          {/* NOTIFICATIONS DRAWER SCREEN */}
+        {/* ============================================================
+            SCROLLABLE BODY
+        ============================================================ */}
+        <div className="w2-scroll has-nav">
           {showNotifications ? (
             <>
-              {actionItems.length > 0 && (
+              {notifications.length === 0 && actionItems.length === 0 ? (
+                <div className="w2-card" style={{ textAlign: 'center', color: '#5B6578', fontSize: 13 }}>
+                  No new alerts right now.
+                </div>
+              ) : (
                 <>
-                  <div className="w2-section-hd">
-                    <span>Action Required ({actionItems.length})</span>
-                  </div>
                   {actionItems.map((act) => (
                     <div
                       key={`${act.session.slotKey}-${act.item.id}-${act.type}`}
@@ -394,263 +434,256 @@ export default function WorkerMainPortal({
                       style={{ cursor: 'pointer' }}
                       onClick={() => openSlotFlow(act.session.slotKey, act.subScreen, act.item.id)}
                     >
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>
                         {act.type === 'qr'
-                          ? 'Customer accepted — Upload Shop QR'
+                          ? 'Customer accepted — Send Shop QR'
                           : act.type === 'buy'
-                          ? 'Admin paid shop — Collect item'
-                          : 'Customer rejected — Source replacement'}
+                          ? 'Admin paid — Collect item'
+                          : 'Rejected — Source replacement'}
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 3 }}>
-                        {act.item.name} · #{act.session.order?.orderNumber || act.session.slotKey}
+                      <div style={{ fontSize: 12, color: '#5B6578', marginTop: 3 }}>
+                        {act.item.name} · VIS-{act.session.order?.orderNumber || act.session.slotKey}
                       </div>
                     </div>
                   ))}
+                  {notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className="w2-card"
+                      style={{ cursor: n.slotKey ? 'pointer' : 'default' }}
+                      onClick={() => n.slotKey && openSlotFlow(n.slotKey, 'live', n.itemId || null)}
+                    >
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{n.name}</div>
+                      {n.when && <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>{n.when}</div>}
+                    </div>
+                  ))}
                 </>
-              )}
-
-              <div className="w2-section-hd">
-                <span>Recent Updates</span>
-              </div>
-              {notifications.length === 0 && actionItems.length === 0 ? (
-                <div className="w2-card" style={{ textAlign: 'center', color: 'var(--w2-muted)' }}>
-                  No alerts yet. Real-time customer approvals and admin payouts appear here.
-                </div>
-              ) : (
-                notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className="w2-card"
-                    style={{ cursor: n.slotKey ? 'pointer' : 'default' }}
-                    onClick={() => n.slotKey && openSlotFlow(n.slotKey, 'live', n.itemId || null)}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{n.name}</div>
-                    {n.when && (
-                      <div style={{ fontSize: 12, color: 'var(--w2-muted)', marginTop: 2 }}>{n.when}</div>
-                    )}
-                  </div>
-                ))
               )}
             </>
           ) : activeTab === 'home' ? (
             /* ============================================================
-               01 · HOME SCREEN
+               01 · HOME (Exact Screenshot 1 Match)
             ============================================================ */
             <>
-              {/* Active Live Slot Hero */}
-              {activeLiveSlot ? (
-                <div className="w2-hero-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="w2-pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
-                      ● {phaseOf(activeLiveSlot) === 'handover' ? 'Handover pending' : 'Live slot active'}
+              <div>
+                <div style={{ fontSize: 13, color: '#5B6578' }}>{greeting.replace(/,$/, '')}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, marginTop: 2, color: '#14213D' }}>
+                  {worker.name || 'Shopper'}
+                </div>
+              </div>
+
+              {heroSlot && heroMeta ? (
+                <div className="w2-hero-card" style={{ marginTop: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        background: heroTier === 'premium' ? '#9B0A5C' : 'rgba(255,255,255,0.2)',
+                        color: '#FFFFFF',
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      {heroTier === 'premium' ? 'Premium slot' : 'Local slot'}
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 600 }}>
-                      #{(activeLiveSlot.order?.orderNumber || activeLiveSlot.slotKey)}
+                    <span style={{ fontSize: 12, opacity: 0.85 }}>
+                      {activeLiveSlot
+                        ? 'Live right now'
+                        : !heroSlot.workerId
+                        ? 'Available to claim'
+                        : heroMeta.startsIn}
                     </span>
                   </div>
-                  <h3 style={{ margin: '10px 0 4px', fontSize: 18, fontWeight: 700 }}>
-                    {activeLiveSlot.user?.name || 'Customer'}
-                  </h3>
-                  <div style={{ fontSize: 13, opacity: 0.9 }}>
-                    {activeLiveSlot.order?.items?.length || 0} items ·{' '}
-                    {activeLiveSlot.onlineStartedAt && activeLiveSlot.windowEndsAt
-                      ? `${formatClock(activeLiveSlot.onlineStartedAt)} – ${formatClock(activeLiveSlot.windowEndsAt)}`
-                      : activeLiveSlot.order?.slotLabel}
+
+                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 14 }}>
+                    {activeLiveSlot ? 'Live slot active' : heroMeta.headline}
                   </div>
-                  <button
-                    type="button"
-                    className="w2-btn"
+                  <div style={{ fontSize: 14, opacity: 0.9, marginTop: 4 }}>
+                    Lasts {heroDuration} hours from your go-live time
+                  </div>
+
+                  <div
                     style={{
-                      marginTop: 12,
-                      width: '100%',
-                      background: '#fff',
-                      color: '#0C4DA2',
+                      marginTop: 14,
+                      background: 'rgba(255,255,255,.12)',
+                      borderRadius: 12,
+                      padding: 12,
+                      fontSize: 13,
+                      lineHeight: 1.45,
                     }}
-                    onClick={() =>
-                      openSlotFlow(
-                        activeLiveSlot.slotKey,
-                        phaseOf(activeLiveSlot) === 'handover' ? 'handover' : 'live'
-                      )
-                    }
                   >
-                    {phaseOf(activeLiveSlot) === 'handover'
-                      ? 'Complete Dark Store Handover →'
-                      : 'Open live shopping slot →'}
-                  </button>
+                    {heroTier === 'premium' && heroSlot.storeName ? (
+                      <>
+                        Preferred store: {heroSlot.storeName}
+                        <br />
+                        Be at the store before {formatSlotStartTime(heroSlot.order?.slotLabel)}
+                      </>
+                    ) : (
+                      <>
+                        Any local shop in Hyderabad
+                        <br />
+                        Be at the market before {formatSlotStartTime(heroSlot.order?.slotLabel)}
+                      </>
+                    )}
+                  </div>
+
+                  {!heroSlot.workerId ? (
+                    <button
+                      type="button"
+                      disabled={acceptingKey === heroSlot.slotKey}
+                      onClick={() => handleAcceptOpenSlot(heroSlot.slotKey)}
+                      style={{
+                        marginTop: 14,
+                        width: '100%',
+                        border: 0,
+                        borderRadius: 12,
+                        padding: 13,
+                        background: '#FFFFFF',
+                        color: '#0C4DA2',
+                        font: 'inherit',
+                        fontSize: 15,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {acceptingKey === heroSlot.slotKey ? 'Claiming slot...' : 'Accept slot'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openSlotFlow(
+                          heroSlot.slotKey,
+                          phaseOf(heroSlot) === 'handover'
+                            ? 'handover'
+                            : phaseOf(heroSlot) === 'shopping'
+                            ? 'live'
+                            : 'detail'
+                        )
+                      }
+                      style={{
+                        marginTop: 14,
+                        width: '100%',
+                        border: 0,
+                        borderRadius: 12,
+                        padding: 13,
+                        background: '#FFFFFF',
+                        color: '#0C4DA2',
+                        font: 'inherit',
+                        fontSize: 15,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {activeLiveSlot ? 'Open live slot' : 'View slot details'}
+                    </button>
+                  )}
                 </div>
               ) : (
-                <div className="w2-card" style={{ background: '#EFF4FB', borderColor: '#CFE0F3' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="w2-pill w2-pill-blue">One slot at a time</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0C4DA2' }}>
-                      Wallet ₹{Math.round(worker.walletBalance || 0).toLocaleString('en-IN')}
-                    </span>
+                <div className="w2-hero-card" style={{ marginTop: 4 }}>
+                  <div style={{ fontSize: 12, opacity: 0.85 }}>No active slots right now</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}>
+                    All caught up
                   </div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#0C4DA2', marginTop: 8 }}>
-                    Ready for your next shopping slot
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                    Accept a booked slot below, reach the market before start time, and tap Go live inside the store.
+                  <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>
+                    New shopping slots assigned to you will appear right here and under Slots.
                   </div>
                 </div>
               )}
 
-              {/* Immediate Action Required */}
+              <div
+                style={{
+                  background: '#FFF4E5',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  color: '#5D3A00',
+                }}
+              >
+                <b>One slot at a time.</b> Finish your live slot before you can accept another.
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+                <div
+                  className="w2-card"
+                  style={{ borderRadius: 14, padding: 12, cursor: 'pointer' }}
+                  onClick={() => {
+                    setSlotsFilter('live');
+                    setActiveTab('slots');
+                  }}
+                >
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>Live</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }} className="tnum">
+                    {liveSessions.length}
+                  </div>
+                </div>
+                <div
+                  className="w2-card"
+                  style={{ borderRadius: 14, padding: 12, cursor: 'pointer' }}
+                  onClick={() => {
+                    setSlotsFilter('upcoming');
+                    setActiveTab('slots');
+                  }}
+                >
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>Upcoming</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }} className="tnum">
+                    {upcomingCount}
+                  </div>
+                </div>
+                <div
+                  className="w2-card"
+                  style={{ borderRadius: 14, padding: 12, cursor: 'pointer' }}
+                  onClick={() => setActiveTab('earn')}
+                >
+                  <div style={{ fontSize: 12, color: '#5B6578' }}>Paid this week</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }} className="tnum">
+                    ₹{Math.round(worker.walletBalance || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
               {actionItems.length > 0 && (
                 <>
-                  <div className="w2-section-hd">
-                    <span>Needs your attention ({actionItems.length})</span>
-                  </div>
-                  {actionItems.slice(0, 3).map((act) => (
+                  <div className="w2-section-hd">Action needed</div>
+                  {actionItems.map((act) => (
                     <div
                       key={`${act.session.slotKey}-${act.item.id}-${act.type}`}
                       className={`w2-card ${act.type === 'redo' ? 'rejected' : 'accepted'}`}
-                      style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                      style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 14 }}
                       onClick={() => openSlotFlow(act.session.slotKey, act.subScreen, act.item.id)}
                     >
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{act.item.name}</div>
+                        <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
                           {act.type === 'qr'
-                            ? 'Send Shop QR to Admin'
+                            ? 'Accepted · Send shop QR to admin'
                             : act.type === 'buy'
-                            ? 'Admin Paid · Collect item'
-                            : 'Rejected · Source new'}
-                        </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                          {act.item.name} · #{act.session.order?.orderNumber || act.session.slotKey}
+                            ? 'Admin paid · Collect item'
+                            : 'Rejected · Source a new item'}
                         </div>
                       </div>
-                      <span style={{ fontWeight: 700, color: '#0C4DA2' }}>→</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: '#0C4DA2' }}>Open</span>
                     </div>
                   ))}
-                </>
-              )}
-
-              {/* Booked / Upcoming Slots */}
-              <div className="w2-section-hd">
-                <span>Assigned slots ({upcomingBooked.length})</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('slots')}
-                  style={{ border: 'none', background: 'none', color: '#0C4DA2', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
-                >
-                  See all →
-                </button>
-              </div>
-
-              {upcomingBooked.length === 0 ? (
-                <div className="w2-card" style={{ color: 'var(--w2-muted)', fontSize: 13 }}>
-                  No upcoming booked slots assigned yet.
-                </div>
-              ) : (
-                upcomingBooked.map((s) => {
-                  const tier = (s.slotTier || s.order?.slotTier || 'local').toLowerCase();
-                  return (
-                    <div
-                      key={s.slotKey}
-                      className="w2-card"
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => openSlotFlow(s.slotKey, 'detail')}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span className={`w2-pill ${tier === 'premium' ? 'w2-pill-premium' : 'w2-pill-local'}`}>
-                          {tier === 'premium' ? 'Premium' : 'Local'}
-                        </span>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--w2-muted)' }}>
-                          {s.order?.slotDate} · {s.order?.slotLabel}
-                        </span>
-                      </div>
-                      <div style={{ fontWeight: 700, fontSize: 15.5, marginTop: 8 }}>
-                        {s.user?.name || 'Customer'} · #{s.order?.orderNumber || s.slotKey}
-                      </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 3 }}>
-                        {tier === 'premium' && s.storeName
-                          ? `Store: ${s.storeName}`
-                          : 'Any shop in Hyderabad'}{' '}
-                        · {s.order?.items?.length || 0} items
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-
-              {/* Open Market Slots */}
-              {openSlots.length > 0 && (
-                <>
-                  <div className="w2-section-hd">
-                    <span>Available slots to claim ({openSlots.length})</span>
-                  </div>
-                  {openSlots.map((s) => {
-                    const tier = (s.slotTier || s.order?.slotTier || 'local').toLowerCase();
-                    return (
-                      <div key={s.slotKey} className="w2-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <span className={`w2-pill ${tier === 'premium' ? 'w2-pill-premium' : 'w2-pill-local'}`}>
-                            {tier === 'premium' ? 'Premium' : 'Local'}
-                          </span>
-                          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--w2-muted)' }}>
-                            {s.order?.slotDate} · {s.order?.slotLabel}
-                          </span>
-                        </div>
-                        <div style={{ fontWeight: 700, fontSize: 15.5, marginTop: 8 }}>
-                          {s.user?.name || 'Customer'} · {s.order?.items?.length || 0} items
-                        </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 2 }}>
-                          {tier === 'premium' && s.storeName ? `Preferred store: ${s.storeName}` : 'Flexible market in Hyderabad'}
-                        </div>
-                        <button
-                          type="button"
-                          className="w2-btn w2-btn-primary w2-btn-sm"
-                          style={{ width: '100%', marginTop: 10 }}
-                          disabled={acceptingKey === s.slotKey}
-                          onClick={() => handleAcceptOpenSlot(s.slotKey)}
-                        >
-                          {acceptingKey === s.slotKey ? 'Claiming slot...' : 'Accept slot'}
-                        </button>
-                      </div>
-                    );
-                  })}
                 </>
               )}
             </>
           ) : activeTab === 'slots' ? (
             /* ============================================================
-               02 · MY SLOTS SCREEN
+               02 · MY SLOTS (Exact Screenshot 2 Match)
             ============================================================ */
             <>
-              <div className="w2-seg" style={{ marginBottom: 14 }}>
-                <button
-                  type="button"
-                  className={`w2-seg-btn ${slotsFilter === 'upcoming' ? 'active' : ''}`}
-                  onClick={() => setSlotsFilter('upcoming')}
-                >
-                  Upcoming ({upcomingBooked.length + openSlots.length})
-                </button>
-                <button
-                  type="button"
-                  className={`w2-seg-btn ${slotsFilter === 'live' ? 'active' : ''}`}
-                  onClick={() => setSlotsFilter('live')}
-                >
-                  Live ({liveSessions.length})
-                </button>
-                <button
-                  type="button"
-                  className={`w2-seg-btn ${slotsFilter === 'done' ? 'active' : ''}`}
-                  onClick={() => setSlotsFilter('done')}
-                >
-                  Done ({doneSessions.length})
-                </button>
-              </div>
-
               {filteredSlotCards.length === 0 ? (
-                <div className="w2-card" style={{ textAlign: 'center', color: 'var(--w2-muted)', padding: '24px 16px' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--w2-ink)', marginBottom: 4 }}>
+                <div className="w2-card" style={{ textAlign: 'center', color: '#5B6578', padding: '28px 16px' }}>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: '#14213D', marginBottom: 4 }}>
                     No {slotsFilter} slots
                   </div>
                   <div style={{ fontSize: 13 }}>
                     {slotsFilter === 'live'
-                      ? 'Open an Upcoming slot and tap Go live inside the store.'
-                      : 'New slots assigned by Visasra appear here automatically.'}
+                      ? 'Open an upcoming slot and tap Go live inside the store.'
+                      : 'Assigned and open shopping slots will appear here.'}
                   </div>
                 </div>
               ) : (
@@ -658,6 +691,11 @@ export default function WorkerMainPortal({
                   const tier = (s.slotTier || s.order?.slotTier || 'local').toLowerCase();
                   const p = phaseOf(s);
                   const isOpen = !s.workerId;
+                  const meta = formatDayAndTime(s.order?.slotDate, s.order?.slotLabel, todayDateStr);
+                  const dur = s.slotDurationHours || 3;
+                  const city = s.order?.shippingAddress?.city;
+                  const itemCount = s.order?.items?.length || 0;
+
                   return (
                     <div
                       key={s.slotKey}
@@ -672,74 +710,70 @@ export default function WorkerMainPortal({
                         }
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <span className={`w2-pill ${tier === 'premium' ? 'w2-pill-premium' : 'w2-pill-local'}`}>
-                            {tier === 'premium' ? 'Premium' : 'Local'}
-                          </span>
-                          <span
-                            className={`w2-pill ${
-                              p === 'done'
-                                ? 'w2-pill-green'
-                                : p === 'shopping' || p === 'handover'
-                                ? 'w2-pill-green'
-                                : isOpen
-                                ? 'w2-pill-amber'
-                                : 'w2-pill-blue'
-                            }`}
-                          >
-                            {isOpen
-                              ? 'Open to claim'
-                              : p === 'handover'
-                              ? 'Handover'
-                              : p === 'shopping'
-                              ? 'Live'
-                              : p === 'done'
-                              ? 'Completed'
-                              : 'Booked'}
-                          </span>
-                        </div>
-                        <span style={{ fontSize: 12, color: 'var(--w2-muted)', fontWeight: 600 }}>
-                          {s.order?.slotDate}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span className={`w2-pill ${tier === 'premium' ? 'w2-pill-premium' : 'w2-pill-local'}`}>
+                          {tier === 'premium' ? 'Premium' : 'Local'}
+                        </span>
+                        <span style={{ fontSize: 12, color: '#5B6578' }}>
+                          {s.order?.orderNumber || s.slotKey}
                         </span>
                       </div>
 
-                      <div style={{ fontWeight: 700, fontSize: 16, marginTop: 8 }}>
-                        {s.user?.name || 'Customer'} · #{s.order?.orderNumber || s.slotKey}
+                      <div style={{ fontSize: 18, fontWeight: 700, marginTop: 12, color: '#14213D' }}>
+                        {p === 'shopping' ? 'Live right now' : p === 'handover' ? 'Dark store handover' : meta.headline}
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--w2-muted)', marginTop: 3 }}>
-                        {s.onlineStartedAt && s.windowEndsAt
-                          ? `${formatClock(s.onlineStartedAt)} – ${formatClock(s.windowEndsAt)}`
-                          : s.order?.slotLabel}{' '}
-                        · {s.order?.items?.length || 0} item(s)
+                      <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
+                        {meta.shortDate} · Lasts {dur} hours from go-live
                       </div>
-                      {(s.lateMinutes || 0) > 0 && (
-                        <div style={{ marginTop: 6 }}>
-                          <span className="w2-pill w2-pill-amber">+{s.lateMinutes}m late start</span>
-                        </div>
-                      )}
 
-                      {isOpen ? (
-                        <button
-                          type="button"
-                          className="w2-btn w2-btn-primary w2-btn-sm"
-                          style={{ width: '100%', marginTop: 10 }}
-                          disabled={acceptingKey === s.slotKey}
-                          onClick={() => handleAcceptOpenSlot(s.slotKey)}
-                        >
-                          {acceptingKey === s.slotKey ? 'Accepting...' : 'Accept slot'}
-                        </button>
-                      ) : (
-                        <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 700, color: '#0C4DA2' }}>
-                          {p === 'handover'
-                            ? 'Enter Dark Store OTP →'
-                            : p === 'shopping'
-                            ? 'Open Live Slot →'
-                            : p === 'done'
-                            ? 'View Completed Summary →'
-                            : 'Open Slot Details →'}
+                      <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.5, color: '#14213D' }}>
+                        <div>
+                          Store: {tier === 'premium' && s.storeName ? s.storeName : 'Any local shop in Hyderabad'}
                         </div>
-                      )}
+                        <div>
+                          Customer: {s.user?.name || 'Customer'}
+                          {city ? `, ${city}` : ''}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginTop: 14,
+                          paddingTop: 12,
+                          borderTop: '1px solid #EDF0F5',
+                          fontSize: 13,
+                        }}
+                      >
+                        <span style={{ color: '#5B6578' }}>
+                          {itemCount} {itemCount === 1 ? 'item' : 'items'} · Budget {budgetRangeOf(s.order?.items)}
+                        </span>
+                        {isOpen ? (
+                          <button
+                            type="button"
+                            disabled={acceptingKey === s.slotKey}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAcceptOpenSlot(s.slotKey);
+                            }}
+                            style={{
+                              border: 0,
+                              background: 'none',
+                              fontWeight: 600,
+                              color: '#0C4DA2',
+                              fontSize: 13,
+                              cursor: 'pointer',
+                              padding: 0,
+                            }}
+                          >
+                            {acceptingKey === s.slotKey ? 'Claiming...' : 'Accept'}
+                          </button>
+                        ) : (
+                          <span style={{ fontWeight: 600, color: '#0C4DA2' }}>Open</span>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -770,7 +804,9 @@ export default function WorkerMainPortal({
           )}
         </div>
 
-        {/* Sticky 4-Tab Bottom Navigation Bar */}
+        {/* ============================================================
+            BOTTOM NAVIGATION BAR (Exact SVG Icons from Redesign)
+        ============================================================ */}
         <nav className="w2-bottom-nav">
           <button
             type="button"
@@ -780,9 +816,12 @@ export default function WorkerMainPortal({
               setActiveTab('home');
             }}
           >
-            <span className="w2-nav-ic">🏠</span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 11l8-6 8 6v8h-5v-5H9v5H4z" />
+            </svg>
             <span>Home</span>
           </button>
+
           <button
             type="button"
             className={`w2-nav-btn ${activeTab === 'slots' && !showNotifications ? 'active' : ''}`}
@@ -791,32 +830,13 @@ export default function WorkerMainPortal({
               setActiveTab('slots');
             }}
           >
-            <span className="w2-nav-ic" style={{ position: 'relative' }}>
-              📋
-              {(liveSessions.length + actionItems.length) > 0 && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: -4,
-                    right: -8,
-                    minWidth: 16,
-                    height: 16,
-                    borderRadius: 999,
-                    background: '#0C4DA2',
-                    color: '#fff',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    display: 'grid',
-                    placeItems: 'center',
-                    padding: '0 4px',
-                  }}
-                >
-                  {liveSessions.length + actionItems.length}
-                </span>
-              )}
-            </span>
-            <span>My slots</span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="5" width="16" height="15" rx="2" />
+              <path d="M4 10h16M9 3v4M15 3v4" />
+            </svg>
+            <span>Slots</span>
           </button>
+
           <button
             type="button"
             className={`w2-nav-btn ${activeTab === 'earn' && !showNotifications ? 'active' : ''}`}
@@ -825,9 +845,13 @@ export default function WorkerMainPortal({
               setActiveTab('earn');
             }}
           >
-            <span className="w2-nav-ic">₹</span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="6" width="18" height="13" rx="2" />
+              <path d="M16 12.5h2" />
+            </svg>
             <span>Earnings</span>
           </button>
+
           <button
             type="button"
             className={`w2-nav-btn ${activeTab === 'profile' && !showNotifications ? 'active' : ''}`}
@@ -836,7 +860,10 @@ export default function WorkerMainPortal({
               setActiveTab('profile');
             }}
           >
-            <span className="w2-nav-ic">👤</span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c1-4 4-6 8-6s7 2 8 6" />
+            </svg>
             <span>Profile</span>
           </button>
         </nav>
