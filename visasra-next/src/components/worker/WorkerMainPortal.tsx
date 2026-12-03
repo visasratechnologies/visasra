@@ -34,8 +34,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function parseSlotStartDate(slotDate?: string, slotLabel?: string): Date | null {
   if (!slotDate || !slotLabel) return null;
-  const first = slotLabel.split(/[–-]/)[0]?.trim() || '';
-  const m = first.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  const m = slotLabel.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
   if (!m) return null;
   let hr = parseInt(m[1], 10);
   const min = parseInt(m[2] || '0', 10);
@@ -51,8 +50,8 @@ function parseSlotStartDate(slotDate?: string, slotLabel?: string): Date | null 
 
 function formatSlotStartTime(slotLabel?: string): string {
   if (!slotLabel) return '11:00 AM';
-  const first = slotLabel.split(/[–-]/)[0]?.trim();
-  return first || slotLabel;
+  const m = slotLabel.match(/(\d{1,2}(?::\d{2})?\s*(?:AM|PM))/i);
+  return m ? m[1].replace(/\s+/g, ' ').toUpperCase() : slotLabel;
 }
 
 function formatDayAndTime(slotDate?: string, slotLabel?: string, todayIsoStr?: string): {

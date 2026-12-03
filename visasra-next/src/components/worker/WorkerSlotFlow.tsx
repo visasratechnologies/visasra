@@ -68,7 +68,8 @@ function formatShortDate(slotDate?: string): string {
 
 function formatSlotStartTime(slotLabel?: string): string {
   if (!slotLabel) return '11:00 AM';
-  return slotLabel.split(/[–-]/)[0]?.trim() || slotLabel;
+  const m = slotLabel.match(/(\d{1,2}(?::\d{2})?\s*(?:AM|PM))/i);
+  return m ? m[1].replace(/\s+/g, ' ').toUpperCase() : slotLabel;
 }
 
 function formatWindowRemaining(windowEndsAt?: string | null, nowMs?: number): {
@@ -90,8 +91,7 @@ function formatWindowRemaining(windowEndsAt?: string | null, nowMs?: number): {
 
 function parseScheduledStartPreview(slotDate?: string, slotLabel?: string): Date | null {
   if (!slotDate || !slotLabel) return null;
-  const firstPart = slotLabel.split(/[–-]/)[0]?.trim() || '';
-  const m = firstPart.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  const m = slotLabel.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
   if (!m) return null;
   let hr = parseInt(m[1], 10);
   const min = parseInt(m[2] || '0', 10);
