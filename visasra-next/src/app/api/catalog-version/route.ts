@@ -12,7 +12,7 @@ export const revalidate = 0;
  */
 export async function GET() {
   try {
-    const [categories, products, specials, banners] = await Promise.all([
+    const [categories, products, placements, specials, banners] = await Promise.all([
       prisma.category.findMany({
         select: {
           id: true,
@@ -39,6 +39,13 @@ export async function GET() {
           types: true,
         },
         orderBy: { id: 'asc' },
+      }),
+      prisma.productCategoryPlacement.findMany({
+        select: {
+          productId: true,
+          categoryId: true,
+        },
+        orderBy: [{ productId: 'asc' }, { categoryId: 'asc' }],
       }),
       prisma.specialCategory.findMany({
         select: {
@@ -71,7 +78,7 @@ export async function GET() {
 
     const version = crypto
       .createHash('sha256')
-      .update(JSON.stringify({ categories, products, specials, banners }))
+      .update(JSON.stringify({ categories, products, placements, specials, banners }))
       .digest('hex')
       .slice(0, 20);
 

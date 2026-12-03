@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getFounderFromRequest } from '@/lib/jwt';
+import { mergeCategoryProducts } from '@/lib/catalogHelpers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -13,27 +14,38 @@ export async function GET() {
         products: {
           select: { id: true, name: true, price: true, estMin: true, estMax: true, image: true, tag: true },
         },
+        productPlacements: {
+          include: {
+            product: {
+              select: { id: true, name: true, price: true, estMin: true, estMax: true, image: true, tag: true },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
       },
       orderBy: { sort: 'asc' },
     });
 
-    const formatted = categories.map((c) => ({
-      id: c.id,
-      slug: c.slug,
-      name: c.name,
-      image: c.image,
-      bannerImage: c.bannerImage || null,
-      bannerMobileImage: c.bannerMobileImage || null,
-      group: c.group || 'general',
-      sort: c.sort,
-      productCount: c.products.length,
-      products: c.products.map(p => ({
-        ...p,
-        price: Number(p.price),
-        estMin: Number(p.estMin),
-        estMax: Number(p.estMax),
-      })),
-    }));
+    const formatted = categories.map((c) => {
+      const mergedProducts = mergeCategoryProducts(c.products, c.productPlacements);
+      return {
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        image: c.image,
+        bannerImage: c.bannerImage || null,
+        bannerMobileImage: c.bannerMobileImage || null,
+        group: c.group || 'general',
+        sort: c.sort,
+        productCount: mergedProducts.length,
+        products: mergedProducts.map(p => ({
+          ...p,
+          price: Number(p.price),
+          estMin: Number(p.estMin),
+          estMax: Number(p.estMax),
+        })),
+      };
+    });
 
     return NextResponse.json({ categories: formatted });
   } catch (err: unknown) {

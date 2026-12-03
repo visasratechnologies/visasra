@@ -1624,8 +1624,15 @@ export default function CustomerApp() {
 
     if (matchedPopular.length > 0) return matchedPopular;
     const allProds: Product[] = [];
+    const seenIds = new Set<string>();
     standardCats.forEach((c: Category) => {
-      (c.products || []).forEach((p) => allProds.push({ ...p, categoryName: c.name }));
+      (c.products || []).forEach((p) => {
+        const key = String(p.id || p.name);
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          allProds.push({ ...p, categoryName: c.name });
+        }
+      });
     });
     return allProds.slice(0, 8);
   };
@@ -3454,7 +3461,10 @@ export default function CustomerApp() {
                             {/* Full Products & Subproducts Grid (Normal Catalog Only) */}
                             <div className="bookslot-catalog-grid">
                               {(catalogFilterSlug === 'all'
-                                ? standardBookslotCats.flatMap(c => (c.products || []).map(p => ({ ...p, catSlug: c.slug, catName: c.name }))).slice(0, 16)
+                                ? standardBookslotCats
+                                    .flatMap(c => (c.products || []).map(p => ({ ...p, catSlug: c.slug, catName: c.name })))
+                                    .filter((p, idx, arr) => arr.findIndex(x => (x.id && p.id ? x.id === p.id : x.name === p.name)) === idx)
+                                    .slice(0, 16)
                                 : (standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.products || []).map(p => ({
                                     ...p,
                                     catSlug: catalogFilterSlug,

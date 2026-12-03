@@ -106,15 +106,16 @@ model Admin {
 }
 
 model Category {
-  id                String           @id @default(uuid())
-  slug              String           @unique
+  id                String                      @id @default(uuid())
+  slug              String                      @unique
   name              String
   image             String
   bannerImage       String?
   bannerMobileImage String?
-  group             String?          @default("general") // 'general' | 'festivals' | 'events' | 'customization'
-  sort              Int              @default(0)
+  group             String?                     @default("general") // 'general' | 'festivals' | 'events' | 'customization'
+  sort              Int                         @default(0)
   products          ProductCatalog[]
+  productPlacements ProductCategoryPlacement[]
 }
 
 model SpecialCategory {
@@ -136,22 +137,36 @@ model SpecialCategory {
 }
 
 model ProductCatalog {
-  id          String   @id @default(uuid())
+  id          String                     @id @default(uuid())
   name        String
   categoryId  String
-  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  price       Decimal  @db.Decimal(12, 2)
-  estMin      Decimal  @db.Decimal(12, 2)
-  estMax      Decimal  @db.Decimal(12, 2)
+  category    Category                   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  price       Decimal                    @db.Decimal(12, 2)
+  estMin      Decimal                    @db.Decimal(12, 2)
+  estMax      Decimal                    @db.Decimal(12, 2)
   image       String
   description String?
-  tag         String?  // 'popular' | 'trending' | 'bestseller'
-  unit        String?  @default("piece")
+  tag         String?                    // 'popular' | 'trending' | 'bestseller'
+  unit        String?                    @default("piece")
   types       Json?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime                   @default(now())
+  placements  ProductCategoryPlacement[]
 
   @@index([categoryId])
   @@index([categoryId, price])
+}
+
+model ProductCategoryPlacement {
+  id         String         @id @default(uuid())
+  productId  String
+  categoryId String
+  product    ProductCatalog @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime       @default(now())
+
+  @@unique([productId, categoryId])
+  @@index([categoryId])
+  @@index([productId])
 }
 
 model Order {

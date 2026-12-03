@@ -57,7 +57,9 @@ interface Product {
   id: string;
   name: string;
   categoryId: string;
+  categoryIds?: string[];
   category?: { name: string; slug: string; group?: string };
+  categories?: Array<{ id: string; name: string; slug: string; group?: string | null }>;
   price: number;
   estMin: number;
   estMax: number;
@@ -183,6 +185,7 @@ export default function DevPortalPage() {
   const [productForm, setProductForm] = useState<{
     name: string;
     categoryId: string;
+    categoryIds: string[];
     estMin: number;
     estMax: number;
     price: number;
@@ -194,6 +197,7 @@ export default function DevPortalPage() {
   }>({
     name: '',
     categoryId: '',
+    categoryIds: [],
     estMin: 500,
     estMax: 1500,
     price: 500,
@@ -203,6 +207,7 @@ export default function DevPortalPage() {
     description: '',
     types: [],
   });
+  const [productCategorySearch, setProductCategorySearch] = useState('');
   const [expandedSpecialHierarchy, setExpandedSpecialHierarchy] = useState<string | null>(null);
   const [categoryGroupFilter, setCategoryGroupFilter] = useState<string>('all');
 
@@ -740,11 +745,16 @@ export default function DevPortalPage() {
 
   // Product Operations
   const handleOpenProductModal = (prod?: Product, defaultCategoryId?: string) => {
+    setProductCategorySearch('');
     if (prod) {
       setEditingProduct(prod);
+      const linkedIds = Array.isArray(prod.categoryIds) && prod.categoryIds.length > 0
+        ? Array.from(new Set([prod.categoryId, ...prod.categoryIds].filter(Boolean)))
+        : [prod.categoryId];
       setProductForm({
         name: prod.name,
         categoryId: prod.categoryId,
+        categoryIds: linkedIds,
         estMin: prod.estMin,
         estMax: prod.estMax,
         price: prod.price || prod.estMin,
@@ -761,9 +771,11 @@ export default function DevPortalPage() {
       });
     } else {
       setEditingProduct(null);
+      const initCatId = defaultCategoryId || (categories[0]?.id || '');
       setProductForm({
         name: '',
-        categoryId: defaultCategoryId || (categories[0]?.id || ''),
+        categoryId: initCatId,
+        categoryIds: initCatId ? [initCatId] : [],
         estMin: 500,
         estMax: 1500,
         price: 500,
@@ -780,13 +792,17 @@ export default function DevPortalPage() {
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name.trim() || !productForm.categoryId || !productForm.image.trim()) {
-      showToast('Product name, category, and image are required', 'error');
+      showToast('Product name, primary category, and image are required', 'error');
       return;
     }
 
     try {
+      const mergedCategoryIds = Array.from(
+        new Set([productForm.categoryId, ...productForm.categoryIds].filter(Boolean))
+      );
+      const payload = { ...productForm, categoryIds: mergedCategoryIds };
       const method = editingProduct ? 'PUT' : 'POST';
-      const body = editingProduct ? { id: editingProduct.id, ...productForm } : productForm;
+      const body = editingProduct ? { id: editingProduct.id, ...payload } : payload;
 
       const res = await fetch('/api/dev/products', {
         method,
@@ -803,7 +819,7 @@ export default function DevPortalPage() {
         return;
       }
 
-      showToast(editingProduct ? '✓ Product updated live!' : '✓ Product created live!');
+      showToast(editingProduct ? '✓ Product updated live across all selected categories!' : '✓ Product created live!');
       setProductModalOpen(false);
       setEditingProduct(null);
       loadAllData();
@@ -828,10 +844,13 @@ export default function DevPortalPage() {
     }
   };
 
-  // Filtered Products
+  // Filtered Products (matches primary OR any cross-linked category)
   const filteredProducts = useMemo(() => {
     return products.filter(p => {
-      const matchCat = selectedCatFilter === 'all' || p.categoryId === selectedCatFilter;
+      const matchCat =
+        selectedCatFilter === 'all' ||
+        p.categoryId === selectedCatFilter ||
+        (Array.isArray(p.categoryIds) && p.categoryIds.includes(selectedCatFilter));
       const matchSearch = !searchQuery || p.name.toLowerCase().includes(searchQuery.toLowerCase());
       return matchCat && matchSearch;
     });
@@ -1403,7 +1422,9 @@ export default function DevPortalPage() {
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {linkedCats.map(cat => {
-                              const catProducts = products.filter(p => p.categoryId === cat.id);
+                              const catProducts = products.filter(
+                                p => p.categoryId === cat.id || (Array.isArray(p.categoryIds) && p.categoryIds.includes(cat.id))
+                              );
                               return (
                                 <div key={cat.id} style={{ background: '#0E1B33', borderRadius: 8, border: '1px solid #1E3A66', padding: 10 }}>
                                   {/* Category Header */}
@@ -1856,8 +1877,26 @@ export default function DevPortalPage() {
                   </div>
 
                   <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-                    <div style={{ fontSize: 11, color: '#38BDF8', fontWeight: 700 }}>
-                      {p.category?.name || 'Category'}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 2 }}>
+                      {(p.categories && p.categories.length > 0
+                        ? p.categories
+                        : [{ id: p.categoryId, name: p.category?.name || 'Category', slug: p.category?.slug || '', group: p.category?.group || 'general' }]
+                      ).map((catItem, idx) => (
+                        <span
+                          key={catItem.id}
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: idx === 0 ? 'rgba(56, 189, 248, 0.14)' : 'rgba(16, 185, 129, 0.14)',
+                            border: idx === 0 ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(52, 211, 153, 0.35)',
+                            color: idx === 0 ? '#38BDF8' : '#34D399',
+                          }}
+                        >
+                          {catItem.name}
+                        </span>
+                      ))}
                     </div>
                     <h4 style={{ fontSize: 14, fontWeight: 700, color: '#FFFFFF', margin: 0 }}>
                       {p.name}
@@ -3502,11 +3541,18 @@ export default function DevPortalPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#94A3B8', marginBottom: 6, textTransform: 'uppercase' }}>
-                    Category
+                    Primary Category
                   </label>
                   <select
                     value={productForm.categoryId}
-                    onChange={(e) => setProductForm({ ...productForm, categoryId: e.target.value })}
+                    onChange={(e) => {
+                      const nextPrimary = e.target.value;
+                      setProductForm(prev => ({
+                        ...prev,
+                        categoryId: nextPrimary,
+                        categoryIds: Array.from(new Set([nextPrimary, ...prev.categoryIds].filter(Boolean))),
+                      }));
+                    }}
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   >
                     {categories.map(c => {
@@ -3528,6 +3574,133 @@ export default function DevPortalPage() {
                     placeholder="piece / set / kg"
                     style={{ width: '100%', padding: '10px 12px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
+                </div>
+              </div>
+
+              {/* Multi-Category & Special Collection Subcategory Placement */}
+              <div style={{ marginBottom: 14, background: '#070F1E', padding: 12, borderRadius: 12, border: '1px solid #1E3A66' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                      🔗 Show in Multiple Categories / Collections
+                    </label>
+                    <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#0284C7', color: '#FFFFFF' }}>
+                      {Array.from(new Set([productForm.categoryId, ...productForm.categoryIds].filter(Boolean))).length} active
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => setProductForm(prev => ({
+                        ...prev,
+                        categoryIds: Array.from(new Set([prev.categoryId, ...categories.map(c => c.id)].filter(Boolean))),
+                      }))}
+                      style={{ background: '#1E3A66', color: '#94A3B8', border: 'none', padding: '3px 8px', borderRadius: 5, fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setProductForm(prev => ({
+                        ...prev,
+                        categoryIds: prev.categoryId ? [prev.categoryId] : [],
+                      }))}
+                      style={{ background: '#1E3A66', color: '#94A3B8', border: 'none', padding: '3px 8px', borderRadius: 5, fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Primary Only
+                    </button>
+                  </div>
+                </div>
+                <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 8px', lineHeight: 1.4 }}>
+                  Place this same product card inside additional categories or Special Collection subcategories without duplicating it.
+                </p>
+                <input
+                  type="text"
+                  value={productCategorySearch}
+                  onChange={(e) => setProductCategorySearch(e.target.value)}
+                  placeholder="Search categories or special collections..."
+                  style={{
+                    width: '100%',
+                    padding: '7px 10px',
+                    borderRadius: 7,
+                    background: '#0E1B33',
+                    border: '1px solid #1E3A66',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    marginBottom: 8,
+                  }}
+                />
+                <div style={{ maxHeight: 170, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5, paddingRight: 4 }}>
+                  {categories
+                    .filter(cat =>
+                      !productCategorySearch ||
+                      cat.name.toLowerCase().includes(productCategorySearch.toLowerCase()) ||
+                      cat.slug.toLowerCase().includes(productCategorySearch.toLowerCase()) ||
+                      (cat.group || '').toLowerCase().includes(productCategorySearch.toLowerCase())
+                    )
+                    .map(cat => {
+                      const isPrimary = cat.id === productForm.categoryId;
+                      const isSelected = isPrimary || productForm.categoryIds.includes(cat.id);
+                      const isSpecialSub = cat.group && cat.group !== 'general';
+                      return (
+                        <label
+                          key={cat.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '6px 9px',
+                            borderRadius: 8,
+                            background: isSelected ? 'rgba(2, 132, 199, 0.16)' : '#0E1B33',
+                            border: isSelected ? '1px solid #0284C7' : '1px solid #1E3A66',
+                            cursor: isPrimary ? 'default' : 'pointer',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              disabled={isPrimary}
+                              onChange={(e) => {
+                                if (isPrimary) return;
+                                if (e.target.checked) {
+                                  setProductForm(prev => ({
+                                    ...prev,
+                                    categoryIds: Array.from(new Set([prev.categoryId, ...prev.categoryIds, cat.id].filter(Boolean))),
+                                  }));
+                                } else {
+                                  setProductForm(prev => ({
+                                    ...prev,
+                                    categoryIds: prev.categoryIds.filter(id => id !== cat.id),
+                                  }));
+                                }
+                              }}
+                              style={{ width: 15, height: 15, accentColor: '#0284C7', cursor: isPrimary ? 'default' : 'pointer' }}
+                            />
+                            <img
+                              src={cat.image || '/images/placeholders/placeholder-category.svg'}
+                              alt={cat.name}
+                              style={{ width: 26, height: 26, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {cat.name}
+                              </div>
+                              <div style={{ fontSize: 10, color: isSpecialSub ? '#34D399' : '#64748B' }}>
+                                {isSpecialSub ? `Collection: ${cat.group}` : 'Main Store Category'}
+                              </div>
+                            </div>
+                          </div>
+                          {isPrimary && (
+                            <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 6px', borderRadius: 5, background: '#0284C7', color: '#FFFFFF', flexShrink: 0 }}>
+                              PRIMARY
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
                 </div>
               </div>
 

@@ -27,6 +27,9 @@ export async function GET(req: Request) {
           products: {
             select: { id: true },
           },
+          productPlacements: {
+            select: { productId: true },
+          },
         },
         orderBy: { sort: 'asc' },
       }),
@@ -42,13 +45,19 @@ export async function GET(req: Request) {
       return {
         ...sc,
         categoryIds: assigned.map((c) => c.id),
-        assignedCategories: assigned.map((c) => ({
-          id: c.id,
-          name: c.name,
-          slug: c.slug,
-          image: c.image,
-          productCount: c.products.length,
-        })),
+        assignedCategories: assigned.map((c) => {
+          const uniqProdIds = new Set<string>([
+            ...c.products.map((p) => p.id),
+            ...c.productPlacements.map((pl) => pl.productId),
+          ]);
+          return {
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            image: c.image,
+            productCount: uniqProdIds.size,
+          };
+        }),
       };
     });
 
