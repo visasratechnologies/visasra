@@ -9,6 +9,9 @@ export type LiveEventType =
   | 'qr_cleared'
   | 'stage_changed'
   | 'location_updated'
+  | 'payment_nudge'
+  | 'handover_requested'
+  | 'handover_code_released'
   | 'session_refresh';
 
 export interface LiveSessionEvent {

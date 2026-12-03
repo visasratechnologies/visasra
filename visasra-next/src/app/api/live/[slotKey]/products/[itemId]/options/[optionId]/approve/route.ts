@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { broadcastLiveEvent } from '@/lib/eventBus';
+import { fetchSerializedLiveSession } from '@/lib/liveSessionHelpers';
 
 export async function POST(
   req: Request,
@@ -46,7 +47,7 @@ export async function POST(
     // Idempotency: if already approved, return success without recharging
     if (option.status === 'approved') {
       return NextResponse.json({
-        session: await getFullSession(decodedKey),
+        session: await fetchSerializedLiveSession(decodedKey),
         wallet: {
           balance: Number(liveSession.user.walletBalance),
         },
@@ -135,7 +136,7 @@ export async function POST(
       return { updatedUser, walletTx };
     });
 
-    const updatedSession = await getFullSession(decodedKey);
+    const updatedSession = await fetchSerializedLiveSession(decodedKey);
 
     // Broadcast option decision via SSE bus to field worker immediately
     broadcastLiveEvent(decodedKey, 'option_decision', {
@@ -166,7 +167,7 @@ export async function POST(
       );
     }
     if (err instanceof Error && err.message === 'ALREADY_APPROVED') {
-      const session = await getFullSession(decodedKey);
+      const session = await fetchSerializedLiveSession(decodedKey);
       const user = targetUserId
         ? await prisma.user.findUnique({ where: { id: targetUserId } }).catch(() => null)
         : null;
@@ -178,68 +179,4 @@ export async function POST(
     const message = err instanceof Error ? err.message : 'Approval failed';
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
-
-async function getFullSession(slotKey: string) {
-  const session = await prisma.liveSession.findUnique({
-    where: { slotKey },
-    include: {
-      worker: true,
-      order: {
-        include: {
-          items: {
-            include: { options: true },
-          },
-        },
-      },
-    },
-  });
-  if (!session) return null;
-
-  return {
-    slotKey: session.slotKey,
-    status: session.status,
-    stage: session.stage,
-    shopper: session.worker
-      ? {
-          name: session.worker.name,
-          rating: session.worker.rating,
-          ordersDone: session.worker.ordersDone,
-          phone: session.worker.phone,
-          photo: session.worker.photo,
-        }
-      : null,
-    store: {
-      name: session.storeName,
-      address: session.storeAddress,
-      lat: session.storeLat,
-      lng: session.storeLng,
-    },
-    location: session.worker
-      ? {
-          lat: session.workerLat,
-          lng: session.workerLng,
-          updatedAt: session.updatedAt.getTime(),
-          etaMin: session.workerEtaMin,
-        }
-      : null,
-    products: session.order
-      ? session.order.items.map((it) => ({
-          itemId: it.id,
-          name: it.name,
-          qty: it.qty,
-          estMin: Number(it.estMin),
-          estMax: Number(it.estMax),
-          status: it.status,
-          approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
-          options: it.options.map((opt) => ({
-            id: opt.id,
-            image: opt.image,
-            price: Number(opt.price),
-            description: opt.description,
-            status: opt.status,
-          })),
-        }))
-      : [],
-  };
 }

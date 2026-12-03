@@ -257,6 +257,12 @@ export async function POST(req: Request) {
     const merchandiseBudget = processedItems.reduce((acc, it) => acc + (it.estMax || it.estMin || 1000) * (it.qty || 1), 0);
 
     const customerNotes = body.customerNotes || body.itemRequirement || (shippingAddress && shippingAddress.deliveryNotes) || null;
+    const preferredStoreName = typeof body.preferredStore === 'string' && body.preferredStore.trim()
+      ? body.preferredStore.trim()
+      : null;
+    const slotTier = body.slotTier === 'premium' || preferredStoreName ? 'premium' : 'local';
+    const winMatch = /^h(\d+)-/.exec(String(slotWindow || ''));
+    const slotDurationHours = Number(body.slotDurationHours) || (winMatch ? Number(winMatch[1]) : 3) || 3;
 
     // Atomically debit slot fee from Visasra Money, log transaction, clear cart, and create order
     const [updatedUser, walletTx, , order] = await prisma.$transaction([
@@ -293,6 +299,7 @@ export async function POST(req: Request) {
           status: 'confirmed',
           trackingStage: orderType === 'online' ? 'admin_procurement' : 'slot_confirmed',
           orderType,
+          slotTier,
           totalAmount: merchandiseBudget,
           customerNotes,
           shippingAddress: shippingAddress || {},
@@ -313,8 +320,10 @@ export async function POST(req: Request) {
                     workerId: worker ? worker.id : null,
                     status: 'scheduled',
                     stage: 'scheduled',
-                    storeName: null,
-                    storeAddress: null,
+                    slotTier,
+                    slotDurationHours,
+                    storeName: preferredStoreName,
+                    storeAddress: preferredStoreName ? 'Hyderabad, Telangana' : null,
                     storeLat: null,
                     storeLng: null,
                     workerLat: null,

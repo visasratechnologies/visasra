@@ -11,9 +11,18 @@ interface LiveShoppingTabProps {
   onBackToOrders: () => void;
   onNavigate: (tab: CustomerTab) => void;
   onApproveOption: (itemId: string, optId: string, item: LiveProductItem, opt: LiveOption) => void;
-  onRejectOption: (itemId: string, optId: string) => void;
+  onRejectOption: (itemId: string, optId: string, reason?: string) => void;
   showToast: (msg: string) => void;
 }
+
+const fmtLiveTime = (iso?: string | null) => {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  } catch {
+    return '';
+  }
+};
 
 export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   orders,
@@ -28,7 +37,9 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   onRejectOption,
   showToast,
 }) => {
-  const [lightboxImg, setLightboxImg] = React.useState<{ src: string; title: string; price?: number } | null>(null);
+  const [lightboxImg, setLightboxImg] = React.useState<{ src: string; images?: string[]; activeIdx?: number; title: string; price?: number } | null>(null);
+  const [rejectPrompt, setRejectPrompt] = React.useState<{ itemId: string; optionId: string; itemName: string } | null>(null);
+  const [rejectReasonText, setRejectReasonText] = React.useState('');
 
   const approvedItemsCount = liveSessionData?.products?.reduce(
     (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').length || 0),
@@ -106,12 +117,23 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                 <span>{liveSessionData?.shopper?.rating && Number(liveSessionData.shopper.rating) > 0 ? `${Number(liveSessionData.shopper.rating).toFixed(1)} ★ · ` : ''}Verified Personal Shopper</span>
               </span>
             </div>
-            <div style={{ color: '#BAE6FD', fontSize: 13, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ color: '#BAE6FD', fontSize: 13, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" strokeWidth="2">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
-              {liveSessionData?.store?.name ? `At ${liveSessionData.store.name}` : 'In-store at local markets across India'}
+              <span>
+                {liveSessionData?.stage === 'heading_to_dark_store'
+                  ? 'En route to Visasra Dark Store for handover'
+                  : liveSessionData?.store?.name
+                    ? `At ${liveSessionData.store.name}`
+                    : 'In-store at local shops in Hyderabad'}
+              </span>
+              {liveSessionData?.onlineStartedAt && liveSessionData?.windowEndsAt && (
+                <span style={{ background: 'rgba(255,255,255,0.14)', color: '#E0F2FE', padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700 }}>
+                  Window: {fmtLiveTime(liveSessionData.onlineStartedAt)} – {fmtLiveTime(liveSessionData.windowEndsAt)}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -119,15 +141,17 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
         <div className="sbh-concierge-panel">
           <div className="sbh-live-indicator">
             <span className="sbh-live-beacon" />
-            {liveSessionData?.stage === 'heading_to_store'
-              ? 'On Way to Store'
-              : liveSessionData?.stage === 'shopping'
-                ? 'Live in Store'
-                : liveSessionData?.stage === 'purchased'
-                  ? 'Bought · En Route to QC Hub'
-                  : liveSessionData?.stage === 'packed'
-                    ? 'Packed at QC Hub'
-                    : 'Assigned · Standby'}
+            {liveSessionData?.stage === 'heading_to_dark_store'
+              ? 'Heading to Dark Store'
+              : liveSessionData?.stage === 'heading_to_store'
+                ? 'On Way to Store'
+                : liveSessionData?.stage === 'shopping'
+                  ? 'Live in Store'
+                  : liveSessionData?.stage === 'purchased'
+                    ? 'Bought · En Route to Hub'
+                    : liveSessionData?.stage === 'packed'
+                      ? 'Packed at Dark Store'
+                      : 'Assigned · Standby'}
           </div>
         </div>
       </div>
@@ -203,9 +227,19 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                     </div>
                   </div>
 
-                  <div style={{ fontSize: 12.5, color: '#64748B', margin: '8px 0 14px' }}>
+                  <div style={{ fontSize: 12.5, color: '#64748B', margin: '8px 0 10px' }}>
                     Shopper is sharing live options from store counters:
                   </div>
+                  {item.workerNote && (
+                    <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 10, padding: '8px 12px', marginBottom: 12, fontSize: 12.5, color: '#1E3A8A' }}>
+                      <b>Shopper note:</b> {item.workerNote}
+                    </div>
+                  )}
+                  {item.rejectionReason && (
+                    <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '8px 12px', marginBottom: 12, fontSize: 12.5, color: '#991B1B' }}>
+                      <b>Your requested change:</b> &ldquo;{item.rejectionReason}&rdquo;
+                    </div>
+                  )}
 
                   {/* Side-by-Side Options Comparison Grid */}
                   {item.options && item.options.length > 0 ? (
@@ -214,11 +248,16 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                         const isApproved = opt.status === 'approved';
                         const isRejected = opt.status === 'rejected';
                         const isPending = opt.status === 'pending';
-                        const optionLabel = optIdx === 0
-                          ? 'Option A · Shopper pick'
-                          : optIdx === 1
-                          ? 'Option B · Alternative'
-                          : `Option ${String.fromCharCode(65 + optIdx)}`;
+                        const optPhotos = Array.isArray(opt.images) && opt.images.length > 0
+                          ? opt.images
+                          : [opt.image || '/images/placeholders/placeholder-item.svg'];
+                        const optionLabel = opt.colorName
+                          ? `${opt.colorName} · Option ${String.fromCharCode(65 + optIdx)}`
+                          : optIdx === 0
+                            ? 'Option A · Shopper pick'
+                            : optIdx === 1
+                              ? 'Option B · Alternative'
+                              : `Option ${String.fromCharCode(65 + optIdx)}`;
 
                         return (
                           <div
@@ -237,14 +276,16 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                 border: '1px solid #E2E8F0',
                               }}
                               onClick={() => setLightboxImg({
-                                src: opt.image || '/images/placeholders/placeholder-item.svg',
+                                src: optPhotos[0] || '/images/placeholders/placeholder-item.svg',
+                                images: optPhotos,
+                                activeIdx: 0,
                                 title: opt.description || `${item.name} · ${optionLabel}`,
                                 price: opt.price,
                               })}
                               title="Click to view full image in detail"
                             >
                               <img
-                                src={opt.image || '/images/placeholders/placeholder-item.svg'}
+                                src={optPhotos[0] || '/images/placeholders/placeholder-item.svg'}
                                 alt={opt.description || `${item.name} · ${optionLabel}`}
                                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                                 onError={(e) => {
@@ -269,14 +310,37 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                 }}
                               >
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-                                <span>View photo</span>
+                                <span>{optPhotos.length > 1 ? `View ${optPhotos.length} photos` : 'View photo'}</span>
                               </div>
                             </div>
+                            {optPhotos.length > 1 && (
+                              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                                {optPhotos.map((pUrl, pIdx) => (
+                                  <button
+                                    key={pIdx}
+                                    type="button"
+                                    onClick={() => setLightboxImg({
+                                      src: pUrl,
+                                      images: optPhotos,
+                                      activeIdx: pIdx,
+                                      title: opt.description || `${item.name} · ${optionLabel}`,
+                                      price: opt.price,
+                                    })}
+                                    style={{ width: 42, height: 42, padding: 0, borderRadius: 8, overflow: 'hidden', border: '1.5px solid #CBD5E1', cursor: 'pointer', background: '#F8FAFC' }}
+                                  >
+                                    <img src={pUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
 
                             {/* Option Details */}
                             <div style={{ marginTop: 12, flex: 1, display: 'flex', flexDirection: 'column' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <span style={{ fontSize: 12, fontWeight: 800, color: '#071D3A' }}>
+                                <span style={{ fontSize: 12, fontWeight: 800, color: '#071D3A', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                  {opt.colorHex && (
+                                    <span style={{ width: 12, height: 12, borderRadius: '50%', background: opt.colorHex, border: '1px solid #CBD5E1', display: 'inline-block' }} />
+                                  )}
                                   {optionLabel}
                                 </span>
                                 <span
@@ -332,7 +396,9 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => setLightboxImg({
-                                        src: opt.image || '/images/placeholders/placeholder-item.svg',
+                                        src: optPhotos[0] || '/images/placeholders/placeholder-item.svg',
+                                        images: optPhotos,
+                                        activeIdx: 0,
                                         title: opt.description || `${item.name} · ${optionLabel}`,
                                         price: opt.price,
                                       })}
@@ -360,7 +426,10 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
 
                                   <button
                                     type="button"
-                                    onClick={() => onRejectOption(item.itemId, opt.id)}
+                                    onClick={() => {
+                                      setRejectReasonText('');
+                                      setRejectPrompt({ itemId: item.itemId, optionId: opt.id, itemName: item.name });
+                                    }}
                                     style={{
                                       background: 'none',
                                       border: 'none',
@@ -386,7 +455,10 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                   </div>
                                   <button
                                     type="button"
-                                    onClick={() => onRejectOption(item.itemId, opt.id)}
+                                    onClick={() => {
+                                      setRejectReasonText('');
+                                      setRejectPrompt({ itemId: item.itemId, optionId: opt.id, itemName: item.name });
+                                    }}
                                     style={{
                                       background: 'none',
                                       border: 'none',
@@ -589,16 +661,40 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
               }}
             >
               <img
-                src={lightboxImg.src}
+                src={(lightboxImg.images && lightboxImg.images[lightboxImg.activeIdx || 0]) || lightboxImg.src}
                 alt={lightboxImg.title}
                 style={{
                   maxWidth: '100%',
-                  maxHeight: '74vh',
+                  maxHeight: '70vh',
                   objectFit: 'contain',
                   borderRadius: 10,
                 }}
               />
             </div>
+
+            {lightboxImg.images && lightboxImg.images.length > 1 && (
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', padding: '10px 16px', background: '#071D3A' }}>
+                {lightboxImg.images.map((u, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setLightboxImg((prev) => (prev ? { ...prev, src: u, activeIdx: idx } : prev))}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      padding: 0,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      border: (lightboxImg.activeIdx || 0) === idx ? '2px solid #38BDF8' : '1px solid rgba(255,255,255,0.2)',
+                      cursor: 'pointer',
+                      background: '#0A254A',
+                    }}
+                  >
+                    <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </button>
+                ))}
+              </div>
+            )}
 
             {lightboxImg.price && (
               <div
@@ -616,6 +712,124 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                 <span style={{ color: '#60A5FA', fontSize: 18, fontWeight: 800 }}>₹{lightboxImg.price.toLocaleString('en-IN')}</span>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Rejection Reason Modal (Shared Directly with Shopper & Admin) */}
+      {rejectPrompt && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setRejectPrompt(null)}
+        >
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: 18,
+              maxWidth: 440,
+              width: '100%',
+              padding: 20,
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.25)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#071D3A' }}>
+              Request a different option for {rejectPrompt.itemName}
+            </div>
+            <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>
+              Tell your shopper what you want instead so they can source an exact match.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+              {[
+                'Need larger size / weight',
+                'Want different colour / design',
+                'Over budget — find cheaper',
+                'Need original brand / packaging',
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setRejectReasonText(chip)}
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    padding: '5px 10px',
+                    borderRadius: 999,
+                    border: rejectReasonText === chip ? '1.5px solid #0B4F9C' : '1px solid #CBD5E1',
+                    background: rejectReasonText === chip ? '#EFF6FF' : '#F8FAFC',
+                    color: rejectReasonText === chip ? '#0B4F9C' : '#334155',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={3}
+              value={rejectReasonText}
+              onChange={(e) => setRejectReasonText(e.target.value)}
+              placeholder='e.g. "Need the 1 kg box with almonds, not the 500 g box."'
+              style={{
+                width: '100%',
+                marginTop: 12,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid #CBD5E1',
+                fontSize: 13,
+                boxSizing: 'border-box',
+                fontFamily: 'inherit',
+              }}
+            />
+            <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+              <button
+                type="button"
+                onClick={() => setRejectPrompt(null)}
+                style={{
+                  flex: 1,
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#334155',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onRejectOption(rejectPrompt.itemId, rejectPrompt.optionId, rejectReasonText.trim());
+                  setRejectPrompt(null);
+                  setRejectReasonText('');
+                }}
+                style={{
+                  flex: 1.5,
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#B91C1C',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Send Change Request
+              </button>
+            </div>
           </div>
         </div>
       )}

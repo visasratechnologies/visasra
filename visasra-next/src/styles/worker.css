@@ -2324,3 +2324,281 @@ nextjs-portal:hover,
   color: #7F1D1D;
   line-height: 1.5;
 }
+
+/* ==========================================================================
+   VISASRA SHOPPER APP REDESIGN (.w2-*) — Exact 14-Screen Clean Design System
+   ========================================================================== */
+.worker-viewport.w2-viewport {
+  background: #EEF1F6;
+  font-family: 'Inter', var(--font-ui), system-ui, -apple-system, sans-serif;
+  color: #14213D;
+}
+
+#worker-app.w2-app {
+  max-width: 440px;
+  background: #F6F7FA;
+}
+
+#worker-app.w2-app.kyc-wide-container {
+  max-width: 680px;
+  background: #FFFFFF;
+}
+
+.w2-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #F6F7FA;
+  color: #14213D;
+  overflow: hidden;
+}
+
+.w2-topbar {
+  background: #FFFFFF;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid #E3E7EE;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  z-index: 5;
+}
+
+.w2-back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #EDF0F5;
+  border: none;
+  display: grid;
+  place-items: center;
+  color: #14213D;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+}
+
+.w2-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 124px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.w2-card {
+  background: #FFFFFF;
+  border: 1px solid #E3E7EE;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.w2-card.accepted {
+  border-color: #C8E6C9;
+}
+
+.w2-card.rejected {
+  border-color: #F3C2C2;
+}
+
+.w2-card.waiting-admin {
+  border-color: #F5D9A8;
+}
+
+.w2-hero-card {
+  background: #0C4DA2;
+  color: #FFFFFF;
+  border-radius: 18px;
+  padding: 18px;
+}
+
+.w2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.w2-pill-premium {
+  background: #9B0A5C;
+  color: #FFFFFF;
+}
+
+.w2-pill-local {
+  background: #0C4DA2;
+  color: #FFFFFF;
+}
+
+.w2-pill-green {
+  background: #E8F5E9;
+  color: #1B5E20;
+}
+
+.w2-pill-blue {
+  background: #EAF1FE;
+  color: #0C4DA2;
+}
+
+.w2-pill-red {
+  background: #FDECEC;
+  color: #B71C1C;
+}
+
+.w2-pill-amber {
+  background: #FDF3E4;
+  color: #8A5300;
+}
+
+.w2-pill-neutral {
+  background: #EDF0F5;
+  color: #5B6578;
+}
+
+.w2-seg {
+  display: flex;
+  background: #EDF0F5;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.w2-seg-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 9px 8px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5B6578;
+  cursor: pointer;
+}
+
+.w2-seg-btn.active {
+  background: #FFFFFF;
+  color: #14213D;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.w2-sticky-bar {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #FFFFFF;
+  border-top: 1px solid #E3E7EE;
+  padding: 12px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+  z-index: 6;
+}
+
+.w2-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity 0.15s ease;
+}
+
+.w2-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.w2-btn-primary {
+  background: #0C4DA2;
+  color: #FFFFFF;
+}
+
+.w2-btn-green {
+  background: #2E7D32;
+  color: #FFFFFF;
+}
+
+.w2-btn-dark {
+  background: #14213D;
+  color: #FFFFFF;
+}
+
+.w2-btn-outline {
+  background: #FFFFFF;
+  color: #14213D;
+  border: 1px solid #E3E7EE;
+}
+
+.w2-btn-muted {
+  background: #9AA6B8;
+  color: #FFFFFF;
+}
+
+.w2-bottom-nav {
+  background: #FFFFFF;
+  border-top: 1px solid #E3E7EE;
+  display: flex;
+  padding: 8px 0 18px;
+  flex: none;
+  z-index: 7;
+}
+
+.w2-nav-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: #5B6578;
+  cursor: pointer;
+  position: relative;
+  padding: 4px 0;
+}
+
+.w2-nav-btn.active {
+  font-weight: 700;
+  color: #14213D;
+}
+
+.w2-pin-input {
+  height: 52px;
+  border-radius: 12px;
+  border: 1.5px solid #D5DEEE;
+  background: #F6F7FA;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: #14213D;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+.w2-pin-input:focus {
+  border-color: #0C4DA2;
+  background: #FFFFFF;
+}

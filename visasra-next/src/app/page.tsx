@@ -1442,11 +1442,13 @@ export default function CustomerApp() {
     }
   };
 
-  const handleRejectOption = async (itemId: string, optionId: string) => {
+  const handleRejectOption = async (itemId: string, optionId: string, reason?: string) => {
     if (!liveSessionSlot) return;
     try {
       const res = await fetch(`/api/live/${encodeURIComponent(liveSessionSlot)}/products/${itemId}/options/${optionId}/reject`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason || '' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to request alternative');
@@ -2385,6 +2387,7 @@ export default function CustomerApp() {
             slotDate: selectedDate,
             slotWindow: selectedSlotWindow,
             slotLabel: `${selectedDate} · ${selectedSlotWindow}`,
+            slotDurationHours: slotDuration,
             slotFee: currentSlotFee,
             items: cart,
             customerNotes: itemRequirement || deliveryNotes || '',

@@ -160,6 +160,7 @@ export async function POST(req: Request) {
         where: { id: itemId },
         data: {
           shopPaymentStatus: 'paid',
+          paymentNudgeAt: null,
           shopPaymentProof: typeof proofUrl === 'string' && proofUrl.trim() ? proofUrl.trim() : null,
         },
         include: {
@@ -355,6 +356,32 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         message: 'Shopper packages inspected & Handover verified! ₹350 payout credited to shopper wallet.',
+      });
+    }
+
+    // 10b. Release / Share 4-digit Handover OTP to Shopper after Bill Check
+    if (action === 'release_handover_code' && slotKey) {
+      const decodedKey = decodeURIComponent(slotKey);
+      const existingSession = await prisma.liveSession.findUnique({
+        where: { slotKey: decodedKey },
+        select: { handoverOtp: true },
+      });
+      if (!existingSession) {
+        return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+      }
+      const otp = existingSession.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
+      await prisma.liveSession.update({
+        where: { slotKey: decodedKey },
+        data: { handoverOtp: otp },
+      });
+      broadcastLiveEvent(decodedKey, 'handover_code_released', {
+        slotKey: decodedKey,
+        message: 'Admin verified your bills — ask Admin for the 4-digit handover code',
+      });
+      return NextResponse.json({
+        success: true,
+        handoverOtp: otp,
+        message: `Handover code ${otp} ready — share this 4-digit code with the shopper at the Dark Store.`,
       });
     }
 

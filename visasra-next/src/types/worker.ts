@@ -1,10 +1,14 @@
 export interface ProductOption {
   id: string;
   image: string;
+  images?: string[];
+  colorName?: string | null;
+  colorHex?: string | null;
   price: number;
   description: string;
   status: string; // 'pending' | 'approved' | 'rejected' | 'not_chosen'
   store?: string;
+  createdAt?: string | null;
 }
 
 export interface OrderItem {
@@ -15,12 +19,20 @@ export interface OrderItem {
   estMax: number;
   image?: string;
   notes?: string;
+  workerNote?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  replacedItemId?: string | null;
   status: string; // 'waiting' | 'options_ready' | 'needs_options' | 'approved' | 'purchased'
   approvedAmount?: number;
   shopPaymentStatus?: string; // 'none' | 'qr_uploaded' | 'paid'
   shopPaymentQr?: string;
   shopPaymentProof?: string;
   shopPaymentAmount?: number;
+  qrSentAt?: string | null;
+  paymentNudgeAt?: string | null;
+  collectedAt?: string | null;
+  billImage?: string | null;
   options: ProductOption[];
 }
 
@@ -29,7 +41,24 @@ export interface LiveSession {
   slotKey: string;
   status: string;
   stage: string;
+  slotTier?: string; // 'local' | 'premium'
+  slotDurationHours?: number;
+  onlineStartedAt?: string | null;
+  windowEndsAt?: string | null;
+  lateMinutes?: number;
+  locationSharingEnabled?: boolean;
+  handoverRequestedAt?: string | null;
+  handoverCompletedAt?: string | null;
   workerId?: string | null;
+  worker?: {
+    id: string;
+    name: string;
+    phone: string;
+    rating: number;
+    status: string;
+    currentLat?: number;
+    currentLng?: number;
+  } | null;
   storeName?: string;
   storeAddress?: string;
   storeLat?: number;
@@ -46,6 +75,7 @@ export interface LiveSession {
     orderNumber: string;
     slotDate: string;
     slotLabel: string;
+    slotTier?: string;
     totalAmount: number;
     items: OrderItem[];
     shippingAddress?: {

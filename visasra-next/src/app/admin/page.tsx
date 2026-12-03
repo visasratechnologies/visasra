@@ -59,6 +59,9 @@ interface Worker {
 interface ProductOption {
   id: string;
   image: string;
+  images?: string[];
+  colorName?: string | null;
+  colorHex?: string | null;
   price: number;
   description: string;
   status: string;
@@ -73,12 +76,20 @@ interface OrderItem {
   estMax: number;
   image?: string;
   notes?: string;
+  workerNote?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  replacedItemId?: string | null;
   status: string;
   approvedAmount?: number;
-  shopPaymentStatus?: string; // 'none' | 'pending_approval' | 'paid'
+  shopPaymentStatus?: string; // 'none' | 'qr_uploaded' | 'pending_approval' | 'paid'
   shopPaymentQr?: string;
   shopPaymentProof?: string;
   shopPaymentAmount?: number;
+  qrSentAt?: string | null;
+  paymentNudgeAt?: string | null;
+  collectedAt?: string | null;
+  billImage?: string | null;
   options: ProductOption[];
 }
 
@@ -89,6 +100,7 @@ interface Order {
   slotDate: string;
   slotWindow: string;
   slotLabel: string;
+  slotTier?: string;
   status: string;
   trackingStage: string;
   orderType?: string;
@@ -140,6 +152,14 @@ interface Order {
     storeAddress?: string;
     storeLat?: number | null;
     storeLng?: number | null;
+    slotTier?: string;
+    slotDurationHours?: number;
+    onlineStartedAt?: string | null;
+    windowEndsAt?: string | null;
+    lateMinutes?: number;
+    locationSharingEnabled?: boolean;
+    handoverRequestedAt?: string | null;
+    handoverCompletedAt?: string | null;
     handoverOtp?: string | null;
   };
 }
@@ -518,6 +538,31 @@ export default function AdminCockpit() {
       }
     } else {
       showToast(res.error || 'Failed to approve store payment');
+    }
+  };
+
+  // Action: Release / Regenerate 4-Digit Dark Store Handover OTP
+  const handleReleaseHandoverCode = async (slotKey: string) => {
+    const res = await adminActionFetch({
+      action: 'release_handover_code',
+      slotKey,
+    });
+    if (res.success && res.data?.otp) {
+      showToast(`4-digit Handover OTP released: ${res.data.otp}`);
+      fetchAdminData();
+      setSelectedOrder((prev) =>
+        prev && prev.liveSession
+          ? {
+              ...prev,
+              liveSession: {
+                ...prev.liveSession,
+                handoverOtp: String(res.data.otp),
+              },
+            }
+          : prev
+      );
+    } else {
+      showToast(res.error || 'Failed to release handover code');
     }
   };
 
@@ -1945,12 +1990,52 @@ export default function AdminCockpit() {
                         </div>
 
                         {/* QC Hub Handover Verification OTP Card */}
-                        {selectedOrder.liveSession?.handoverOtp && (
+                        {selectedOrder.liveSession && (
+                          <>
+                          {/* Live Slot Timing & Tier Telemetry + Dark Store Handover OTP */}
                           <div
                             style={{
                               marginTop: 14,
-                              background: '#EFF6FF',
-                              border: '1.5px solid #93C5FD',
+                              background: '#F8FAFC',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: 12,
+                              padding: '10px 14px',
+                              fontSize: 12,
+                              color: '#334155',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              gap: 8,
+                            }}
+                          >
+                            <div>
+                              <b>Slot Tier:</b> {(selectedOrder.liveSession.slotTier || selectedOrder.slotTier || 'local').toUpperCase()}
+                              {selectedOrder.liveSession.onlineStartedAt && (
+                                <>
+                                  {' · '}
+                                  <b>Live Window:</b>{' '}
+                                  {new Date(selectedOrder.liveSession.onlineStartedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                  {selectedOrder.liveSession.windowEndsAt &&
+                                    ` – ${new Date(selectedOrder.liveSession.windowEndsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}`}
+                                </>
+                              )}
+                              {(selectedOrder.liveSession.lateMinutes || 0) > 0 && (
+                                <span style={{ marginLeft: 8, background: '#FEF3C7', color: '#92400E', padding: '2px 7px', borderRadius: 999, fontWeight: 700, fontSize: 11 }}>
+                                  +{selectedOrder.liveSession.lateMinutes}m late start
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontWeight: 700, color: selectedOrder.liveSession.stage === 'purchased' || selectedOrder.liveSession.locationSharingEnabled === false ? '#64748B' : '#15803D' }}>
+                              GPS: {selectedOrder.liveSession.stage === 'purchased' ? 'Paused for Dark Store Drop-off' : selectedOrder.liveSession.locationSharingEnabled === false ? 'Paused by Shopper' : 'Active'}
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              marginTop: 10,
+                              background: selectedOrder.liveSession.handoverRequestedAt ? '#FEF3C7' : '#EFF6FF',
+                              border: `1.5px solid ${selectedOrder.liveSession.handoverRequestedAt ? '#F59E0B' : '#93C5FD'}`,
                               borderRadius: 12,
                               padding: '12px 14px',
                               display: 'flex',
@@ -1962,36 +2047,57 @@ export default function AdminCockpit() {
                           >
                             <div>
                               <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                QC Hub Drop-Off Handover OTP
+                                Visasra Dark Store Handover OTP
+                                {selectedOrder.liveSession.handoverRequestedAt && ' · 🔔 CODE REQUESTED BY SHOPPER'}
                               </div>
                               <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
-                                Share this code only when shopper drops off packages at Aurum Groups (4th Floor, Lakdikapool).
+                                Share this 4-digit PIN only after verifying bags at 324 Lakdikapool DownTown Mall (4th Floor).
                               </div>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span
-                                style={{
-                                  fontFamily: 'monospace',
-                                  fontSize: 20,
-                                  fontWeight: 800,
-                                  letterSpacing: 4,
-                                  color: '#092B55',
-                                  background: '#FFFFFF',
-                                  border: '1.5px solid #60A5FA',
-                                  borderRadius: 8,
-                                  padding: '4px 12px',
-                                }}
-                              >
-                                {selectedOrder.liveSession.handoverOtp}
-                              </span>
+                              {selectedOrder.liveSession.handoverOtp && (
+                                <>
+                                  <span
+                                    style={{
+                                      fontFamily: 'monospace',
+                                      fontSize: 20,
+                                      fontWeight: 800,
+                                      letterSpacing: 4,
+                                      color: '#092B55',
+                                      background: '#FFFFFF',
+                                      border: '1.5px solid #60A5FA',
+                                      borderRadius: 8,
+                                      padding: '4px 12px',
+                                    }}
+                                  >
+                                    {selectedOrder.liveSession.handoverOtp}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(selectedOrder.liveSession?.handoverOtp || '');
+                                      showToast(`Copied Handover OTP: ${selectedOrder.liveSession?.handoverOtp}`);
+                                    }}
+                                    style={{
+                                      background: '#1E40AF',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      borderRadius: 8,
+                                      padding: '7px 10px',
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Copy
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(selectedOrder.liveSession?.handoverOtp || '');
-                                  showToast(`Copied Handover OTP: ${selectedOrder.liveSession?.handoverOtp}`);
-                                }}
+                                onClick={() => handleReleaseHandoverCode(selectedOrder.slotKey)}
                                 style={{
-                                  background: '#1E40AF',
+                                  background: '#0F172A',
                                   color: '#FFFFFF',
                                   border: 'none',
                                   borderRadius: 8,
@@ -2001,10 +2107,11 @@ export default function AdminCockpit() {
                                   cursor: 'pointer',
                                 }}
                               >
-                                Copy
+                                {selectedOrder.liveSession.handoverOtp ? 'Release New PIN' : 'Generate 4-Digit PIN'}
                               </button>
                             </div>
                           </div>
+                          </>
                         )}
                       </>
                     ) : (
@@ -2055,7 +2162,35 @@ export default function AdminCockpit() {
                               </div>
                               {item.notes && (
                                 <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
-                                  Note: {item.notes}
+                                  Customer Note: {item.notes}
+                                </div>
+                              )}
+                              {item.workerNote && (
+                                <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3 }}>
+                                  Shopper Note: {item.workerNote}
+                                </div>
+                              )}
+                              {item.rejectionReason && (
+                                <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 700, marginTop: 4, background: '#FEF2F2', padding: '4px 8px', borderRadius: 6 }}>
+                                  Rejected Reason: &ldquo;{item.rejectionReason}&rdquo;
+                                  {item.rejectedAt && ` (${new Date(item.rejectedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })})`}
+                                </div>
+                              )}
+                              {item.paymentNudgeAt && !isPaid && (
+                                <div style={{ fontSize: 11.5, color: '#9A3412', fontWeight: 800, marginTop: 4, background: '#FFEDD5', padding: '4px 8px', borderRadius: 6 }}>
+                                  🔔 URGENT: Shopper asked admin to check payment at {new Date(item.paymentNudgeAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                </div>
+                              )}
+                              {item.billImage && (
+                                <div style={{ marginTop: 6 }}>
+                                  <a
+                                    href={item.billImage}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', textDecoration: 'underline' }}
+                                  >
+                                    📄 View Attached Store Bill ↗
+                                  </a>
                                 </div>
                               )}
                             </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { broadcastLiveEvent } from '@/lib/eventBus';
+import { fetchSerializedLiveSession } from '@/lib/liveSessionHelpers';
 
 export async function POST(
   req: Request,
@@ -9,6 +10,10 @@ export async function POST(
   try {
     const { slotKey, itemId, optionId } = await params;
     const decodedKey = decodeURIComponent(slotKey);
+    const body = await req.json().catch(() => ({}));
+    const rejectionReason = typeof body?.reason === 'string' && body.reason.trim()
+      ? body.reason.trim()
+      : null;
 
     // 1. Fetch target option with related order item and order
     const targetOption = await prisma.productOption.findUnique({
@@ -70,6 +75,8 @@ export async function POST(
           data: {
             status: 'needs_options',
             approvedAmount: null,
+            rejectionReason: rejectionReason || undefined,
+            rejectedAt: new Date(),
           },
         }),
       ]);
@@ -93,80 +100,31 @@ export async function POST(
       if (!hasPendingOrApproved) {
         await prisma.orderItem.update({
           where: { id: itemId },
-          data: { status: 'needs_options' },
+          data: {
+            status: 'needs_options',
+            rejectionReason: rejectionReason || undefined,
+            rejectedAt: new Date(),
+          },
+        });
+      } else if (rejectionReason) {
+        await prisma.orderItem.update({
+          where: { id: itemId },
+          data: {
+            rejectionReason,
+            rejectedAt: new Date(),
+          },
         });
       }
     }
 
-    // 4. Fetch updated live session details
-    const session = await prisma.liveSession.findUnique({
-      where: { slotKey: decodedKey },
-      include: {
-        worker: true,
-        order: {
-          include: {
-            items: {
-              include: { options: true },
-            },
-          },
-        },
-      },
-    });
-
-    const responseSession = session
-      ? {
-          slotKey: session.slotKey,
-          status: session.status,
-          stage: session.stage,
-          shopper: session.worker
-            ? {
-                name: session.worker.name,
-                rating: session.worker.rating,
-                ordersDone: session.worker.ordersDone,
-                phone: session.worker.phone,
-                photo: session.worker.photo,
-              }
-            : null,
-          store: {
-            name: session.storeName,
-            address: session.storeAddress,
-            lat: session.storeLat,
-            lng: session.storeLng,
-          },
-          location: session.worker
-            ? {
-                lat: session.workerLat,
-                lng: session.workerLng,
-                updatedAt: session.updatedAt.getTime(),
-                etaMin: session.workerEtaMin,
-              }
-            : null,
-          products: session.order
-            ? session.order.items.map((it) => ({
-                itemId: it.id,
-                name: it.name,
-                qty: it.qty,
-                estMin: Number(it.estMin),
-                estMax: Number(it.estMax),
-                status: it.status,
-                approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
-                options: it.options.map((opt) => ({
-                  id: opt.id,
-                  image: opt.image,
-                  price: Number(opt.price),
-                  description: opt.description,
-                  status: opt.status,
-                })),
-              }))
-            : [],
-        }
-      : null;
+    const responseSession = await fetchSerializedLiveSession(decodedKey);
 
     // Broadcast option decision via SSE bus to field worker immediately
     broadcastLiveEvent(decodedKey, 'option_decision', {
       itemId,
       optionId,
       decision: 'rejected',
+      reason: rejectionReason,
       refundedAmount: wasApproved ? refundAmount : 0,
     });
 

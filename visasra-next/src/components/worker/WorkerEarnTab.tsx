@@ -6,14 +6,39 @@ import { WorkerProfile, LiveSession } from '@/types/worker';
 interface WorkerEarnTabProps {
   worker: WorkerProfile | null;
   sessions: LiveSession[];
+  nextPayoutLabel?: string;
   onExecAction: (data: Record<string, unknown>) => Promise<unknown> | unknown;
   showToast: (msg: string) => void;
   phaseOf: (s: LiveSession) => string;
 }
 
+function fmtShortTime(iso?: string | null) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  } catch {
+    return '';
+  }
+}
+
+function fmtShortDate(isoOrDate?: string | null) {
+  if (!isoOrDate) return '';
+  try {
+    const d = new Date(isoOrDate.includes('T') ? isoOrDate : `${isoOrDate}T12:00:00`);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  } catch {
+    return isoOrDate;
+  }
+}
+
 export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
   worker,
   sessions,
+  nextPayoutLabel = 'Next Wednesday',
   onExecAction,
   showToast,
   phaseOf,
@@ -21,31 +46,24 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const hasPayoutMethod = Boolean(worker?.payoutUpi || worker?.bankAccountNumber);
-  const payoutDestination = worker?.payoutUpi
-    ? `UPI: ${worker.payoutUpi}`
-    : worker?.bankAccountNumber
-    ? `${worker.bankName || 'Bank'} · A/C Ending •••• ${worker.bankAccountNumber.slice(-4)}`
-    : 'No Account Configured';
-
   const completedSessions = sessions.filter(
     (s) => phaseOf(s) === 'done' || s.stage === 'packed' || s.status === 'completed'
   );
 
-  const handleWithdraw = async (amount: number, label: string) => {
+  const handleWithdraw = async (amount: number) => {
     if (!hasPayoutMethod) {
-      showToast('Please add your Payout UPI or Bank details in Profile first');
+      showToast('Add your Payout UPI or Bank Account in Profile first');
       return;
     }
     if (amount <= 0) {
-      showToast('No balance available for payout');
+      showToast('No balance available for withdrawal');
       return;
     }
-
     setIsSubmitting(true);
     try {
-      const res = await onExecAction({ action: 'request_payout', payoutAmount: amount });
-      if (res) {
-        showToast(`${label} of ₹${amount.toLocaleString('en-IN')} requested!`);
+      const ok = await onExecAction({ action: 'request_payout', payoutAmount: amount });
+      if (ok) {
+        showToast(`Payout request for ₹${amount.toLocaleString('en-IN')} queued!`);
       }
     } finally {
       setIsSubmitting(false);
@@ -53,225 +71,93 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
   };
 
   return (
-    <div className="screen active" style={{ paddingBottom: '90px' }}>
-      <div className="body" style={{ maxWidth: '480px', margin: '0 auto', padding: '14px 16px' }}>
-        
-        {/* ========================================================= */}
-        {/* 1. EXECUTIVE WALLET & BALANCE HERO CARD                   */}
-        {/* ========================================================= */}
-        <div
-          className="card"
-          style={{
-            background: 'linear-gradient(135deg, #071F48 0%, #0A2F6B 55%, #10428E 100%)',
-            color: '#FFFFFF',
-            borderRadius: 18,
-            padding: '22px 20px',
-            boxShadow: '0 10px 25px rgba(7, 31, 72, 0.25)',
-            marginBottom: 14,
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          {/* Top Label */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#93C5FD', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Available Payout Balance
-            </span>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                background: 'rgba(255, 255, 255, 0.12)',
-                padding: '3px 8px',
-                borderRadius: 20,
-                fontSize: 10.5,
-                fontWeight: 700,
-                color: '#E0F2FE',
-              }}
-            >
-              Direct Deposit
-            </span>
-          </div>
+    <div className="w2-shell">
+      <div style={{ background: '#FFFFFF', padding: '18px 18px 14px', borderBottom: '1px solid #E3E7EE' }}>
+        <div style={{ fontSize: 20, fontWeight: 700, color: '#14213D' }}>Earnings</div>
+        <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+          Paid every Wednesday by direct deposit
+        </div>
+      </div>
 
-          {/* Large Balance Display */}
-          <div style={{ fontSize: 36, fontWeight: 800, color: '#FFFFFF', margin: '6px 0 8px', letterSpacing: '-0.02em' }}>
+      <div className="w2-scroll">
+        {/* Available Balance Card (Screen 14) */}
+        <div className="w2-hero-card">
+          <div style={{ fontSize: 12, opacity: 0.85 }}>Available balance</div>
+          <div style={{ fontSize: 32, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
             ₹{(worker?.walletBalance || 0).toLocaleString('en-IN')}
           </div>
-
-          {/* Destination info */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#CBD5E1', marginBottom: 16 }}>
-            <span>Account:</span>
-            <b style={{ color: hasPayoutMethod ? '#86EFAC' : '#FCA5A5' }}>{payoutDestination}</b>
+          <div style={{ fontSize: 12, opacity: 0.85, marginTop: 8 }}>
+            Next payout: {nextPayoutLabel}
           </div>
 
-          {/* Instant Withdrawal Action */}
           <button
             type="button"
             disabled={isSubmitting || (worker?.walletBalance || 0) <= 0 || !hasPayoutMethod}
-            onClick={() => handleWithdraw(worker?.walletBalance || 0, 'Instant Payout')}
+            onClick={() => handleWithdraw(worker?.walletBalance || 0)}
             style={{
+              marginTop: 14,
               width: '100%',
-              padding: '12px',
-              borderRadius: 10,
-              background: (worker?.walletBalance || 0) > 0 ? '#10B981' : 'rgba(255, 255, 255, 0.15)',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: 13,
-              fontWeight: 800,
-              cursor: (worker?.walletBalance || 0) > 0 ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              boxShadow: (worker?.walletBalance || 0) > 0 ? '0 4px 14px rgba(16, 185, 129, 0.35)' : 'none',
-              transition: 'background 0.15s ease',
+              border: 0,
+              borderRadius: 12,
+              padding: '11px 14px',
+              background: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? '#FFFFFF' : 'rgba(255,255,255,0.18)',
+              color: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? '#0C4DA2' : '#FFFFFF',
+              font: 'inherit',
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: hasPayoutMethod && (worker?.walletBalance || 0) > 0 ? 'pointer' : 'not-allowed',
             }}
           >
-            <img src="/images/icons/earnings.png" alt="" style={{ width: 14, height: 14, objectFit: 'contain' }} />
-            <span>
-              {isSubmitting
-                ? 'Processing...'
-                : (worker?.walletBalance || 0) > 0
-                ? `Request Instant Payout (₹${(worker?.walletBalance || 0).toLocaleString('en-IN')})`
-                : 'No Unsettled Balance'}
-            </span>
+            {isSubmitting
+              ? 'Requesting...'
+              : hasPayoutMethod
+                ? `Request payout · ₹${(worker?.walletBalance || 0).toLocaleString('en-IN')}`
+                : 'Add UPI or Bank in Profile to withdraw'}
           </button>
         </div>
 
-        {/* Warning if no payout account is configured */}
-        {!hasPayoutMethod && (
-          <div
-            style={{
-              background: '#FFFBEB',
-              border: '1px solid #FDE68A',
-              borderRadius: 12,
-              padding: '12px 14px',
-              marginBottom: 14,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <img src="/images/icons/kyc.png" alt="" style={{ width: 18, height: 18, objectFit: 'contain' }} />
-            <div style={{ fontSize: 12, color: '#92400E' }}>
-              <b>Payout Account Missing:</b> Go to your Profile tab to set up your UPI ID or Bank Account so the team can disburse your earnings.
+        {/* Completed Slots List (Screen 14) */}
+        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4, color: '#14213D' }}>
+          Completed slots
+        </div>
+
+        {completedSessions.length === 0 ? (
+          <div className="w2-card" style={{ textAlign: 'center', padding: '26px 16px' }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#14213D' }}>No completed slots yet</div>
+            <div style={{ fontSize: 12.5, color: '#5B6578', marginTop: 4 }}>
+              Once you confirm a 4-digit handover code at the Dark Store, your ₹350 slot credit appears here.
             </div>
           </div>
+        ) : (
+          completedSessions.map((s) => {
+            const tier = (s.slotTier || s.order?.slotTier) === 'premium' ? 'Premium' : 'Local';
+            const dateStr = fmtShortDate(s.order?.slotDate || s.slotKey.split('|')[0]);
+            const itemCount = s.order?.items.filter((it) => it.status === 'purchased').length || s.order?.items.length || 0;
+            const winRange = s.onlineStartedAt && s.windowEndsAt
+              ? `Window ${fmtShortTime(s.onlineStartedAt)} – ${fmtShortTime(s.windowEndsAt)}`
+              : s.order?.slotLabel || 'Completed';
+            const lateText = (s.lateMinutes || 0) > 0 ? ` · Late start, ${s.lateMinutes} min recorded` : '';
+
+            return (
+              <div key={s.id} className="w2-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#14213D' }}>
+                      {s.order?.orderNumber || s.slotKey} · {tier}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+                      {dateStr} · {itemCount} {itemCount === 1 ? 'item' : 'items'} · {winRange}{lateText}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#1B5E20' }}>+₹350</div>
+                </div>
+              </div>
+            );
+          })
         )}
 
-        {/* ========================================================= */}
-        {/* 2. SUMMARY METRICS ROW                                    */}
-        {/* ========================================================= */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: 12,
-              padding: '12px 14px',
-              border: '1px solid #E2E8F0',
-            }}
-          >
-            <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Payout Schedule</div>
-            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>Every Wednesday</div>
-            <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 600, marginTop: 1 }}>Direct Bank / UPI Deposit</div>
-          </div>
-
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: 12,
-              padding: '12px 14px',
-              border: '1px solid #E2E8F0',
-            }}
-          >
-            <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Partner Base Rate</div>
-            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>₹350 per Slot</div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>+ Bonus on multi-store runs</div>
-          </div>
-        </div>
-
-        {/* ========================================================= */}
-        {/* 3. COMPLETED TRIPS & EARNINGS TIMELINE                    */}
-        {/* ========================================================= */}
-        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13, fontWeight: 800, color: '#092B55', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Completed Trips &amp; Credits ({completedSessions.length})
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {completedSessions.length > 0 ? (
-            completedSessions.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: 12,
-                  padding: '14px 16px',
-                  border: '1px solid #E2E8F0',
-                  borderLeft: '4px solid #16A34A',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55' }}>
-                    Personal Shopping Slot Completed
-                  </div>
-                  <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                    {s.storeName || 'Local Market'} &bull; Order #{s.order?.orderNumber || s.slotKey}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
-                    Customer: {s.user?.name || 'Verified Customer'}
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#16A34A' }}>
-                    +₹350.00
-                  </div>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      color: '#166534',
-                      background: '#DCFCE7',
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      marginTop: 2,
-                    }}
-                  >
-                    Credited
-                  </span>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: 14,
-                padding: '32px 20px',
-                textAlign: 'center',
-                border: '1px solid #E2E8F0',
-              }}
-            >
-              <img
-                src="/images/icons/slot.png"
-                alt=""
-                style={{ width: 36, height: 36, objectFit: 'contain', margin: '0 auto 12px', opacity: 0.7 }}
-              />
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#092B55' }}>No Completed Trips Yet</div>
-              <div style={{ fontSize: 12, color: '#64748B', maxWidth: 320, margin: '6px auto 0', lineHeight: 1.5 }}>
-                When you accept shopping slots in Chennai and complete the handover at our hub, each +₹350 payout will appear here in real time.
-              </div>
-            </div>
-          )}
+        <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
+          A slot is paid after admin confirms the handover code.
         </div>
       </div>
     </div>

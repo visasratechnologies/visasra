@@ -1,9 +1,13 @@
 export interface LiveOption {
   id: string;
   image: string;
+  images?: string[];
+  colorName?: string | null;
+  colorHex?: string | null;
   price: number;
   description: string;
   status: string;
+  createdAt?: string | null;
 }
 
 export interface LiveProductItem {
@@ -12,11 +16,21 @@ export interface LiveProductItem {
   qty: number;
   estMin: number;
   estMax: number;
+  image?: string | null;
+  notes?: string | null;
+  workerNote?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  replacedItemId?: string | null;
   status: string;
   approvedAmount?: number;
   shopPaymentStatus?: string;
   shopPaymentProof?: string;
   shopPaymentAmount?: number;
+  qrSentAt?: string | null;
+  paymentNudgeAt?: string | null;
+  collectedAt?: string | null;
+  billImage?: string | null;
   options: LiveOption[];
 }
 
@@ -24,6 +38,14 @@ export interface LiveSessionDetails {
   slotKey: string;
   status: string;
   stage: string;
+  slotTier?: string;
+  slotDurationHours?: number;
+  onlineStartedAt?: string | null;
+  windowEndsAt?: string | null;
+  lateMinutes?: number;
+  locationSharingEnabled?: boolean;
+  handoverRequestedAt?: string | null;
+  handoverCompletedAt?: string | null;
   shopper: {
     id: string;
     name: string;
