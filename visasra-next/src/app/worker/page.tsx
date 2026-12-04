@@ -36,6 +36,34 @@ const inr = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const isoOf = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const todayIso = () => isoOf(new Date());
 
+const getSessionsCacheKey = (workerId: string) => `visasra_worker_sessions_v1_${workerId}`;
+
+function readCachedWorkerSessions(workerId: string): { sessions: LiveSession[]; nextPayoutLabel?: string } | null {
+  try {
+    const raw = localStorage.getItem(getSessionsCacheKey(workerId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.sessions)) return null;
+    return {
+      sessions: parsed.sessions as LiveSession[],
+      nextPayoutLabel: typeof parsed.nextPayoutLabel === 'string' ? parsed.nextPayoutLabel : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedWorkerSessions(workerId: string, sessions: LiveSession[], nextPayoutLabel?: string) {
+  try {
+    localStorage.setItem(
+      getSessionsCacheKey(workerId),
+      JSON.stringify({ sessions, nextPayoutLabel, cachedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const DOCS_CONFIG: Record<string, [string, string]> = {
   af: ['Aadhaar — front', 'Front side with your photo and name'],
   ab: ['Aadhaar — back', 'Back side with your address'],
@@ -91,6 +119,7 @@ export default function WorkerApp() {
   const [worker, setWorker] = useState<WorkerProfile | null>(null);
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [initialJobsLoaded, setInitialJobsLoaded] = useState(false);
+  const [isSyncingJobs, setIsSyncingJobs] = useState(false);
   const [splashDismissed, setSplashDismissed] = useState(false);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
   const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
@@ -332,6 +361,15 @@ export default function WorkerApp() {
         setWorker(parsed);
         populateAppState(parsed);
 
+        if (parsed?.id) {
+          const cached = readCachedWorkerSessions(parsed.id);
+          if (cached && cached.sessions.length > 0) {
+            setSessions(cached.sessions);
+            if (cached.nextPayoutLabel) setNextPayoutLabel(cached.nextPayoutLabel);
+            setInitialJobsLoaded(true);
+          }
+        }
+
         // Strict Gated Access: route based on verification status
         if (parsed.kycStatus === 'pending') {
           setScreen('kycwait');
@@ -400,14 +438,19 @@ export default function WorkerApp() {
 
     const targetId = typeof explicitWorkerId === 'string' ? explicitWorkerId : worker?.id;
     const run = (async () => {
+      setIsSyncingJobs(true);
       try {
         const q = targetId ? `?workerId=${targetId}` : '';
         const res = await fetch(`/api/worker/jobs${q}`, {
           headers: getWorkerAuthHeaders(),
         });
+        if (!res.ok) return;
         const data = await res.json();
-        if (data.sessions) {
+        if (Array.isArray(data.sessions)) {
           setSessions(data.sessions);
+          if (targetId) {
+            writeCachedWorkerSessions(targetId, data.sessions, data.nextPayoutLabel);
+          }
         }
         if (data.worker) {
           setWorker(data.worker);
@@ -419,6 +462,7 @@ export default function WorkerApp() {
         console.error('Fetch worker jobs failed:', err);
       } finally {
         setInitialJobsLoaded(true);
+        setIsSyncingJobs(false);
         fetchInFlightRef.current = null;
       }
     })();
@@ -506,10 +550,12 @@ export default function WorkerApp() {
       if (data.success) {
         if (data.worker) setWorker(data.worker);
         if (data.session) {
-          // Direct in-memory session patch (0ms network round-trip overhead)
-          setSessions((prev) =>
-            prev.map((s) => (s.slotKey === data.session.slotKey ? { ...s, ...data.session } : s))
-          );
+          // Direct in-memory session patch + cache persist (0ms network round-trip overhead)
+          setSessions((prev) => {
+            const next = prev.map((s) => (s.slotKey === data.session.slotKey ? { ...s, ...data.session } : s));
+            if (worker?.id) writeCachedWorkerSessions(worker.id, next, nextPayoutLabel);
+            return next;
+          });
         } else {
           fetchJobs();
         }
@@ -661,8 +707,15 @@ export default function WorkerApp() {
     if (!session.workerId) return isLate(session.slotKey) ? 'missed' : 'open';
     if (session.workerId !== worker?.id) return 'taken';
     if (session.handoverCompletedAt || session.stage === 'packed' || session.status === 'completed') return 'done';
-    if (session.stage === 'purchased') return 'handover';
-    if (Boolean(session.onlineStartedAt) || session.stage === 'shopping' || session.stage === 'heading_to_store') return 'shopping';
+    if (session.stage === 'purchased' || session.stage === 'heading_to_dark_store') return 'handover';
+    if (
+      Boolean(session.onlineStartedAt) ||
+      session.status === 'live' ||
+      session.stage === 'shopping' ||
+      session.stage === 'heading_to_store'
+    ) {
+      return 'shopping';
+    }
 
     // Check 2-hour max late check-in cutoff for scheduled slots
     const dateStr = session.order?.slotDate || slotDateOf(session.slotKey);
@@ -718,9 +771,16 @@ export default function WorkerApp() {
       const data = await res.json();
       if (res.ok && data.worker) {
         const w: WorkerProfile = data.worker;
-        setSessions([]);
-        setInitialJobsLoaded(false);
-        setSplashDismissed(false);
+        const cached = w?.id ? readCachedWorkerSessions(w.id) : null;
+        if (cached && cached.sessions.length > 0) {
+          setSessions(cached.sessions);
+          if (cached.nextPayoutLabel) setNextPayoutLabel(cached.nextPayoutLabel);
+          setInitialJobsLoaded(true);
+        } else {
+          setSessions([]);
+          setInitialJobsLoaded(false);
+          setSplashDismissed(false);
+        }
         setWorker(w);
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
         localStorage.setItem('visasra_worker_session_v1', w.phone);
@@ -1084,12 +1144,19 @@ export default function WorkerApp() {
 
   // Sign out helper
   const handleSignOut = () => {
+    if (worker?.id) {
+      try {
+        localStorage.removeItem(getSessionsCacheKey(worker.id));
+        sessionStorage.removeItem(`visasra_worker_ui_v1_${worker.id}`);
+      } catch {}
+    }
     localStorage.removeItem('visasra_worker_profile_v1');
     localStorage.removeItem('visasra_worker_session_v1');
     localStorage.removeItem('visasra_worker_token');
     fetchInFlightRef.current = null;
     setSessions([]);
     setInitialJobsLoaded(false);
+    setIsSyncingJobs(false);
     setSplashDismissed(false);
     setWorker(null);
     setScreen('login');
@@ -1405,6 +1472,7 @@ export default function WorkerApp() {
           greeting={greeting}
           todayDateStr={todayDateStr}
           isLoadingJobs={!initialJobsLoaded}
+          isSyncingJobs={isSyncingJobs}
           gpsActive={gpsActive}
           gpsError={gpsError}
           uploadingDoc={uploadingDoc}

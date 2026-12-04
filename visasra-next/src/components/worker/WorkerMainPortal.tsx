@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { LiveSession, OrderItem, WorkerNotification, WorkerProfile } from '@/types/worker';
 import { WorkerEarnTab } from '@/components/worker/WorkerEarnTab';
 import { WorkerProfileTab } from '@/components/worker/WorkerProfileTab';
@@ -16,6 +16,7 @@ interface WorkerMainPortalProps {
   greeting: string;
   todayDateStr: string;
   isLoadingJobs?: boolean;
+  isSyncingJobs?: boolean;
   gpsActive: boolean;
   gpsError: string | null;
   uploadingDoc: string | null;
@@ -112,6 +113,7 @@ export default function WorkerMainPortal({
   greeting,
   todayDateStr,
   isLoadingJobs = false,
+  isSyncingJobs = false,
   gpsError,
   uploadingDoc,
   phaseOf,
@@ -132,6 +134,29 @@ export default function WorkerMainPortal({
   const [slotInitialSub, setSlotInitialSub] = useState<SlotSubScreen | undefined>(undefined);
   const [slotInitialItemId, setSlotInitialItemId] = useState<string | null>(null);
   const [acceptingKey, setAcceptingKey] = useState<string | null>(null);
+
+  // Restore tab/open-slot selection across page reloads for this worker
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(`visasra_worker_ui_v1_${worker.id}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.activeTab) setActiveTab(saved.activeTab);
+      if (saved.slotsFilter) setSlotsFilter(saved.slotsFilter);
+      if (typeof saved.activeSlotKey === 'string' && saved.activeSlotKey) {
+        setActiveSlotKey(saved.activeSlotKey);
+      }
+    } catch {}
+  }, [worker.id]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        `visasra_worker_ui_v1_${worker.id}`,
+        JSON.stringify({ activeTab, slotsFilter, activeSlotKey })
+      );
+    } catch {}
+  }, [worker.id, activeTab, slotsFilter, activeSlotKey]);
 
   const mySessions = useMemo(
     () => sessions.filter((s) => s.workerId === worker.id),
@@ -298,6 +323,20 @@ export default function WorkerMainPortal({
             <div style={{ flex: 1, fontSize: 15, fontWeight: 600, color: '#14213D' }}>
               Visasra Shopper
             </div>
+            {isSyncingJobs && sessions.length > 0 && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#0C4DA2',
+                  background: '#EDF4FF',
+                  padding: '4px 8px',
+                  borderRadius: 999,
+                }}
+              >
+                Syncing…
+              </span>
+            )}
             {unreadNotifCount > 0 && (
               <button
                 type="button"
