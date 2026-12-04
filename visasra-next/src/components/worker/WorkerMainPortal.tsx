@@ -15,6 +15,7 @@ interface WorkerMainPortalProps {
   nextPayoutLabel: string;
   greeting: string;
   todayDateStr: string;
+  isLoadingJobs?: boolean;
   gpsActive: boolean;
   gpsError: string | null;
   uploadingDoc: string | null;
@@ -110,6 +111,7 @@ export default function WorkerMainPortal({
   nextPayoutLabel,
   greeting,
   todayDateStr,
+  isLoadingJobs = false,
   gpsError,
   uploadingDoc,
   phaseOf,
@@ -579,6 +581,16 @@ export default function WorkerMainPortal({
                     </button>
                   )}
                 </div>
+              ) : isLoadingJobs ? (
+                <div className="w2-hero-card" style={{ marginTop: 4 }}>
+                  <div style={{ fontSize: 12, opacity: 0.9 }}>Syncing with Visasra Dispatch</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}>
+                    Loading your assigned slots...
+                  </div>
+                  <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>
+                    Checking scheduled orders and live shopping windows. Please wait a moment.
+                  </div>
+                </div>
               ) : (
                 <div className="w2-hero-card" style={{ marginTop: 4 }}>
                   <div style={{ fontSize: 12, opacity: 0.85 }}>No active slots right now</div>
@@ -615,7 +627,7 @@ export default function WorkerMainPortal({
                 >
                   <div style={{ fontSize: 12, color: '#5B6578' }}>Live</div>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }} className="tnum">
-                    {liveSessions.length}
+                    {isLoadingJobs && sessions.length === 0 ? '—' : liveSessions.length}
                   </div>
                 </div>
                 <div
@@ -628,7 +640,7 @@ export default function WorkerMainPortal({
                 >
                   <div style={{ fontSize: 12, color: '#5B6578' }}>Upcoming</div>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }} className="tnum">
-                    {upcomingCount}
+                    {isLoadingJobs && sessions.length === 0 ? '—' : upcomingCount}
                   </div>
                 </div>
                 <div
@@ -677,10 +689,12 @@ export default function WorkerMainPortal({
               {filteredSlotCards.length === 0 ? (
                 <div className="w2-card" style={{ textAlign: 'center', color: '#5B6578', padding: '28px 16px' }}>
                   <div style={{ fontSize: 15, fontWeight: 600, color: '#14213D', marginBottom: 4 }}>
-                    No {slotsFilter} slots
+                    {isLoadingJobs ? `Loading ${slotsFilter} slots...` : `No ${slotsFilter} slots`}
                   </div>
                   <div style={{ fontSize: 13 }}>
-                    {slotsFilter === 'live'
+                    {isLoadingJobs
+                      ? 'Fetching your allocated shopping slots from Visasra Dispatch.'
+                      : slotsFilter === 'live'
                       ? 'Open an upcoming slot and tap Go live inside the store.'
                       : 'Assigned and open shopping slots will appear here.'}
                   </div>

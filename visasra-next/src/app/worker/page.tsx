@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import '@/styles/worker.css';
 import WorkerMainPortal from '@/components/worker/WorkerMainPortal';
+import VisasraLaunchLoader from '@/components/worker/VisasraLaunchLoader';
 import type { LiveSession, OrderItem, ProductOption, WorkerNotification, WorkerProfile } from '@/types/worker';
 import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
@@ -89,6 +90,9 @@ export default function WorkerApp() {
   // Worker & Session State - strictly real PostgreSQL data (no mock fallbacks)
   const [worker, setWorker] = useState<WorkerProfile | null>(null);
   const [sessions, setSessions] = useState<LiveSession[]>([]);
+  const [initialJobsLoaded, setInitialJobsLoaded] = useState(false);
+  const [splashDismissed, setSplashDismissed] = useState(false);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
   const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
   const [nextPayoutLabel, setNextPayoutLabel] = useState('Next payout: Wednesday');
   const [toastMsg, setToastMsg] = useState('');
@@ -389,25 +393,38 @@ export default function WorkerApp() {
     return t ? { Authorization: `Bearer ${t}` } : {};
   };
 
-  const fetchJobs = async () => {
-    try {
-      const q = worker ? `?workerId=${worker.id}` : '';
-      const res = await fetch(`/api/worker/jobs${q}`, {
-        headers: getWorkerAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.sessions) {
-        setSessions(data.sessions);
-      }
-      if (data.worker) {
-        setWorker(data.worker);
-      }
-      if (data.nextPayoutLabel) {
-        setNextPayoutLabel(data.nextPayoutLabel);
-      }
-    } catch (err) {
-      console.error('Fetch worker jobs failed:', err);
+  const fetchJobs = async (explicitWorkerId?: string) => {
+    if (fetchInFlightRef.current) {
+      return fetchInFlightRef.current;
     }
+
+    const targetId = typeof explicitWorkerId === 'string' ? explicitWorkerId : worker?.id;
+    const run = (async () => {
+      try {
+        const q = targetId ? `?workerId=${targetId}` : '';
+        const res = await fetch(`/api/worker/jobs${q}`, {
+          headers: getWorkerAuthHeaders(),
+        });
+        const data = await res.json();
+        if (data.sessions) {
+          setSessions(data.sessions);
+        }
+        if (data.worker) {
+          setWorker(data.worker);
+        }
+        if (data.nextPayoutLabel) {
+          setNextPayoutLabel(data.nextPayoutLabel);
+        }
+      } catch (err) {
+        console.error('Fetch worker jobs failed:', err);
+      } finally {
+        setInitialJobsLoaded(true);
+        fetchInFlightRef.current = null;
+      }
+    })();
+
+    fetchInFlightRef.current = run;
+    return run;
   };
 
   useEffect(() => {
@@ -701,6 +718,9 @@ export default function WorkerApp() {
       const data = await res.json();
       if (res.ok && data.worker) {
         const w: WorkerProfile = data.worker;
+        setSessions([]);
+        setInitialJobsLoaded(false);
+        setSplashDismissed(false);
         setWorker(w);
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
         localStorage.setItem('visasra_worker_session_v1', w.phone);
@@ -709,7 +729,6 @@ export default function WorkerApp() {
         }
         showToast(`Welcome back, ${w.name.split(' ')[0]}!`);
         populateAppState(w);
-        await fetchJobs();
 
         // Strict Gated Access: cannot access portal until admin accepts
         if (w.kycStatus === 'pending') {
@@ -1031,10 +1050,12 @@ export default function WorkerApp() {
         setWorker(w);
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
         if (w.kycStatus === 'verified' || w.kycStatus === 'approved') {
+          setInitialJobsLoaded(false);
+          setSplashDismissed(false);
           showToast('Congratulations! Admin has approved your application.');
           setScreen('home');
           setActiveTab('home');
-          await fetchJobs();
+          await fetchJobs(w.id);
         } else if (w.kycStatus === 'rejected') {
           showToast('Application not approved. Please see feedback and resubmit.');
           setScreen('kycrej');
@@ -1066,6 +1087,10 @@ export default function WorkerApp() {
     localStorage.removeItem('visasra_worker_profile_v1');
     localStorage.removeItem('visasra_worker_session_v1');
     localStorage.removeItem('visasra_worker_token');
+    fetchInFlightRef.current = null;
+    setSessions([]);
+    setInitialJobsLoaded(false);
+    setSplashDismissed(false);
     setWorker(null);
     setScreen('login');
     setAuthTab('signin');
@@ -1366,6 +1391,11 @@ export default function WorkerApp() {
 
   return (
     <>
+      <VisasraLaunchLoader
+        isVisible={inPortalMode && !initialJobsLoaded && !splashDismissed}
+        statusText="Loading your allocated shopping slots..."
+        onSkip={() => setSplashDismissed(true)}
+      />
       {inPortalMode && worker ? (
         <WorkerMainPortal
           worker={worker}
@@ -1374,13 +1404,14 @@ export default function WorkerApp() {
           nextPayoutLabel={nextPayoutLabel}
           greeting={greeting}
           todayDateStr={todayDateStr}
+          isLoadingJobs={!initialJobsLoaded}
           gpsActive={gpsActive}
           gpsError={gpsError}
           uploadingDoc={uploadingDoc}
           phaseOf={phaseOf}
           slotDateOf={slotDateOf}
           onExecAction={execAction}
-          onRefresh={fetchJobs}
+          onRefresh={() => fetchJobs()}
           onUploadPhoto={handleWorkerFileUpload}
           onRetryGps={sendImmediateLocation}
           onSignOut={handleSignOut}

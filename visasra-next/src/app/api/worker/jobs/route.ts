@@ -25,72 +25,82 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Unauthorized: Partner session token required' }, { status: 401 });
     }
 
-    const sessions = await prisma.liveSession.findMany({
-      where: {
-        OR: [{ workerId: targetWorkerId }, { workerId: null }],
-        order: {
-          orderType: { not: 'online' },
-        },
-      },
-      include: {
-        user: { select: { name: true, phone: true } },
-        worker: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-            rating: true,
-            status: true,
-            currentLat: true,
-            currentLng: true,
+    const [sessions, rawWorker] = await Promise.all([
+      prisma.liveSession.findMany({
+        where: {
+          OR: [
+            { workerId: targetWorkerId },
+            {
+              workerId: null,
+              status: { not: 'completed' },
+              order: {
+                status: { notIn: ['cancelled', 'shipped', 'delivered', 'packed', 'completed'] },
+              },
+            },
+          ],
+          order: {
+            orderType: { not: 'online' },
           },
         },
-        order: {
-          include: {
-            items: {
-              where: {
-                sourceType: { not: 'online' },
-              },
-              include: {
-                options: {
-                  orderBy: { createdAt: 'asc' },
+        include: {
+          user: { select: { name: true, phone: true } },
+          worker: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              rating: true,
+              status: true,
+              currentLat: true,
+              currentLng: true,
+            },
+          },
+          order: {
+            include: {
+              items: {
+                where: {
+                  sourceType: { not: 'online' },
                 },
+                include: {
+                  options: {
+                    orderBy: { createdAt: 'asc' },
+                  },
+                },
+                orderBy: { id: 'asc' },
               },
-              orderBy: { id: 'asc' },
             },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const rawWorker = await prisma.worker.findUnique({
-      where: { id: targetWorkerId },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        rating: true,
-        ordersDone: true,
-        status: true,
-        kycStatus: true,
-        walletBalance: true,
-        aadhaarNumber: true,
-        panNumber: true,
-        drivingLicenseNumber: true,
-        currentAddress: true,
-        permanentAddress: true,
-        altPhone: true,
-        bankAccountNumber: true,
-        bankIfscCode: true,
-        bankName: true,
-        bankBranch: true,
-        payoutUpi: true,
-        currentLat: true,
-        currentLng: true,
-      },
-    });
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.worker.findUnique({
+        where: { id: targetWorkerId },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          rating: true,
+          ordersDone: true,
+          status: true,
+          kycStatus: true,
+          walletBalance: true,
+          aadhaarNumber: true,
+          panNumber: true,
+          drivingLicenseNumber: true,
+          currentAddress: true,
+          permanentAddress: true,
+          altPhone: true,
+          bankAccountNumber: true,
+          bankIfscCode: true,
+          bankName: true,
+          bankBranch: true,
+          payoutUpi: true,
+          currentLat: true,
+          currentLng: true,
+        },
+      }),
+    ]);
 
     const worker = rawWorker
       ? {
