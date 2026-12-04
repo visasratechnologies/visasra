@@ -260,6 +260,9 @@ export interface Order {
     id: string;
     status: string;
     stage: string;
+    onlineStartedAt?: string | null;
+    windowEndsAt?: string | null;
+    slotDurationHours?: number;
     worker?: {
       id?: string;
       name: string;

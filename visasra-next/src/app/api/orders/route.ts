@@ -92,8 +92,6 @@ export async function GET(req: Request) {
                 name: true,
                 phone: true,
                 rating: true,
-                currentLat: true,
-                currentLng: true,
                 photo: true,
               },
             },

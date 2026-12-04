@@ -29,7 +29,11 @@ export async function POST(req: Request) {
         data: {
           workerId,
           stage: 'assigned',
-          status: 'live',
+          status: 'scheduled',
+          onlineStartedAt: null,
+          windowEndsAt: null,
+          lateMinutes: 0,
+          handoverRequestedAt: null,
           handoverOtp,
         },
       });

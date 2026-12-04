@@ -96,17 +96,8 @@ export async function GET(
         lat: order.liveSession?.storeLat ?? null,
         lng: order.liveSession?.storeLng ?? null,
       },
-      workerLocation:
-        order.liveSession &&
-        typeof order.liveSession.workerLat === 'number' &&
-        typeof order.liveSession.workerLng === 'number'
-          ? {
-              lat: order.liveSession.workerLat,
-              lng: order.liveSession.workerLng,
-              stage: order.liveSession.stage,
-              etaMin: order.liveSession.workerEtaMin || 12,
-            }
-          : null,
+      // Shopper live GPS coordinates are restricted to Visasra Admin / Ops only
+      workerLocation: null,
     }, {
       headers: {
         'Cache-Control': 'private, s-maxage=5, stale-while-revalidate=15',

@@ -553,12 +553,12 @@ export default function AdminCockpit() {
       setSelectedOrder((prev) =>
         prev && prev.liveSession
           ? {
-              ...prev,
-              liveSession: {
-                ...prev.liveSession,
-                handoverOtp: String(res.data.otp),
-              },
-            }
+            ...prev,
+            liveSession: {
+              ...prev.liveSession,
+              handoverOtp: String(res.data.otp),
+            },
+          }
           : prev
       );
     } else {
@@ -876,9 +876,9 @@ export default function AdminCockpit() {
                     }}
                   >
                     {showAdminPassword ? (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
                     ) : (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
                     )}
                   </button>
                 </div>
@@ -1777,6 +1777,74 @@ export default function AdminCockpit() {
 
                     {selectedOrder.liveSession?.worker ? (
                       <>
+                        {(() => {
+                          const dateStr = selectedOrder.slotDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedOrder.slotDate)
+                            ? selectedOrder.slotDate
+                            : selectedOrder.slotKey?.split('|')[0];
+                          const m = (selectedOrder.slotLabel || '').match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+                          let lateCheckInMins = 0;
+                          if (dateStr && m && !selectedOrder.liveSession?.onlineStartedAt) {
+                            let hr = parseInt(m[1], 10);
+                            const min = parseInt(m[2] || '0', 10);
+                            if (m[3].toUpperCase() === 'PM' && hr < 12) hr += 12;
+                            if (m[3].toUpperCase() === 'AM' && hr === 12) hr = 0;
+                            const pad = (n: number) => String(n).padStart(2, '0');
+                            const startDt = new Date(`${dateStr}T${pad(hr)}:${pad(min)}:00+05:30`);
+                            if (!Number.isNaN(startDt.getTime())) {
+                              const diff = Date.now() - startDt.getTime();
+                              if (diff >= 60 * 60000) {
+                                lateCheckInMins = Math.floor(diff / 60000);
+                              }
+                            }
+                          }
+                          if (lateCheckInMins < 60) return null;
+                          const isExpired = lateCheckInMins > 120;
+                          return (
+                            <div
+                              style={{
+                                marginBottom: 12,
+                                background: isExpired ? '#FEF2F2' : '#FFFBEB',
+                                border: `1px solid ${isExpired ? '#FECACA' : '#FDE68A'}`,
+                                color: isExpired ? '#B91C1C' : '#92400E',
+                                borderRadius: 10,
+                                padding: '10px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span>
+                                {isExpired
+                                  ? `🚫 Shopper missed the 2-hour check-in cutoff (+${lateCheckInMins} min late). Reassign another shopper now.`
+                                  : `⚠️ Shopper is +${lateCheckInMins} min late (>= 1 hr) and has not gone live yet.`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAssignModalOrder(selectedOrder);
+                                  setSelectedShopperIdForAssign('');
+                                }}
+                                style={{
+                                  background: isExpired ? '#B91C1C' : '#D97706',
+                                  color: '#FFFFFF',
+                                  border: 'none',
+                                  borderRadius: 7,
+                                  padding: '5px 10px',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Change Shopper
+                              </button>
+                            </div>
+                          );
+                        })()}
+
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                           <div>
                             <div style={{ fontWeight: 800, color: '#0C4A6E', fontSize: 16 }}>
@@ -1786,22 +1854,43 @@ export default function AdminCockpit() {
                               Phone: {assignedShopperPhone} &bull; {assignedShopperRating > 0 ? `Rating: ${assignedShopperRating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleUnassign(selectedOrder.slotKey)}
-                            style={{
-                              background: '#FEE2E2',
-                              border: '1px solid #FCA5A5',
-                              color: '#B91C1C',
-                              borderRadius: 8,
-                              padding: '6px 12px',
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Unassign
-                          </button>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssignModalOrder(selectedOrder);
+                                setSelectedShopperIdForAssign('');
+                              }}
+                              style={{
+                                background: '#EFF6FF',
+                                border: '1px solid #93C5FD',
+                                color: '#1D4ED8',
+                                borderRadius: 8,
+                                padding: '6px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Change Shopper
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUnassign(selectedOrder.slotKey)}
+                              style={{
+                                background: '#FEE2E2',
+                                border: '1px solid #FCA5A5',
+                                color: '#B91C1C',
+                                borderRadius: 8,
+                                padding: '6px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Unassign
+                            </button>
+                          </div>
                         </div>
 
                         {/* Worker UPI Payment QR & Bank Payout Details */}
@@ -1992,125 +2081,125 @@ export default function AdminCockpit() {
                         {/* QC Hub Handover Verification OTP Card */}
                         {selectedOrder.liveSession && (
                           <>
-                          {/* Live Slot Timing & Tier Telemetry + Dark Store Handover OTP */}
-                          <div
-                            style={{
-                              marginTop: 14,
-                              background: '#F8FAFC',
-                              border: '1px solid #CBD5E1',
-                              borderRadius: 12,
-                              padding: '10px 14px',
-                              fontSize: 12,
-                              color: '#334155',
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              flexWrap: 'wrap',
-                              gap: 8,
-                            }}
-                          >
-                            <div>
-                              <b>Slot Tier:</b> {(selectedOrder.liveSession.slotTier || selectedOrder.slotTier || 'local').toUpperCase()}
-                              {selectedOrder.liveSession.onlineStartedAt && (
-                                <>
-                                  {' · '}
-                                  <b>Live Window:</b>{' '}
-                                  {new Date(selectedOrder.liveSession.onlineStartedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
-                                  {selectedOrder.liveSession.windowEndsAt &&
-                                    ` – ${new Date(selectedOrder.liveSession.windowEndsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}`}
-                                </>
-                              )}
-                              {(selectedOrder.liveSession.lateMinutes || 0) > 0 && (
-                                <span style={{ marginLeft: 8, background: '#FEF3C7', color: '#92400E', padding: '2px 7px', borderRadius: 999, fontWeight: 700, fontSize: 11 }}>
-                                  +{selectedOrder.liveSession.lateMinutes}m late start
-                                </span>
-                              )}
-                            </div>
-                            <div style={{ fontWeight: 700, color: selectedOrder.liveSession.stage === 'purchased' || selectedOrder.liveSession.locationSharingEnabled === false ? '#64748B' : '#15803D' }}>
-                              GPS: {selectedOrder.liveSession.stage === 'purchased' ? 'Paused for Dark Store Drop-off' : selectedOrder.liveSession.locationSharingEnabled === false ? 'Paused by Shopper' : 'Active'}
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              marginTop: 10,
-                              background: selectedOrder.liveSession.handoverRequestedAt ? '#FEF3C7' : '#EFF6FF',
-                              border: `1.5px solid ${selectedOrder.liveSession.handoverRequestedAt ? '#F59E0B' : '#93C5FD'}`,
-                              borderRadius: 12,
-                              padding: '12px 14px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                Visasra Dark Store Handover OTP
-                                {selectedOrder.liveSession.handoverRequestedAt && ' · 🔔 CODE REQUESTED BY SHOPPER'}
-                              </div>
-                              <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
-                                Share this 4-digit PIN only after verifying bags at 324 Lakdikapool DownTown Mall (4th Floor).
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              {selectedOrder.liveSession.handoverOtp && (
-                                <>
-                                  <span
-                                    style={{
-                                      fontFamily: 'monospace',
-                                      fontSize: 20,
-                                      fontWeight: 800,
-                                      letterSpacing: 4,
-                                      color: '#092B55',
-                                      background: '#FFFFFF',
-                                      border: '1.5px solid #60A5FA',
-                                      borderRadius: 8,
-                                      padding: '4px 12px',
-                                    }}
-                                  >
-                                    {selectedOrder.liveSession.handoverOtp}
+                            {/* Live Slot Timing & Tier Telemetry + Dark Store Handover OTP */}
+                            <div
+                              style={{
+                                marginTop: 14,
+                                background: '#F8FAFC',
+                                border: '1px solid #CBD5E1',
+                                borderRadius: 12,
+                                padding: '10px 14px',
+                                fontSize: 12,
+                                color: '#334155',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: 8,
+                              }}
+                            >
+                              <div>
+                                <b>Slot Tier:</b> {(selectedOrder.liveSession.slotTier || selectedOrder.slotTier || 'local').toUpperCase()}
+                                {selectedOrder.liveSession.onlineStartedAt && (
+                                  <>
+                                    {' · '}
+                                    <b>Live Window:</b>{' '}
+                                    {new Date(selectedOrder.liveSession.onlineStartedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                    {selectedOrder.liveSession.windowEndsAt &&
+                                      ` – ${new Date(selectedOrder.liveSession.windowEndsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}`}
+                                  </>
+                                )}
+                                {(selectedOrder.liveSession.lateMinutes || 0) > 0 && (
+                                  <span style={{ marginLeft: 8, background: '#FEF3C7', color: '#92400E', padding: '2px 7px', borderRadius: 999, fontWeight: 700, fontSize: 11 }}>
+                                    +{selectedOrder.liveSession.lateMinutes}m late start
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard?.writeText(selectedOrder.liveSession?.handoverOtp || '');
-                                      showToast(`Copied Handover OTP: ${selectedOrder.liveSession?.handoverOtp}`);
-                                    }}
-                                    style={{
-                                      background: '#1E40AF',
-                                      color: '#FFFFFF',
-                                      border: 'none',
-                                      borderRadius: 8,
-                                      padding: '7px 10px',
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    Copy
-                                  </button>
-                                </>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleReleaseHandoverCode(selectedOrder.slotKey)}
-                                style={{
-                                  background: '#0F172A',
-                                  color: '#FFFFFF',
-                                  border: 'none',
-                                  borderRadius: 8,
-                                  padding: '7px 10px',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {selectedOrder.liveSession.handoverOtp ? 'Release New PIN' : 'Generate 4-Digit PIN'}
-                              </button>
+                                )}
+                              </div>
+                              <div style={{ fontWeight: 700, color: selectedOrder.liveSession.stage === 'purchased' || selectedOrder.liveSession.locationSharingEnabled === false ? '#64748B' : '#15803D' }}>
+                                GPS: {selectedOrder.liveSession.stage === 'purchased' ? 'Paused for Dark Store Drop-off' : selectedOrder.liveSession.locationSharingEnabled === false ? 'Paused by Shopper' : 'Active'}
+                              </div>
                             </div>
-                          </div>
+
+                            <div
+                              style={{
+                                marginTop: 10,
+                                background: selectedOrder.liveSession.handoverRequestedAt ? '#FEF3C7' : '#EFF6FF',
+                                border: `1.5px solid ${selectedOrder.liveSession.handoverRequestedAt ? '#F59E0B' : '#93C5FD'}`,
+                                borderRadius: 12,
+                                padding: '12px 14px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                  Visasra Dark Store Handover OTP
+                                  {selectedOrder.liveSession.handoverRequestedAt && ' · 🔔 CODE REQUESTED BY SHOPPER'}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
+                                  Share this 4-digit PIN only after verifying bags at 324 Lakdikapool DownTown Mall (4th Floor).
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                {selectedOrder.liveSession.handoverOtp && (
+                                  <>
+                                    <span
+                                      style={{
+                                        fontFamily: 'monospace',
+                                        fontSize: 20,
+                                        fontWeight: 800,
+                                        letterSpacing: 4,
+                                        color: '#092B55',
+                                        background: '#FFFFFF',
+                                        border: '1.5px solid #60A5FA',
+                                        borderRadius: 8,
+                                        padding: '4px 12px',
+                                      }}
+                                    >
+                                      {selectedOrder.liveSession.handoverOtp}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(selectedOrder.liveSession?.handoverOtp || '');
+                                        showToast(`Copied Handover OTP: ${selectedOrder.liveSession?.handoverOtp}`);
+                                      }}
+                                      style={{
+                                        background: '#1E40AF',
+                                        color: '#FFFFFF',
+                                        border: 'none',
+                                        borderRadius: 8,
+                                        padding: '7px 10px',
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Copy
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleReleaseHandoverCode(selectedOrder.slotKey)}
+                                  style={{
+                                    background: '#0F172A',
+                                    color: '#FFFFFF',
+                                    border: 'none',
+                                    borderRadius: 8,
+                                    padding: '7px 10px',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {selectedOrder.liveSession.handoverOtp ? 'Release New PIN' : 'Generate 4-Digit PIN'}
+                                </button>
+                              </div>
+                            </div>
                           </>
                         )}
                       </>
@@ -2152,190 +2241,190 @@ export default function AdminCockpit() {
                         const isCustApproved = item.status === 'approved' || item.status === 'purchased';
 
                         return (
-                        <div key={item.id} style={{ border: `1px solid ${qrDue ? '#F59E0B' : '#E2E8F0'}`, borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                            <div>
-                              <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
-                              <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
-                                Qty: {item.qty} &bull; Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
-                                {item.approvedAmount ? ` · Approved: ₹${item.approvedAmount.toLocaleString('en-IN')}` : ''}
-                              </div>
-                              {item.notes && (
-                                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
-                                  Customer Note: {item.notes}
+                          <div key={item.id} style={{ border: `1px solid ${qrDue ? '#F59E0B' : '#E2E8F0'}`, borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                              <div>
+                                <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
+                                <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
+                                  Qty: {item.qty} &bull; Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
+                                  {item.approvedAmount ? ` · Approved: ₹${item.approvedAmount.toLocaleString('en-IN')}` : ''}
                                 </div>
-                              )}
-                              {item.workerNote && (
-                                <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3 }}>
-                                  Shopper Note: {item.workerNote}
-                                </div>
-                              )}
-                              {item.rejectionReason && (
-                                <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 700, marginTop: 4, background: '#FEF2F2', padding: '4px 8px', borderRadius: 6 }}>
-                                  Rejected Reason: &ldquo;{item.rejectionReason}&rdquo;
-                                  {item.rejectedAt && ` (${new Date(item.rejectedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })})`}
-                                </div>
-                              )}
-                              {item.paymentNudgeAt && !isPaid && (
-                                <div style={{ fontSize: 11.5, color: '#9A3412', fontWeight: 800, marginTop: 4, background: '#FFEDD5', padding: '4px 8px', borderRadius: 6 }}>
-                                  🔔 URGENT: Shopper asked admin to check payment at {new Date(item.paymentNudgeAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
-                                </div>
-                              )}
-                              {item.billImage && (
-                                <div style={{ marginTop: 6 }}>
-                                  <a
-                                    href={item.billImage}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', textDecoration: 'underline' }}
-                                  >
-                                    📄 View Attached Store Bill ↗
-                                  </a>
-                                </div>
-                              )}
-                            </div>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                              <span
-                                className="pill"
-                                style={{
-                                  background: item.status === 'purchased' ? '#DCFCE7' : isCustApproved ? '#DBEAFE' : item.status === 'options_ready' ? '#FEF3C7' : '#F1F5F9',
-                                  color: item.status === 'purchased' ? '#166534' : isCustApproved ? '#1E40AF' : item.status === 'options_ready' ? '#92400E' : '#475569',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {item.status === 'purchased'
-                                  ? 'Item Purchased'
-                                  : isCustApproved
-                                    ? 'Customer Approved'
-                                    : item.status === 'options_ready'
-                                      ? 'Options Sent'
-                                      : 'Sourcing'}
-                              </span>
-                              <span
-                                className="pill"
-                                style={{
-                                  background: isPaid ? '#DCFCE7' : qrDue ? '#FEF3C7' : '#F1F5F9',
-                                  color: isPaid ? '#166534' : qrDue ? '#92400E' : '#475569',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {isPaid ? 'Store Paid' : qrDue ? 'Store QR Payment Due' : 'Awaiting Store QR'}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Store Merchant Counter QR (shown when uploaded, pending, or paid) */}
-                          {(item.shopPaymentQr || qrDue || item.shopPaymentProof || shopProofUploads[item.id]) ? (
-                            <div
-                              style={{
-                                marginTop: 12,
-                                padding: '12px',
-                                background: isPaid ? '#F0FDF4' : '#FFFBEB',
-                                borderRadius: 10,
-                                border: `1px solid ${isPaid ? '#BBF7D0' : '#FDE68A'}`,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 14,
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              {item.shopPaymentQr && (
-                                <div>
-                                  <img
-                                    src={item.shopPaymentQr}
-                                    alt="Store Counter UPI QR"
-                                    onClick={() => setZoomImg(item.shopPaymentQr || null)}
-                                    style={{ width: 140, height: 140, objectFit: 'contain', background: '#fff', padding: 4, cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
-                                  />
-                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Store UPI QR (Zoom &amp; Scan)</div>
-                                </div>
-                              )}
-
-                              {(shopProofUploads[item.id] || item.shopPaymentProof) && (
-                                <div>
-                                  <img
-                                    src={shopProofUploads[item.id] || item.shopPaymentProof}
-                                    alt="Store Payment Proof"
-                                    onClick={() => setZoomImg(shopProofUploads[item.id] || item.shopPaymentProof || null)}
-                                    style={{ width: 120, height: 140, objectFit: 'cover', cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
-                                  />
-                                  <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>UPI Receipt Proof</div>
-                                </div>
-                              )}
-
-                              <div style={{ flex: 1, minWidth: 200 }}>
-                                <div style={{ fontSize: 12.5, fontWeight: 700, color: isPaid ? '#166534' : '#92400E', marginBottom: 8 }}>
-                                  {isPaid
-                                    ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})`
-                                    : 'Shopper uploaded store counter UPI QR — scan & pay merchant'}
-                                </div>
-                                {qrDue && (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    <label
-                                      style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                        background: '#FFFFFF',
-                                        border: '1px solid #CBD5E1',
-                                        borderRadius: 8,
-                                        padding: '6px 10px',
-                                        fontSize: 11.5,
-                                        fontWeight: 700,
-                                        color: '#334155',
-                                        cursor: 'pointer',
-                                        alignSelf: 'flex-start',
-                                      }}
+                                {item.notes && (
+                                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
+                                    Customer Note: {item.notes}
+                                  </div>
+                                )}
+                                {item.workerNote && (
+                                  <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3 }}>
+                                    Shopper Note: {item.workerNote}
+                                  </div>
+                                )}
+                                {item.rejectionReason && (
+                                  <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 700, marginTop: 4, background: '#FEF2F2', padding: '4px 8px', borderRadius: 6 }}>
+                                    Rejected Reason: &ldquo;{item.rejectionReason}&rdquo;
+                                    {item.rejectedAt && ` (${new Date(item.rejectedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })})`}
+                                  </div>
+                                )}
+                                {item.paymentNudgeAt && !isPaid && (
+                                  <div style={{ fontSize: 11.5, color: '#9A3412', fontWeight: 800, marginTop: 4, background: '#FFEDD5', padding: '4px 8px', borderRadius: 6 }}>
+                                    🔔 URGENT: Shopper asked admin to check payment at {new Date(item.paymentNudgeAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                  </div>
+                                )}
+                                {item.billImage && (
+                                  <div style={{ marginTop: 6 }}>
+                                    <a
+                                      href={item.billImage}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', textDecoration: 'underline' }}
                                     >
-                                      <span>
-                                        {uploadingProofItemId === item.id
-                                          ? 'Uploading receipt...'
-                                          : shopProofUploads[item.id]
-                                            ? '✓ Receipt Attached (Replace)'
-                                            : '+ Attach UPI Payment Screenshot (Optional)'}
-                                      </span>
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        hidden
-                                        disabled={uploadingProofItemId === item.id}
-                                        onChange={(e) => {
-                                          const f = e.target.files?.[0];
-                                          if (f) handleUploadShopProof(item.id, f);
-                                        }}
-                                      />
-                                    </label>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
-                                      style={{
-                                        background: '#2F7D4A',
-                                        color: '#fff',
-                                        border: 'none',
-                                        borderRadius: 8,
-                                        padding: '9px 14px',
-                                        fontSize: 12.5,
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                        alignSelf: 'flex-start',
-                                      }}
-                                    >
-                                      Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
-                                    </button>
+                                      📄 View Attached Store Bill ↗
+                                    </a>
                                   </div>
                                 )}
                               </div>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                <span
+                                  className="pill"
+                                  style={{
+                                    background: item.status === 'purchased' ? '#DCFCE7' : isCustApproved ? '#DBEAFE' : item.status === 'options_ready' ? '#FEF3C7' : '#F1F5F9',
+                                    color: item.status === 'purchased' ? '#166534' : isCustApproved ? '#1E40AF' : item.status === 'options_ready' ? '#92400E' : '#475569',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {item.status === 'purchased'
+                                    ? 'Item Purchased'
+                                    : isCustApproved
+                                      ? 'Customer Approved'
+                                      : item.status === 'options_ready'
+                                        ? 'Options Sent'
+                                        : 'Sourcing'}
+                                </span>
+                                <span
+                                  className="pill"
+                                  style={{
+                                    background: isPaid ? '#DCFCE7' : qrDue ? '#FEF3C7' : '#F1F5F9',
+                                    color: isPaid ? '#166534' : qrDue ? '#92400E' : '#475569',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {isPaid ? 'Store Paid' : qrDue ? 'Store QR Payment Due' : 'Awaiting Store QR'}
+                                </span>
+                              </div>
                             </div>
-                          ) : (
-                            <div style={{ marginTop: 8, fontSize: 11.5, color: '#64748B' }}>
-                              {isCustApproved
-                                ? 'Customer wallet debited — waiting for shopper to upload store counter UPI QR.'
-                                : 'Store counter UPI QR will appear here once customer approves and shopper reaches billing.'}
-                            </div>
-                          )}
-                        </div>
+
+                            {/* Store Merchant Counter QR (shown when uploaded, pending, or paid) */}
+                            {(item.shopPaymentQr || qrDue || item.shopPaymentProof || shopProofUploads[item.id]) ? (
+                              <div
+                                style={{
+                                  marginTop: 12,
+                                  padding: '12px',
+                                  background: isPaid ? '#F0FDF4' : '#FFFBEB',
+                                  borderRadius: 10,
+                                  border: `1px solid ${isPaid ? '#BBF7D0' : '#FDE68A'}`,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 14,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                {item.shopPaymentQr && (
+                                  <div>
+                                    <img
+                                      src={item.shopPaymentQr}
+                                      alt="Store Counter UPI QR"
+                                      onClick={() => setZoomImg(item.shopPaymentQr || null)}
+                                      style={{ width: 140, height: 140, objectFit: 'contain', background: '#fff', padding: 4, cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
+                                    />
+                                    <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>Store UPI QR (Zoom &amp; Scan)</div>
+                                  </div>
+                                )}
+
+                                {(shopProofUploads[item.id] || item.shopPaymentProof) && (
+                                  <div>
+                                    <img
+                                      src={shopProofUploads[item.id] || item.shopPaymentProof}
+                                      alt="Store Payment Proof"
+                                      onClick={() => setZoomImg(shopProofUploads[item.id] || item.shopPaymentProof || null)}
+                                      style={{ width: 120, height: 140, objectFit: 'cover', cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
+                                    />
+                                    <div style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 4 }}>UPI Receipt Proof</div>
+                                  </div>
+                                )}
+
+                                <div style={{ flex: 1, minWidth: 200 }}>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: isPaid ? '#166534' : '#92400E', marginBottom: 8 }}>
+                                    {isPaid
+                                      ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})`
+                                      : 'Shopper uploaded store counter UPI QR — scan & pay merchant'}
+                                  </div>
+                                  {qrDue && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                      <label
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 6,
+                                          background: '#FFFFFF',
+                                          border: '1px solid #CBD5E1',
+                                          borderRadius: 8,
+                                          padding: '6px 10px',
+                                          fontSize: 11.5,
+                                          fontWeight: 700,
+                                          color: '#334155',
+                                          cursor: 'pointer',
+                                          alignSelf: 'flex-start',
+                                        }}
+                                      >
+                                        <span>
+                                          {uploadingProofItemId === item.id
+                                            ? 'Uploading receipt...'
+                                            : shopProofUploads[item.id]
+                                              ? '✓ Receipt Attached (Replace)'
+                                              : '+ Attach UPI Payment Screenshot (Optional)'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          hidden
+                                          disabled={uploadingProofItemId === item.id}
+                                          onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            if (f) handleUploadShopProof(item.id, f);
+                                          }}
+                                        />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
+                                        style={{
+                                          background: '#2F7D4A',
+                                          color: '#fff',
+                                          border: 'none',
+                                          borderRadius: 8,
+                                          padding: '9px 14px',
+                                          fontSize: 12.5,
+                                          fontWeight: 700,
+                                          cursor: 'pointer',
+                                          alignSelf: 'flex-start',
+                                        }}
+                                      >
+                                        Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={{ marginTop: 8, fontSize: 11.5, color: '#64748B' }}>
+                                {isCustApproved
+                                  ? 'Customer wallet debited — waiting for shopper to upload store counter UPI QR.'
+                                  : 'Store counter UPI QR will appear here once customer approves and shopper reaches billing.'}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>

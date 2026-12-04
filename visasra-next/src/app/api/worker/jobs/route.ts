@@ -404,7 +404,37 @@ export async function POST(req: Request) {
         );
       }
 
-      const timing = computeGoLiveTiming(decodedKey, session.slotDurationHours || 3, new Date());
+      const timing = computeGoLiveTiming(
+        decodedKey,
+        session.slotDurationHours || 3,
+        new Date(),
+        session.order?.slotDate,
+        session.order?.slotLabel
+      );
+
+      if (!session.onlineStartedAt) {
+        if (timing.isTooEarly) {
+          const unlockLabel = timing.scheduledStartAt.toLocaleTimeString('en-IN', {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'Asia/Kolkata',
+          });
+          return NextResponse.json(
+            { error: `Slot starts at ${unlockLabel}. You cannot go live before your scheduled start time.` },
+            { status: 400 }
+          );
+        }
+        if (timing.isExpired) {
+          return NextResponse.json(
+            {
+              error:
+                'Check-in window expired (more than 2 hours past scheduled start). Contact Visasra Admin to reassign or reschedule.',
+            },
+            { status: 400 }
+          );
+        }
+      }
       const shareLoc = locationSharingEnabled !== false;
       const numLat = lat !== undefined && !isNaN(Number(lat)) ? Number(lat) : undefined;
       const numLng = lng !== undefined && !isNaN(Number(lng)) ? Number(lng) : undefined;

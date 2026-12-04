@@ -450,6 +450,13 @@ export default function WorkerSlotFlow({
     scheduledStart && nowMs > scheduledStart.getTime()
       ? Math.floor((nowMs - scheduledStart.getTime()) / 60000)
       : 0;
+  const isBeforeScheduledStart =
+    !isLive && !session.onlineStartedAt && scheduledStart !== null && nowMs < scheduledStart.getTime();
+  const isCheckInExpired =
+    !isLive &&
+    !session.onlineStartedAt &&
+    scheduledStart !== null &&
+    nowMs > scheduledStart.getTime() + 2 * 3600000;
   const shortDate = formatShortDate(session.order?.slotDate);
   const orderCode = session.order?.orderNumber || session.slotKey;
 
@@ -692,6 +699,40 @@ export default function WorkerSlotFlow({
               )}
             </div>
 
+            {isBeforeScheduledStart && !isCompleted && (
+              <div
+                style={{
+                  background: '#E8EEF9',
+                  border: '1px solid #C5D6F2',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  color: '#0C4DA2',
+                  lineHeight: 1.5,
+                }}
+              >
+                <b>Starts at {scheduledStartLabel}.</b> You can check the store details early, and{' '}
+                <b>Go live</b> unlocks at {scheduledStartLabel} (within a 2-hour check-in window).
+              </div>
+            )}
+
+            {isCheckInExpired && !isCompleted && (
+              <div
+                style={{
+                  background: '#FDECEC',
+                  border: '1px solid #F3C2C2',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  color: '#B71C1C',
+                  lineHeight: 1.5,
+                }}
+              >
+                <b>Check-in window closed.</b> This slot expired 2 hours after {scheduledStartLabel}{' '}
+                and can no longer be started. Contact Visasra Admin if a reassignment is needed.
+              </div>
+            )}
+
             {anotherLiveSession && !isLive && !isCompleted && (
               <div
                 style={{
@@ -883,7 +924,7 @@ export default function WorkerSlotFlow({
                   2
                 </div>
                 <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-                  Tap Go live once you are inside. The timer and location sharing start then.
+                  Tap Go live once you are inside (from {scheduledStartLabel}). The timer and Admin tracking start then.
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 12 }}>
@@ -946,7 +987,41 @@ export default function WorkerSlotFlow({
               </div>
             </div>
 
-            {previewLateMins > 0 && (
+            {isBeforeScheduledStart && (
+              <div
+                style={{
+                  background: '#E8EEF9',
+                  border: '1px solid #C5D6F2',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  color: '#0C4DA2',
+                }}
+              >
+                <b>Slot starts at {scheduledStartLabel}.</b> You cannot go live before your scheduled
+                start time. Stay ready near the store and tap Go live at {scheduledStartLabel}.
+              </div>
+            )}
+
+            {isCheckInExpired && (
+              <div
+                style={{
+                  background: '#FDECEC',
+                  border: '1px solid #F3C2C2',
+                  borderRadius: 14,
+                  padding: 14,
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  color: '#B71C1C',
+                }}
+              >
+                <b>Slot check-in expired (+{previewLateMins} minutes).</b> Shoppers can join up to
+                2 hours after {scheduledStartLabel}. After 2 hours the slot closes and cannot be started.
+              </div>
+            )}
+
+            {!isBeforeScheduledStart && !isCheckInExpired && previewLateMins > 0 && (
               <div
                 style={{
                   background: '#FFF4E5',
@@ -958,7 +1033,7 @@ export default function WorkerSlotFlow({
                   color: '#5D3A00',
                 }}
               >
-                <b>You are {previewLateMins} minutes late.</b> This delay is recorded. Your window
+                <b>You are {previewLateMins} minutes late.</b> This delay is recorded (allowed up to 2 hours). Your window
                 moves to {formatClock(new Date(nowMs).toISOString())} –{' '}
                 {formatClock(previewEnd.toISOString())} so the customer still gets {durationHours} full
                 hours.
@@ -970,7 +1045,7 @@ export default function WorkerSlotFlow({
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 14, fontWeight: 600 }}>Share live location</div>
                   <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
-                    Customer and Visasra Ops can see where you are until the slot ends.
+                    Only Visasra Admin / Ops can see where you are until the slot ends. Never shared with customer.
                   </div>
                 </div>
                 <button
@@ -1045,7 +1120,7 @@ export default function WorkerSlotFlow({
                 }}
                 style={{ fontSize: 12, opacity: 0.85, marginTop: 4, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: 'rgba(255,255,255,0.4)' }}
               >
-                Ends {formatClock(session.windowEndsAt)} · location sharing{' '}
+                Ends {formatClock(session.windowEndsAt)} · Admin location sharing{' '}
                 {session.locationSharingEnabled !== false ? 'on' : 'paused'}
                 {(session.lateMinutes || 0) > 0 ? ` · +${session.lateMinutes}m late` : ''}
               </div>
@@ -2400,14 +2475,26 @@ export default function WorkerSlotFlow({
             <button
               type="button"
               className="w2-btn w2-btn-primary"
-              disabled={Boolean(anotherLiveSession)}
+              disabled={
+                Boolean(anotherLiveSession) ||
+                isCheckInExpired ||
+                (isBeforeScheduledStart && !(isPremium && session.storeName))
+              }
               onClick={() => setSubScreen(isPremium && session.storeName ? 'route' : 'go-live')}
             >
-              {isPremium && session.storeName ? 'Get directions to store' : 'Start shopping slot'}
+              {isCheckInExpired
+                ? 'Slot expired (2h window closed)'
+                : isPremium && session.storeName
+                ? 'Get directions to store'
+                : isBeforeScheduledStart
+                ? `Starts at ${scheduledStartLabel}`
+                : 'Start shopping slot'}
             </button>
           )}
           <div style={{ textAlign: 'center', fontSize: 12, color: '#5B6578' }}>
-            Go live only when you are inside the store
+            {isCheckInExpired
+              ? 'Past 2-hour check-in cutoff · Contact Visasra Admin'
+              : `Go live unlocks at ${scheduledStartLabel} inside the store`}
           </div>
         </div>
       )}
@@ -2441,7 +2528,7 @@ export default function WorkerSlotFlow({
           <button
             type="button"
             className="w2-btn w2-btn-primary"
-            disabled={busy || Boolean(anotherLiveSession)}
+            disabled={busy || Boolean(anotherLiveSession) || isBeforeScheduledStart || isCheckInExpired}
             onClick={async () => {
               setBusy(true);
               try {
@@ -2460,7 +2547,13 @@ export default function WorkerSlotFlow({
               }
             }}
           >
-            {busy ? 'Going live...' : `Go live now · ${formatClock(new Date(nowMs).toISOString())}`}
+            {busy
+              ? 'Going live...'
+              : isCheckInExpired
+              ? 'Check-in window expired'
+              : isBeforeScheduledStart
+              ? `Unlocks at ${scheduledStartLabel}`
+              : `Go live now · ${formatClock(new Date(nowMs).toISOString())}`}
           </button>
           <button
             type="button"

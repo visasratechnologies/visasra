@@ -7,14 +7,23 @@ const LEGACY_WINDOW_HOURS: Record<string, { start: number; dur: number }> = {
   t4: { start: 16, dur: 2 },
 };
 
-export function parseSlotSchedule(slotKey: string, durationOverride?: number) {
+export function parseSlotSchedule(
+  slotKey: string,
+  durationOverride?: number,
+  slotDateOverride?: string,
+  slotLabelOverride?: string
+) {
   const parts = (slotKey || '').split('|');
-  const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(parts[0] || '')
-    ? parts[0]
-    : new Date().toISOString().split('T')[0];
+  const dateStr =
+    slotDateOverride && /^\d{4}-\d{2}-\d{2}$/.test(slotDateOverride)
+      ? slotDateOverride
+      : /^\d{4}-\d{2}-\d{2}$/.test(parts[0] || '')
+      ? parts[0]
+      : new Date().toISOString().split('T')[0];
   const winKey = parts[1] || 'h3-1';
 
   let startHour = 11;
+  let startMin = 0;
   let durHours = durationOverride && durationOverride > 0 ? durationOverride : 3;
 
   if (LEGACY_WINDOW_HOURS[winKey]) {
@@ -30,59 +39,61 @@ export function parseSlotSchedule(slotKey: string, durationOverride?: number) {
     }
   }
 
+  // Prefer explicit AM/PM time inside slotLabel if present (e.g. "12:00 PM - 2:00 PM" or "7:00 PM")
+  if (slotLabelOverride) {
+    const labelMatch = slotLabelOverride.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    if (labelMatch) {
+      let hr = parseInt(labelMatch[1], 10);
+      const min = parseInt(labelMatch[2] || '0', 10);
+      const mer = labelMatch[3].toUpperCase();
+      if (mer === 'PM' && hr < 12) hr += 12;
+      if (mer === 'AM' && hr === 12) hr = 0;
+      startHour = hr;
+      startMin = min;
+    }
+  }
+
   const hh = String(startHour).padStart(2, '0');
+  const mm = String(startMin).padStart(2, '0');
   // Slots are scheduled in IST (+05:30)
-  const scheduledStartAt = new Date(`${dateStr}T${hh}:00:00+05:30`);
+  const scheduledStartAt = new Date(`${dateStr}T${hh}:${mm}:00+05:30`);
   return { dateStr, winKey, startHour, durationHours: durHours, scheduledStartAt };
 }
 
-export function computeGoLiveTiming(slotKey: string, durationOverride?: number, now = new Date()) {
-  const schedule = parseSlotSchedule(slotKey, durationOverride);
+export function computeGoLiveTiming(
+  slotKey: string,
+  durationOverride?: number,
+  now = new Date(),
+  slotDateOverride?: string,
+  slotLabelOverride?: string
+) {
+  const schedule = parseSlotSchedule(slotKey, durationOverride, slotDateOverride, slotLabelOverride);
   const diffMs = now.getTime() - schedule.scheduledStartAt.getTime();
+  const isTooEarly = diffMs < 0;
+  const graceWindowMs = 2 * 3600000; // 2 hours max late check-in grace window
+  const isExpired = diffMs > graceWindowMs;
   const lateMinutes = diffMs > 60000 ? Math.floor(diffMs / 60000) : 0;
   const windowEndsAt = new Date(now.getTime() + schedule.durationHours * 3600000);
 
   return {
     durationHours: schedule.durationHours,
     scheduledStartAt: schedule.scheduledStartAt,
+    graceEndsAt: new Date(schedule.scheduledStartAt.getTime() + graceWindowMs),
+    isTooEarly,
+    isExpired,
     onlineStartedAt: now,
     windowEndsAt,
     lateMinutes,
   };
 }
 
-function calculateEta(
-  workerLat?: number | null,
-  workerLng?: number | null,
-  storeLat?: number | null,
-  storeLng?: number | null
-): number {
-  if (!workerLat || !workerLng || !storeLat || !storeLng) return 12;
-  const R = 6371;
-  const dLat = ((storeLat - workerLat) * Math.PI) / 180;
-  const dLng = ((storeLng - workerLng) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((workerLat * Math.PI) / 180) *
-      Math.cos((storeLat * Math.PI) / 180) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.max(4, Math.round(((R * c) / 18) * 60) + 3);
-}
+// Live session timing and serialization helpers (shopper GPS omitted from customer payloads)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function serializeLiveSession(session: any) {
   if (!session) return null;
 
-  const canShareLocation =
-    session.worker &&
-    session.locationSharingEnabled !== false &&
-    session.stage !== 'heading_to_dark_store' &&
-    session.stage !== 'packed' &&
-    typeof session.workerLat === 'number' &&
-    typeof session.workerLng === 'number';
-
+  // Shopper GPS coordinates are restricted to Visasra Admin / Ops only (never shared with customer)
   return {
     slotKey: session.slotKey,
     status: session.status,
@@ -111,16 +122,7 @@ export function serializeLiveSession(session: any) {
       lat: session.storeLat ?? null,
       lng: session.storeLng ?? null,
     },
-    location: canShareLocation
-      ? {
-          lat: session.workerLat,
-          lng: session.workerLng,
-          updatedAt: session.updatedAt ? new Date(session.updatedAt).getTime() : Date.now(),
-          etaMin:
-            session.workerEtaMin ??
-            calculateEta(session.workerLat, session.workerLng, session.storeLat, session.storeLng),
-        }
-      : null,
+    location: null,
     products: session.order?.items
       ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
         session.order.items.map((it: any) => ({

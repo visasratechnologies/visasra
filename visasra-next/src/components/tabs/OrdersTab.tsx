@@ -10,6 +10,38 @@ interface OrdersTabProps {
   onRefresh?: () => void;
 }
 
+function parseOrderSlotStartMs(o: Order): number | null {
+  const dateStr =
+    o.slotDate && /^\d{4}-\d{2}-\d{2}$/.test(o.slotDate)
+      ? o.slotDate
+      : o.slotKey?.split('|')[0];
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+
+  let startHour = 11;
+  let startMin = 0;
+  const m = (o.slotLabel || '').match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  if (m) {
+    let hr = parseInt(m[1], 10);
+    const min = parseInt(m[2] || '0', 10);
+    const mer = m[3].toUpperCase();
+    if (mer === 'PM' && hr < 12) hr += 12;
+    if (mer === 'AM' && hr === 12) hr = 0;
+    startHour = hr;
+    startMin = min;
+  } else {
+    const winKey = o.slotKey?.split('|')[1] || '';
+    const leg: Record<string, number> = { t1: 9, t2: 11, t3: 14, t4: 16 };
+    if (leg[winKey] !== undefined) startHour = leg[winKey];
+    else {
+      const hm = /^h(\d+)-(\d+)$/.exec(winKey);
+      if (hm) startHour = 11 + (Math.max(1, Number(hm[2]) || 1) - 1) * (Number(hm[1]) || 3);
+    }
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dt = new Date(`${dateStr}T${pad(startHour)}:${pad(startMin)}:00+05:30`);
+  return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
 export const OrdersTab: React.FC<OrdersTabProps> = ({
   orders,
   onBack,
@@ -25,20 +57,32 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const isCompletedOrder = (o: Order) =>
     o.status === 'delivered' || o.status === 'shipped' || o.status === 'cancelled' || o.trackingStage === 'out_for_delivery';
 
-  const isInProgressOrder = (o: Order) =>
-    !isCompletedOrder(o) && (
+  // Live Orders: ONLY orders currently shopping/packing OR assigned today within 2 hours before start
+  const isInProgressOrder = (o: Order) => {
+    if (isCompletedOrder(o)) return false;
+    const isActivelyLive =
+      Boolean(o.liveSession?.onlineStartedAt) ||
+      o.status === 'shopping' ||
       o.trackingStage === 'shopping' ||
-      o.trackingStage === 'worker_assigned' ||
       o.trackingStage === 'purchased' ||
       o.trackingStage === 'packed' ||
-      o.status === 'shopping' ||
-      !!o.liveSession?.worker
-    );
+      ['shopping', 'heading_to_store', 'purchased'].includes(o.liveSession?.stage || '');
 
-  const isUpcomingOrder = (o: Order) =>
-    !isCompletedOrder(o) && !isInProgressOrder(o);
+    if (isActivelyLive) return true;
 
-  const upcomingOrders = validOrders.filter(isUpcomingOrder);
+    const hasShopperAssigned = Boolean(o.liveSession?.worker) || o.trackingStage === 'worker_assigned';
+    if (!hasShopperAssigned) return false;
+
+    const startMs = parseOrderSlotStartMs(o);
+    if (!startMs) return false;
+    const now = Date.now();
+    const durMs = (o.liveSession?.slotDurationHours || 3) * 3600000;
+    // Today within 2 hours before scheduled start (or active within scheduled window before check-in cutoff)
+    return now >= startMs - 2 * 3600000 && now <= startMs + Math.max(durMs, 2 * 3600000);
+  };
+
+  // Orders tab shows ALL non-completed orders (upcoming + live)
+  const allActiveOrders = validOrders.filter((o) => !isCompletedOrder(o));
   const inProgressOrders = validOrders.filter(isInProgressOrder);
   const completedOrders = validOrders.filter(isCompletedOrder);
 
@@ -46,7 +90,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     ? completedOrders
     : activeFilter === 'in_progress'
     ? inProgressOrders
-    : upcomingOrders;
+    : allActiveOrders;
 
   // Active in-progress order for the featured card (only shown when viewing in-progress)
   const activeOrder = activeFilter === 'in_progress' && inProgressOrders.length > 0
@@ -115,7 +159,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             className={`orders-filter-pill ${activeFilter === 'upcoming' ? 'active' : ''}`}
             onClick={() => setActiveFilter('upcoming')}
           >
-            Orders ({upcomingOrders.length})
+            Orders ({allActiveOrders.length})
           </button>
           <button
             type="button"

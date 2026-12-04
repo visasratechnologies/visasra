@@ -533,7 +533,7 @@ export default function WorkerApp() {
         setGpsActive(false);
         setGpsError(
           err.code === 1
-            ? 'Location permission blocked. Allow Location access in browser settings so Admin & Customer can track your live route.'
+            ? 'Location permission blocked. Allow Location access in browser settings so Visasra Admin / Ops can verify your route.'
             : 'Unable to get GPS lock. Move to an open area and tap Retry GPS.'
         );
       },
@@ -639,13 +639,32 @@ export default function WorkerApp() {
 
   const startLabel = (slotKey: string) => fmtH(SLOT_START[winOf(slotKey)] || 11) + (slotDateOf(slotKey) === todayDateStr ? '' : ', ' + slotDateOf(slotKey));
 
-  // Determine Job Phase (aligned with redesigned Worker Slot Workflow)
+  // Determine Job Phase (aligned with redesigned Worker Slot Workflow + 2-hour check-in cutoff)
   const phaseOf = (session: LiveSession): 'open' | 'booked' | 'shopping' | 'handover' | 'done' | 'missed' | 'taken' => {
     if (!session.workerId) return isLate(session.slotKey) ? 'missed' : 'open';
     if (session.workerId !== worker?.id) return 'taken';
     if (session.handoverCompletedAt || session.stage === 'packed' || session.status === 'completed') return 'done';
     if (session.stage === 'purchased') return 'handover';
     if (Boolean(session.onlineStartedAt) || session.stage === 'shopping' || session.stage === 'heading_to_store') return 'shopping';
+
+    // Check 2-hour max late check-in cutoff for scheduled slots
+    const dateStr = session.order?.slotDate || slotDateOf(session.slotKey);
+    const labelStr = session.order?.slotLabel || '';
+    const m = labelStr.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      let hr = m ? parseInt(m[1], 10) : (SLOT_START[winOf(session.slotKey)] || 11);
+      const min = m ? parseInt(m[2] || '0', 10) : 0;
+      if (m) {
+        const mer = m[3].toUpperCase();
+        if (mer === 'PM' && hr < 12) hr += 12;
+        if (mer === 'AM' && hr === 12) hr = 0;
+      }
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const startDt = new Date(`${dateStr}T${pad(hr)}:${pad(min)}:00+05:30`);
+      if (!Number.isNaN(startDt.getTime()) && Date.now() > startDt.getTime() + 2 * 3600000) {
+        return 'missed';
+      }
+    }
     return 'booked';
   };
 
