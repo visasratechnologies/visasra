@@ -120,7 +120,8 @@ export default function WorkerApp() {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [initialJobsLoaded, setInitialJobsLoaded] = useState(false);
   const [isSyncingJobs, setIsSyncingJobs] = useState(false);
-  const [splashDismissed, setSplashDismissed] = useState(false);
+  const [splashVisible, setSplashVisible] = useState(false);
+  const [minSplashElapsed, setMinSplashElapsed] = useState(false);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
   const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
   const [nextPayoutLabel, setNextPayoutLabel] = useState('Next payout: Wednesday');
@@ -355,6 +356,17 @@ export default function WorkerApp() {
     setTodayDateStr(isoOf(d));
 
     try {
+      const alreadySeenSplash = sessionStorage.getItem('visasra_worker_splash_seen') === '1';
+      if (!alreadySeenSplash) {
+        setSplashVisible(true);
+      } else {
+        setMinSplashElapsed(true);
+      }
+    } catch {
+      setMinSplashElapsed(true);
+    }
+
+    try {
       const savedWorker = localStorage.getItem('visasra_worker_profile_v1');
       if (savedWorker) {
         const parsed: WorkerProfile = JSON.parse(savedWorker);
@@ -393,6 +405,28 @@ export default function WorkerApp() {
       setScreen('login');
     }
   }, []);
+
+  // Play Visasra Charminar launch screen strictly ONCE per browser session while initial DB load runs
+  useEffect(() => {
+    if (!splashVisible) return;
+    const t = setTimeout(() => setMinSplashElapsed(true), 2500);
+    return () => clearTimeout(t);
+  }, [splashVisible]);
+
+  const dismissSessionSplash = () => {
+    try {
+      sessionStorage.setItem('visasra_worker_splash_seen', '1');
+    } catch {}
+    setSplashVisible(false);
+  };
+
+  useEffect(() => {
+    if (!splashVisible || !minSplashElapsed) return;
+    const portalReady = !worker || !['verified', 'approved'].includes(worker.kycStatus) || initialJobsLoaded;
+    if (portalReady) {
+      dismissSessionSplash();
+    }
+  }, [splashVisible, minSplashElapsed, worker, initialJobsLoaded]);
 
   // Sync to localStorage
   useEffect(() => {
@@ -779,7 +813,6 @@ export default function WorkerApp() {
         } else {
           setSessions([]);
           setInitialJobsLoaded(false);
-          setSplashDismissed(false);
         }
         setWorker(w);
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
@@ -1111,7 +1144,6 @@ export default function WorkerApp() {
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
         if (w.kycStatus === 'verified' || w.kycStatus === 'approved') {
           setInitialJobsLoaded(false);
-          setSplashDismissed(false);
           showToast('Congratulations! Admin has approved your application.');
           setScreen('home');
           setActiveTab('home');
@@ -1157,7 +1189,6 @@ export default function WorkerApp() {
     setSessions([]);
     setInitialJobsLoaded(false);
     setIsSyncingJobs(false);
-    setSplashDismissed(false);
     setWorker(null);
     setScreen('login');
     setAuthTab('signin');
@@ -1459,9 +1490,13 @@ export default function WorkerApp() {
   return (
     <>
       <VisasraLaunchLoader
-        isVisible={inPortalMode && !initialJobsLoaded && !splashDismissed}
-        statusText="Loading your allocated shopping slots..."
-        onSkip={() => setSplashDismissed(true)}
+        isVisible={splashVisible}
+        statusText={
+          inPortalMode && !initialJobsLoaded
+            ? 'Loading your allocated shopping slots...'
+            : 'Preparing Visasra Partner Portal...'
+        }
+        onSkip={dismissSessionSplash}
       />
       {inPortalMode && worker ? (
         <WorkerMainPortal

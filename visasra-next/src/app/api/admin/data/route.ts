@@ -189,6 +189,12 @@ export async function GET(req: Request) {
         estMax: Number(item.estMax) || 0,
         approvedAmount: item.approvedAmount ? Number(item.approvedAmount) : 0,
         shopPaymentAmount: item.shopPaymentAmount ? Number(item.shopPaymentAmount) : 0,
+        options: Array.isArray(item.options)
+          ? item.options.map((opt) => ({
+              ...opt,
+              price: Number(opt.price) || 0,
+            }))
+          : [],
       })),
     }));
 

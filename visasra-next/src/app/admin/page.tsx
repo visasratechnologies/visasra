@@ -275,9 +275,26 @@ export default function AdminCockpit() {
   const [shopperFilter, setShopperFilter] = useState<'all' | 'kyc_pending' | 'active' | 'payout_due' | 'suspended'>('all');
   const [kycModalWorker, setKycModalWorker] = useState<Worker | null>(null);
   const [kycRejectReason, setKycRejectReason] = useState('');
+  const [kycSubmitting, setKycSubmitting] = useState(false);
+  const [kycModalError, setKycModalError] = useState('');
   const [payoutModalWorker, setPayoutModalWorker] = useState<Worker | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState('');
   const [payoutUtr, setPayoutUtr] = useState('');
   const [payoutSubmitting, setPayoutSubmitting] = useState(false);
+  const [payoutModalError, setPayoutModalError] = useState('');
+
+  const openKycModal = (w: Worker) => {
+    setKycModalWorker(w);
+    setKycRejectReason('');
+    setKycModalError('');
+  };
+
+  const openPayoutModal = (w: Worker) => {
+    setPayoutModalWorker(w);
+    setPayoutAmount(w.walletBalance > 0 ? String(w.walletBalance) : '');
+    setPayoutUtr('');
+    setPayoutModalError('');
+  };
 
   // Privacy Masking toggle
   const [revealedCustomerPiiOrderIds, setRevealedCustomerPiiOrderIds] = useState<Record<string, boolean>>({});
@@ -627,25 +644,33 @@ export default function AdminCockpit() {
 
   // Action: KYC Review Decision
   const handleKycDecision = async (workerId: string, decision: 'approve' | 'reject') => {
+    setKycModalError('');
     if (decision === 'reject' && !kycRejectReason.trim()) {
-      showToast('Please provide a reason for rejecting the KYC documents');
+      const msg = 'Please provide a reason for rejecting the KYC documents';
+      setKycModalError(msg);
+      showToast(msg);
       return;
     }
 
+    setKycSubmitting(true);
     const res = await adminActionFetch({
       action: 'kyc',
       workerId,
       decision,
       reason: decision === 'reject' ? kycRejectReason.trim() : undefined,
     });
+    setKycSubmitting(false);
 
     if (res.success) {
       showToast(decision === 'approve' ? 'Shopper KYC approved & activated!' : 'Shopper KYC rejected');
       setKycModalWorker(null);
       setKycRejectReason('');
+      setKycModalError('');
       fetchAdminData();
     } else {
-      showToast(res.error || 'Failed to update KYC status');
+      const errMsg = res.error || 'Failed to update KYC status';
+      setKycModalError(errMsg);
+      showToast(errMsg);
     }
   };
 
@@ -671,8 +696,25 @@ export default function AdminCockpit() {
   // Action: Settle Shopper Payout
   const handleSettlePayout = async () => {
     if (!payoutModalWorker) return;
+    setPayoutModalError('');
+
+    const amt = Number(payoutAmount || payoutModalWorker.walletBalance);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      const msg = 'Please enter a valid payout amount greater than ₹0';
+      setPayoutModalError(msg);
+      showToast(msg);
+      return;
+    }
+    if (amt > payoutModalWorker.walletBalance) {
+      const msg = `Requested amount (₹${amt.toLocaleString('en-IN')}) exceeds unpaid balance (₹${payoutModalWorker.walletBalance.toLocaleString('en-IN')})`;
+      setPayoutModalError(msg);
+      showToast(msg);
+      return;
+    }
     if (!payoutUtr.trim()) {
-      showToast('Please enter the bank transaction reference or UPI UTR number');
+      const msg = 'Please enter the bank transaction reference or UPI UTR number';
+      setPayoutModalError(msg);
+      showToast(msg);
       return;
     }
 
@@ -680,17 +722,22 @@ export default function AdminCockpit() {
     const res = await adminActionFetch({
       action: 'settle_payout',
       workerId: payoutModalWorker.id,
+      amount: amt,
       utr: payoutUtr.trim(),
     });
 
     setPayoutSubmitting(false);
     if (res.success) {
-      showToast(`Payout of ₹${payoutModalWorker.walletBalance.toLocaleString('en-IN')} marked settled!`);
+      showToast(`Payout of ₹${amt.toLocaleString('en-IN')} marked settled!`);
       setPayoutModalWorker(null);
+      setPayoutAmount('');
       setPayoutUtr('');
+      setPayoutModalError('');
       fetchAdminData();
     } else {
-      showToast(res.error || 'Failed to settle payout');
+      const errMsg = res.error || 'Failed to settle payout';
+      setPayoutModalError(errMsg);
+      showToast(errMsg);
     }
   };
 
@@ -1576,10 +1623,8 @@ export default function AdminCockpit() {
                         <td style={{ textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             <button
-                              onClick={() => {
-                                setKycModalWorker(w);
-                                setKycRejectReason('');
-                              }}
+                              type="button"
+                              onClick={() => openKycModal(w)}
                               className="btn o"
                               style={{ padding: '6px 10px', fontSize: 11.5 }}
                             >
@@ -1588,10 +1633,8 @@ export default function AdminCockpit() {
 
                             {hasEarnings && (
                               <button
-                                onClick={() => {
-                                  setPayoutModalWorker(w);
-                                  setPayoutUtr('');
-                                }}
+                                type="button"
+                                onClick={() => openPayoutModal(w)}
                                 className="btn"
                                 style={{ background: '#2F7D4A', borderColor: '#2F7D4A', padding: '6px 10px', fontSize: 11.5 }}
                               >
@@ -1854,7 +1897,25 @@ export default function AdminCockpit() {
                               Phone: {assignedShopperPhone} &bull; {assignedShopperRating > 0 ? `Rating: ${assignedShopperRating.toFixed(1)} / 5.0` : 'New Shopper (Unrated)'}
                             </div>
                           </div>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            {fullWorkerRecord && (
+                              <button
+                                type="button"
+                                onClick={() => openKycModal(fullWorkerRecord)}
+                                style={{
+                                  background: '#ECFDF5',
+                                  border: '1px solid #86EFAC',
+                                  color: '#166534',
+                                  borderRadius: 8,
+                                  padding: '6px 10px',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Verify KYC
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -1968,10 +2029,7 @@ export default function AdminCockpit() {
                               <div style={{ marginTop: 10 }}>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setPayoutModalWorker(fullWorkerRecord);
-                                    setPayoutUtr('');
-                                  }}
+                                  onClick={() => openPayoutModal(fullWorkerRecord)}
                                   className="btn"
                                   style={{ background: '#15803D', borderColor: '#15803D', padding: '7px 14px', fontSize: 12 }}
                                 >
@@ -2081,42 +2139,71 @@ export default function AdminCockpit() {
                         {/* QC Hub Handover Verification OTP Card */}
                         {selectedOrder.liveSession && (
                           <>
-                            {/* Live Slot Timing & Tier Telemetry + Dark Store Handover OTP */}
+                            {/* Explicit Worker Shift Start / End Time & Handover Telemetry */}
                             <div
                               style={{
                                 marginTop: 14,
-                                background: '#F8FAFC',
+                                background: '#FFFFFF',
                                 border: '1px solid #CBD5E1',
                                 borderRadius: 12,
-                                padding: '10px 14px',
-                                fontSize: 12,
-                                color: '#334155',
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 8,
+                                padding: '12px 14px',
                               }}
                             >
-                              <div>
-                                <b>Slot Tier:</b> {(selectedOrder.liveSession.slotTier || selectedOrder.slotTier || 'local').toUpperCase()}
-                                {selectedOrder.liveSession.onlineStartedAt && (
-                                  <>
-                                    {' · '}
-                                    <b>Live Window:</b>{' '}
-                                    {new Date(selectedOrder.liveSession.onlineStartedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
-                                    {selectedOrder.liveSession.windowEndsAt &&
-                                      ` – ${new Date(selectedOrder.liveSession.windowEndsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}`}
-                                  </>
-                                )}
-                                {(selectedOrder.liveSession.lateMinutes || 0) > 0 && (
-                                  <span style={{ marginLeft: 8, background: '#FEF3C7', color: '#92400E', padding: '2px 7px', borderRadius: 999, fontWeight: 700, fontSize: 11 }}>
-                                    +{selectedOrder.liveSession.lateMinutes}m late start
-                                  </span>
-                                )}
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#092B55', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                  Worker Shift Timing &amp; Slot Schedule ({(selectedOrder.liveSession.slotTier || selectedOrder.slotTier || 'local').toUpperCase()})
+                                </div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: selectedOrder.liveSession.stage === 'purchased' || selectedOrder.liveSession.locationSharingEnabled === false ? '#64748B' : '#15803D' }}>
+                                  GPS: {selectedOrder.liveSession.stage === 'purchased' ? 'Paused for Drop-off' : selectedOrder.liveSession.locationSharingEnabled === false ? 'Paused by Shopper' : 'Active'}
+                                </div>
                               </div>
-                              <div style={{ fontWeight: 700, color: selectedOrder.liveSession.stage === 'purchased' || selectedOrder.liveSession.locationSharingEnabled === false ? '#64748B' : '#15803D' }}>
-                                GPS: {selectedOrder.liveSession.stage === 'purchased' ? 'Paused for Dark Store Drop-off' : selectedOrder.liveSession.locationSharingEnabled === false ? 'Paused by Shopper' : 'Active'}
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+                                <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Scheduled Slot</div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#092B55', marginTop: 2 }}>
+                                    {selectedOrder.slotDate}
+                                  </div>
+                                  <div style={{ fontSize: 11.5, color: '#475569' }}>
+                                    {selectedOrder.slotWindow} ({selectedOrder.liveSession.slotDurationHours || 3}h)
+                                  </div>
+                                </div>
+
+                                <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Worker Start Time</div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: selectedOrder.liveSession.onlineStartedAt ? '#15803D' : '#64748B', marginTop: 2 }}>
+                                    {selectedOrder.liveSession.onlineStartedAt
+                                      ? new Date(selectedOrder.liveSession.onlineStartedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+                                      : 'Not started yet'}
+                                  </div>
+                                  {(selectedOrder.liveSession.lateMinutes || 0) > 0 && (
+                                    <span style={{ display: 'inline-block', marginTop: 2, background: '#FEF3C7', color: '#92400E', padding: '1px 6px', borderRadius: 999, fontWeight: 700, fontSize: 10.5 }}>
+                                      +{selectedOrder.liveSession.lateMinutes}m late start
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Worker End Time</div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: selectedOrder.liveSession.windowEndsAt ? '#092B55' : '#64748B', marginTop: 2 }}>
+                                    {selectedOrder.liveSession.windowEndsAt
+                                      ? new Date(selectedOrder.liveSession.windowEndsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+                                      : 'Starts when live'}
+                                  </div>
+                                  <div style={{ fontSize: 11, color: '#64748B' }}>
+                                    {selectedOrder.liveSession.windowEndsAt ? 'Window closes (IST)' : `${selectedOrder.liveSession.slotDurationHours || 3}h window`}
+                                  </div>
+                                </div>
+
+                                <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Hub Handover</div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: selectedOrder.liveSession.handoverCompletedAt ? '#15803D' : '#475569', marginTop: 2 }}>
+                                    {selectedOrder.liveSession.handoverCompletedAt
+                                      ? new Date(selectedOrder.liveSession.handoverCompletedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+                                      : selectedOrder.liveSession.handoverRequestedAt
+                                        ? 'PIN Requested'
+                                        : 'Pending'}
+                                  </div>
+                                </div>
                               </div>
                             </div>
 
@@ -2227,68 +2314,135 @@ export default function AdminCockpit() {
                   </div>
                 </div>
 
-                {/* RIGHT COLUMN: ITEMS + STORE COUNTER QR CLEARANCES + COURIER DISPATCH */}
+                {/* RIGHT COLUMN: ITEMS + WORKER OPTIONS + ACCEPTED PRODUCTS + PRICING & PAYMENT */}
                 <div className="admin-order-col">
                   <div className="admin-order-card">
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Items &amp; Store Counter QR Clearances ({selectedOrder.items.length})
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Products, Customer Approvals &amp; Pricing ({selectedOrder.items.length})
+                      </div>
                     </div>
+
+                    {(() => {
+                      const totalEstMin = selectedOrder.items.reduce((sum, it) => sum + (it.estMin || 0) * (it.qty || 1), 0);
+                      const totalEstMax = selectedOrder.items.reduce((sum, it) => sum + (it.estMax || it.estMin || 0) * (it.qty || 1), 0);
+                      const totalAccepted = selectedOrder.items.reduce((sum, it) => {
+                        const accOpt = (it.options || []).find((op) => op.status === 'approved');
+                        const itemPrice = it.approvedAmount || (accOpt ? accOpt.price * (it.qty || 1) : 0);
+                        return sum + itemPrice;
+                      }, 0);
+                      const totalPaid = selectedOrder.items.reduce((sum, it) => {
+                        if (it.shopPaymentStatus !== 'paid') return sum;
+                        const accOpt = (it.options || []).find((op) => op.status === 'approved');
+                        return sum + (it.shopPaymentAmount || it.approvedAmount || (accOpt ? accOpt.price * (it.qty || 1) : 0));
+                      }, 0);
+                      const pendingPayCount = selectedOrder.items.filter((it) => it.shopPaymentStatus !== 'paid').length;
+
+                      return (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 14, padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Budget</div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>
+                              ₹{totalEstMin.toLocaleString('en-IN')} – ₹{totalEstMax.toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Accepted</div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: totalAccepted > 0 ? '#1D4ED8' : '#64748B', marginTop: 2 }}>
+                              {totalAccepted > 0 ? `₹${totalAccepted.toLocaleString('en-IN')}` : 'Pending approval'}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Paid to Store(s)</div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: totalPaid > 0 ? '#15803D' : '#64748B', marginTop: 2 }}>
+                              ₹{totalPaid.toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Payment Status</div>
+                            <div style={{ fontSize: 12.5, fontWeight: 800, color: pendingPayCount === 0 ? '#15803D' : '#B45309', marginTop: 2 }}>
+                              {pendingPayCount === 0 ? '✓ All Paid' : `${pendingPayCount} item(s) unpaid`}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                       {selectedOrder.items.map((item) => {
                         const qrDue = isShopQrPending(item.shopPaymentStatus);
                         const isPaid = item.shopPaymentStatus === 'paid';
                         const isCustApproved = item.status === 'approved' || item.status === 'purchased';
+                        const acceptedOption = (item.options || []).find((op) => op.status === 'approved');
+                        const resolvedItemPrice = item.approvedAmount || (acceptedOption ? acceptedOption.price * (item.qty || 1) : 0);
 
                         return (
-                          <div key={item.id} style={{ border: `1px solid ${qrDue ? '#F59E0B' : '#E2E8F0'}`, borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                              <div>
-                                <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
-                                <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
-                                  Qty: {item.qty} &bull; Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
-                                  {item.approvedAmount ? ` · Approved: ₹${item.approvedAmount.toLocaleString('en-IN')}` : ''}
+                          <div key={item.id} style={{ border: `1px solid ${qrDue ? '#F59E0B' : isPaid ? '#86EFAC' : '#E2E8F0'}`, borderRadius: 12, padding: '14px', background: '#FAFCFF' }}>
+                            {/* 1. Original Customer Product Header */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 220 }}>
+                                {item.image ? (
+                                  <img
+                                    src={item.image}
+                                    alt={item.name}
+                                    onClick={() => setZoomImg(item.image || null)}
+                                    style={{ width: 58, height: 58, objectFit: 'cover', borderRadius: 10, border: '1px solid #CBD5E1', cursor: 'zoom-in', flexShrink: 0, background: '#fff' }}
+                                  />
+                                ) : (
+                                  <div style={{ width: 58, height: 58, borderRadius: 10, border: '1px dashed #CBD5E1', background: '#F1F5F9', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700, color: '#64748B', textAlign: 'center', padding: 4, flexShrink: 0 }}>
+                                    Original Item
+                                  </div>
+                                )}
+                                <div>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                    Customer Requested Product
+                                  </div>
+                                  <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
+                                  <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
+                                    Qty: {item.qty} &bull; Customer Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
+                                    {resolvedItemPrice > 0 ? ` · Accepted Price: ₹${resolvedItemPrice.toLocaleString('en-IN')}` : ''}
+                                  </div>
+                                  {item.notes && (
+                                    <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
+                                      Customer Note: {item.notes}
+                                    </div>
+                                  )}
+                                  {item.workerNote && (
+                                    <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3 }}>
+                                      Shopper Note: {item.workerNote}
+                                    </div>
+                                  )}
+                                  {item.rejectionReason && (
+                                    <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 700, marginTop: 4, background: '#FEF2F2', padding: '4px 8px', borderRadius: 6 }}>
+                                      Rejected Reason: &ldquo;{item.rejectionReason}&rdquo;
+                                      {item.rejectedAt && ` (${new Date(item.rejectedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })})`}
+                                    </div>
+                                  )}
+                                  {item.paymentNudgeAt && !isPaid && (
+                                    <div style={{ fontSize: 11.5, color: '#9A3412', fontWeight: 800, marginTop: 4, background: '#FFEDD5', padding: '4px 8px', borderRadius: 6 }}>
+                                      🔔 URGENT: Shopper asked admin to check payment at {new Date(item.paymentNudgeAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                    </div>
+                                  )}
+                                  {item.billImage && (
+                                    <div style={{ marginTop: 6 }}>
+                                      <a
+                                        href={item.billImage}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', textDecoration: 'underline' }}
+                                      >
+                                        📄 View Attached Store Bill ↗
+                                      </a>
+                                    </div>
+                                  )}
                                 </div>
-                                {item.notes && (
-                                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
-                                    Customer Note: {item.notes}
-                                  </div>
-                                )}
-                                {item.workerNote && (
-                                  <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3 }}>
-                                    Shopper Note: {item.workerNote}
-                                  </div>
-                                )}
-                                {item.rejectionReason && (
-                                  <div style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: 700, marginTop: 4, background: '#FEF2F2', padding: '4px 8px', borderRadius: 6 }}>
-                                    Rejected Reason: &ldquo;{item.rejectionReason}&rdquo;
-                                    {item.rejectedAt && ` (${new Date(item.rejectedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })})`}
-                                  </div>
-                                )}
-                                {item.paymentNudgeAt && !isPaid && (
-                                  <div style={{ fontSize: 11.5, color: '#9A3412', fontWeight: 800, marginTop: 4, background: '#FFEDD5', padding: '4px 8px', borderRadius: 6 }}>
-                                    🔔 URGENT: Shopper asked admin to check payment at {new Date(item.paymentNudgeAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
-                                  </div>
-                                )}
-                                {item.billImage && (
-                                  <div style={{ marginTop: 6 }}>
-                                    <a
-                                      href={item.billImage}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', textDecoration: 'underline' }}
-                                    >
-                                      📄 View Attached Store Bill ↗
-                                    </a>
-                                  </div>
-                                )}
                               </div>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                                 <span
                                   className="pill"
                                   style={{
-                                    background: item.status === 'purchased' ? '#DCFCE7' : isCustApproved ? '#DBEAFE' : item.status === 'options_ready' ? '#FEF3C7' : '#F1F5F9',
-                                    color: item.status === 'purchased' ? '#166534' : isCustApproved ? '#1E40AF' : item.status === 'options_ready' ? '#92400E' : '#475569',
+                                    background: item.status === 'purchased' ? '#DCFCE7' : isCustApproved ? '#DBEAFE' : item.status === 'options_ready' ? '#FEF3C7' : item.status === 'needs_options' ? '#FEE2E2' : '#F1F5F9',
+                                    color: item.status === 'purchased' ? '#166534' : isCustApproved ? '#1E40AF' : item.status === 'options_ready' ? '#92400E' : item.status === 'needs_options' ? '#B91C1C' : '#475569',
                                     fontSize: 11,
                                     fontWeight: 700,
                                   }}
@@ -2299,7 +2453,9 @@ export default function AdminCockpit() {
                                       ? 'Customer Approved'
                                       : item.status === 'options_ready'
                                         ? 'Options Sent'
-                                        : 'Sourcing'}
+                                        : item.status === 'needs_options'
+                                          ? 'Rejected · Resourcing'
+                                          : 'Sourcing'}
                                 </span>
                                 <span
                                   className="pill"
@@ -2310,9 +2466,83 @@ export default function AdminCockpit() {
                                     fontWeight: 700,
                                   }}
                                 >
-                                  {isPaid ? 'Store Paid' : qrDue ? 'Store QR Payment Due' : 'Awaiting Store QR'}
+                                  {isPaid
+                                    ? `Paid · ₹${(item.shopPaymentAmount || resolvedItemPrice || item.estMin || 0).toLocaleString('en-IN')}`
+                                    : qrDue
+                                      ? 'Unpaid · QR Ready'
+                                      : 'Not Paid Yet'}
                                 </span>
                               </div>
+                            </div>
+
+                            {/* 2. Worker Options Sent vs Customer Accepted Option */}
+                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed #DCE7F5' }}>
+                              <div style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.03em', marginBottom: 8 }}>
+                                Options Sent by Shopper &amp; Customer Selection ({(item.options || []).length})
+                              </div>
+
+                              {(item.options || []).length > 0 ? (
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8 }}>
+                                  {(item.options || []).map((opt) => {
+                                    const isAcc = opt.status === 'approved';
+                                    const isRej = opt.status === 'rejected';
+                                    const thumb = opt.image || (Array.isArray(opt.images) ? opt.images[0] : '');
+                                    return (
+                                      <div
+                                        key={opt.id}
+                                        style={{
+                                          display: 'flex',
+                                          gap: 10,
+                                          padding: '8px',
+                                          borderRadius: 10,
+                                          background: isAcc ? '#F0FDF4' : isRej ? '#FEF2F2' : '#FFFFFF',
+                                          border: `1.5px solid ${isAcc ? '#16A34A' : isRej ? '#FCA5A5' : '#E2E8F0'}`,
+                                        }}
+                                      >
+                                        {thumb && (
+                                          <img
+                                            src={thumb}
+                                            alt={opt.description || 'Shopper option'}
+                                            onClick={() => setZoomImg(thumb)}
+                                            style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, cursor: 'zoom-in', flexShrink: 0, border: '1px solid #CBD5E1' }}
+                                          />
+                                        )}
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                                            <span style={{ fontSize: 13, fontWeight: 800, color: '#092B55' }}>
+                                              ₹{(opt.price || 0).toLocaleString('en-IN')}
+                                            </span>
+                                            <span
+                                              style={{
+                                                fontSize: 10,
+                                                fontWeight: 800,
+                                                padding: '2px 6px',
+                                                borderRadius: 999,
+                                                background: isAcc ? '#DCFCE7' : isRej ? '#FEE2E2' : '#EFF6FF',
+                                                color: isAcc ? '#166534' : isRej ? '#B91C1C' : '#1D4ED8',
+                                              }}
+                                            >
+                                              {isAcc ? '✓ Accepted' : isRej ? '✕ Rejected' : opt.status === 'not_chosen' ? 'Not Chosen' : 'Pending'}
+                                            </span>
+                                          </div>
+                                          <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2, lineHeight: 1.35, wordBreak: 'break-word' }}>
+                                            {opt.colorName ? `${opt.colorName} · ` : ''}{opt.description}
+                                          </div>
+                                          {item.qty > 1 && (
+                                            <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
+                                              Total (x{item.qty}): ₹{((opt.price || 0) * item.qty).toLocaleString('en-IN')}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                                  Shopper has not uploaded in-store options to the customer yet.
+                                </div>
+                              )}
                             </div>
 
                             {/* Store Merchant Counter QR (shown when uploaded, pending, or paid) */}
@@ -2515,7 +2745,7 @@ export default function AdminCockpit() {
             inset: 0,
             background: 'rgba(0,0,0,0.5)',
             backdropFilter: 'blur(3px)',
-            zIndex: 10000,
+            zIndex: 10050,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2570,7 +2800,7 @@ export default function AdminCockpit() {
             inset: 0,
             background: 'rgba(0,0,0,0.6)',
             backdropFilter: 'blur(3px)',
-            zIndex: 10000,
+            zIndex: 10050,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2580,7 +2810,7 @@ export default function AdminCockpit() {
           <div
             style={{
               width: '100%',
-              maxWidth: 620,
+              maxWidth: 660,
               maxHeight: '90vh',
               overflowY: 'auto',
               background: '#fff',
@@ -2591,18 +2821,39 @@ export default function AdminCockpit() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
-                <h3 style={{ fontSize: 19, color: '#092B55', margin: 0 }}>KYC Document Inspection</h3>
-                <div style={{ fontSize: 12, color: '#4C6180' }}>
-                  {kycModalWorker.name} &bull; {kycModalWorker.phone}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <h3 style={{ fontSize: 19, color: '#092B55', margin: 0 }}>KYC Document Inspection</h3>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      textTransform: 'uppercase',
+                      background: kycModalWorker.kycStatus === 'verified' ? '#DCFCE7' : kycModalWorker.kycStatus === 'rejected' ? '#FEE2E2' : '#FEF3C7',
+                      color: kycModalWorker.kycStatus === 'verified' ? '#166534' : kycModalWorker.kycStatus === 'rejected' ? '#B91C1C' : '#92400E',
+                    }}
+                  >
+                    {kycModalWorker.kycStatus}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
+                  {kycModalWorker.name} &bull; {kycModalWorker.phone} {kycModalWorker.altPhone ? `· Alt: ${kycModalWorker.altPhone}` : ''}
                 </div>
               </div>
-              <button onClick={() => setKycModalWorker(null)} style={{ background: '#E3ECF7', border: 'none', borderRadius: '50%', width: 30, height: 30, cursor: 'pointer' }}>
+              <button type="button" onClick={() => setKycModalWorker(null)} style={{ background: '#E3ECF7', border: 'none', borderRadius: '50%', width: 30, height: 30, cursor: 'pointer' }}>
                 &times;
               </button>
             </div>
 
+            {kycModalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', padding: '10px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, marginBottom: 14 }}>
+                {kycModalError}
+              </div>
+            )}
+
             {/* Document Details Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
               <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Aadhaar Card</div>
                 <div style={{ fontWeight: 700, color: '#092B55', fontSize: 13, marginBottom: 6 }}>
@@ -2646,7 +2897,46 @@ export default function AdminCockpit() {
                   <div style={{ fontSize: 11, color: '#94A3B8' }}>No PAN Photo</div>
                 )}
               </div>
+
+              <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Driving License</div>
+                <div style={{ fontWeight: 700, color: '#092B55', fontSize: 13, marginBottom: 6 }}>
+                  {kycModalWorker.drivingLicenseNumber || 'Not entered'}
+                </div>
+                {kycModalWorker.drivingLicenseDoc ? (
+                  <img
+                    src={kycModalWorker.drivingLicenseDoc}
+                    alt="Driving License"
+                    onClick={() => setZoomImg(kycModalWorker.drivingLicenseDoc || null)}
+                    style={{ width: '100%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                  />
+                ) : (
+                  <div style={{ fontSize: 11, color: '#94A3B8' }}>No DL Photo</div>
+                )}
+              </div>
+
+              <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Live Selfie</div>
+                <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>Face Verification</div>
+                {kycModalWorker.selfie ? (
+                  <img
+                    src={kycModalWorker.selfie}
+                    alt="Shopper Selfie"
+                    onClick={() => setZoomImg(kycModalWorker.selfie || null)}
+                    style={{ width: '100%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                  />
+                ) : (
+                  <div style={{ fontSize: 11, color: '#94A3B8' }}>No Selfie Photo</div>
+                )}
+              </div>
             </div>
+
+            {(kycModalWorker.currentAddress || kycModalWorker.permanentAddress) && (
+              <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', marginBottom: 14, fontSize: 12, color: '#334155', lineHeight: 1.5 }}>
+                {kycModalWorker.currentAddress && <div><b>Current Address:</b> {kycModalWorker.currentAddress}</div>}
+                {kycModalWorker.permanentAddress && <div><b>Permanent Address:</b> {kycModalWorker.permanentAddress}</div>}
+              </div>
+            )}
 
             {/* Payout UPI QR & Bank Summary inside KYC Modal */}
             {(kycModalWorker.payoutUpi || kycModalWorker.bankAccountNumber) && (
@@ -2690,6 +2980,8 @@ export default function AdminCockpit() {
             {/* Decision Buttons */}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button
+                type="button"
+                disabled={kycSubmitting}
                 onClick={() => handleKycDecision(kycModalWorker.id, 'reject')}
                 style={{
                   background: '#FEE2E2',
@@ -2699,12 +2991,15 @@ export default function AdminCockpit() {
                   borderRadius: 8,
                   fontSize: 12.5,
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: kycSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: kycSubmitting ? 0.65 : 1,
                 }}
               >
-                Reject Documents
+                {kycSubmitting ? 'Updating...' : 'Reject Documents'}
               </button>
               <button
+                type="button"
+                disabled={kycSubmitting}
                 onClick={() => handleKycDecision(kycModalWorker.id, 'approve')}
                 style={{
                   background: '#2F7D4A',
@@ -2714,10 +3009,11 @@ export default function AdminCockpit() {
                   borderRadius: 8,
                   fontSize: 12.5,
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: kycSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: kycSubmitting ? 0.65 : 1,
                 }}
               >
-                Approve KYC &amp; Activate
+                {kycSubmitting ? 'Activating...' : 'Approve KYC & Activate'}
               </button>
             </div>
           </div>
@@ -2734,7 +3030,7 @@ export default function AdminCockpit() {
             inset: 0,
             background: 'rgba(0,0,0,0.6)',
             backdropFilter: 'blur(3px)',
-            zIndex: 10000,
+            zIndex: 10050,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2747,19 +3043,25 @@ export default function AdminCockpit() {
               Transfer wages to {payoutModalWorker.name} ({payoutModalWorker.phone})
             </p>
 
+            {payoutModalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', padding: '10px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, marginBottom: 14 }}>
+                {payoutModalError}
+              </div>
+            )}
+
             <div style={{ background: '#F0FDF4', padding: '16px', borderRadius: 12, border: '1px solid #BBF7D0', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               {payoutModalWorker.payoutUpi && (
                 <UpiQrCode
                   upiId={payoutModalWorker.payoutUpi}
                   payeeName={payoutModalWorker.name}
-                  amount={payoutModalWorker.walletBalance}
+                  amount={Number(payoutAmount) || payoutModalWorker.walletBalance}
                   note="Visasra Shopper Payout"
                   size={132}
                   onZoom={setZoomImg}
                 />
               )}
               <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Amount to Disburse</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Wallet Balance Due</div>
                 <div style={{ fontSize: 24, fontWeight: 800, color: '#15803D' }}>
                   ₹{payoutModalWorker.walletBalance.toLocaleString('en-IN')}
                 </div>
@@ -2772,6 +3074,21 @@ export default function AdminCockpit() {
                   )}
                 </div>
               </div>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#092B55', marginBottom: 4 }}>
+                Payout Amount (₹)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={payoutModalWorker.walletBalance}
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                placeholder={String(payoutModalWorker.walletBalance)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid #CBDBEE', fontSize: 13, fontWeight: 700 }}
+              />
             </div>
 
             <div style={{ marginBottom: 20 }}>
@@ -2789,10 +3106,11 @@ export default function AdminCockpit() {
             </div>
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button onClick={() => setPayoutModalWorker(null)} className="btn o" style={{ fontSize: 12.5 }}>
+              <button type="button" onClick={() => setPayoutModalWorker(null)} className="btn o" style={{ fontSize: 12.5 }}>
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSettlePayout}
                 disabled={payoutSubmitting}
                 className="btn"
@@ -2814,7 +3132,7 @@ export default function AdminCockpit() {
             position: 'fixed',
             inset: 0,
             background: 'rgba(0,0,0,0.85)',
-            zIndex: 99999,
+            zIndex: 100200,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
