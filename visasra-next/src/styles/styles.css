@@ -153,7 +153,7 @@ img {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* ================= Desktop sidebar ================= */
@@ -396,7 +396,7 @@ body.in-flow .topbar {
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .screen.active {
@@ -2998,7 +2998,8 @@ body.in-flow .topbar {
 
   html,
   body {
-    height: 100%;
+    min-height: 100%;
+    height: auto;
   }
 
   body {
@@ -3019,6 +3020,7 @@ body.in-flow .topbar {
     background: #0B1528 !important;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     z-index: 20;
+    overflow-y: auto;
   }
 
   #app {
@@ -3491,7 +3493,8 @@ body.in-flow .topbar {
 
 /* ===== Categories page: leaves flourish in the top-right corner ===== */
 .screen[data-screen="categories"] {
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .cat-corner-leaves {
@@ -7611,7 +7614,8 @@ html.logged-out body {
   padding: 0 !important;
   box-sizing: border-box !important;
   position: relative !important;
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
 }
 
 .cat-tier1-wrap {
@@ -11367,6 +11371,20 @@ html.logged-out body {
     margin-left: 76px !important;
     width: calc(100% - 76px) !important;
     max-width: none !important;
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+  }
+
+  .screens,
+  .screens-cat-root,
+  .screen[data-screen="categories"],
+  .screen[data-screen="categories"].screen-categories-root,
+  .cat-tier1-wrap {
+    height: auto !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
   }
 
   .screen:not(.screen-categories-root):not(.screen-orders-root):not(.screen-profile-root) {
@@ -12028,7 +12046,8 @@ html.logged-out body {
   padding: 0 !important;
   margin: 0 !important;
   position: relative !important;
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
 }
 
 .screen.screen-categories-root,
@@ -12150,6 +12169,7 @@ html.logged-out body {
     margin-bottom: -55px !important;
     padding-bottom: 0 !important;
     line-height: 0 !important;
+    overflow: hidden !important;
   }
 
   .cat-tier1-wrap .cat-leaves-decor img,

@@ -3,6 +3,14 @@ import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { getUserFromRequest } from '@/lib/session';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+};
+
 interface IncomingCartItem {
   id?: string;
   productId?: string;
@@ -62,7 +70,10 @@ export async function GET(req: Request) {
   try {
     const user = await getUserFromRequest(req);
     if (!user) {
-      return NextResponse.json({ success: true, items: [] });
+      return NextResponse.json(
+        { error: 'Authentication required', unauthenticated: true },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
     }
 
     const cart = await prisma.cart.upsert({
@@ -77,7 +88,7 @@ export async function GET(req: Request) {
     });
 
     const items = cart.items.map(formatCartItem);
-    return NextResponse.json({ success: true, items, cartId: cart.id });
+    return NextResponse.json({ success: true, items, cartId: cart.id }, { headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch cart';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -102,8 +113,56 @@ export async function POST(req: Request) {
       include: { items: true },
     });
 
-    // 1. Merge an array of guest items into the user's DB cart upon login in parallel
-    if (action === 'merge' && Array.isArray(items)) {
+    // 1. Reconcile missing local items into DB without duplicating existing quantities (action: 'sync')
+    if (action === 'sync' && Array.isArray(items)) {
+      const ops = [];
+      for (const raw of items as IncomingCartItem[]) {
+        if (!raw.name) continue;
+        const existing = cart.items.find(
+          (i) =>
+            (raw.id && i.id === raw.id) ||
+            (raw.productId && i.productId === raw.productId) ||
+            (i.name.toLowerCase() === raw.name.toLowerCase() && i.sourceType === (raw.sourceType || 'catalog'))
+        );
+
+        if (existing) {
+          const desiredQty = Math.max(existing.qty, raw.qty || 1);
+          if (desiredQty !== existing.qty || (raw.notes && raw.notes.trim() && raw.notes.trim() !== (existing.notes || ''))) {
+            ops.push(
+              prisma.cartItem.update({
+                where: { id: existing.id },
+                data: {
+                  qty: desiredQty,
+                  notes: raw.notes?.trim() || existing.notes,
+                },
+              })
+            );
+          }
+        } else {
+          ops.push(
+            prisma.cartItem.create({
+              data: {
+                cartId: cart.id,
+                productId: raw.productId || null,
+                name: raw.name.trim(),
+                qty: Math.max(1, raw.qty || 1),
+                priceMin: Number(raw.priceMin) || 0,
+                priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
+                image: raw.image || null,
+                images: raw.images && raw.images.length > 0 ? (raw.images as unknown as object) : undefined,
+                notes: raw.notes?.trim() || null,
+                sourceType: raw.sourceType || 'catalog',
+                sourceUrl: raw.sourceUrl?.trim() || null,
+                categoryName: raw.categoryName?.trim() || null,
+              },
+            })
+          );
+        }
+      }
+      if (ops.length > 0) {
+        await Promise.all(ops);
+      }
+    } else if (action === 'merge' && Array.isArray(items)) {
       const ops = [];
       for (const raw of items as IncomingCartItem[]) {
         if (!raw.name) continue;
@@ -196,7 +255,7 @@ export async function POST(req: Request) {
     });
 
     const formatted = itemsList.map(formatCartItem);
-    return NextResponse.json({ success: true, items: formatted });
+    return NextResponse.json({ success: true, items: formatted }, { headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update cart';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -262,7 +321,7 @@ export async function PUT(req: Request) {
     });
 
     const formatted = itemsList.map(formatCartItem);
-    return NextResponse.json({ success: true, items: formatted });
+    return NextResponse.json({ success: true, items: formatted }, { headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to modify cart item';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -312,7 +371,7 @@ export async function DELETE(req: Request) {
     });
 
     const formatted = itemsList.map(formatCartItem);
-    return NextResponse.json({ success: true, items: formatted });
+    return NextResponse.json({ success: true, items: formatted }, { headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to delete from cart';
     return NextResponse.json({ error: message }, { status: 500 });
