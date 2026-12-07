@@ -740,13 +740,21 @@ export default function WorkerApp() {
   const phaseOf = (session: LiveSession): 'open' | 'booked' | 'shopping' | 'handover' | 'done' | 'missed' | 'taken' => {
     if (!session.workerId) return isLate(session.slotKey) ? 'missed' : 'open';
     if (session.workerId !== worker?.id) return 'taken';
+    const sessionItems = session.order?.items || [];
+    const hasPurchasedItem = sessionItems.some((it) => it.status === 'purchased' || Boolean(it.collectedAt));
     if (session.handoverCompletedAt || session.stage === 'packed' || session.status === 'completed') return 'done';
-    if (session.stage === 'purchased' || session.stage === 'heading_to_dark_store') return 'handover';
+    if (
+      (session.stage === 'purchased' || session.stage === 'heading_to_dark_store') &&
+      hasPurchasedItem
+    ) {
+      return 'handover';
+    }
     if (
       Boolean(session.onlineStartedAt) ||
       session.status === 'live' ||
       session.stage === 'shopping' ||
-      session.stage === 'heading_to_store'
+      session.stage === 'heading_to_store' ||
+      session.stage === 'heading_to_dark_store'
     ) {
       return 'shopping';
     }

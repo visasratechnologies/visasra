@@ -212,6 +212,7 @@ export async function POST(req: Request) {
       replacedItemId,
       handoverOtp,
     } = body;
+    const rawHandoverOtp = handoverOtp ?? body.otp;
 
     const effectiveWorkerId = authWorker?.workerId || workerId;
     if (!effectiveWorkerId) {
@@ -524,6 +525,17 @@ export async function POST(req: Request) {
     // 4. Legacy start_trip / arrive fallback
     if (action === 'start_trip' || action === 'arrive' || (action === 'update_stage' && stage)) {
       const nextStage = action === 'start_trip' ? 'shopping' : action === 'arrive' ? 'shopping' : stage;
+      if (['purchased', 'heading_to_dark_store', 'packed'].includes(String(nextStage))) {
+        const items = session.order?.items || [];
+        const hasPending = items.some((i) => i.status === 'waiting' || i.status === 'options_ready' || i.status === 'approved');
+        const hasPurchased = items.some((i) => i.status === 'purchased' || Boolean(i.collectedAt));
+        if (hasPending || !hasPurchased) {
+          return NextResponse.json(
+            { error: 'Complete customer approval, store payment, and item collection before finishing shopping.' },
+            { status: 400 }
+          );
+        }
+      }
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
         data: {
@@ -727,8 +739,50 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Item collected and ready for dark store' });
     }
 
+    // Helper: Ensure at least 1 item is purchased and NO active items are unapproved/unbought
+    const assertReadyForHandover = () => {
+      const items = session.order?.items || [];
+      const awaitingSourcingOrCustomer = items.filter(
+        (i) => i.status === 'waiting' || i.status === 'options_ready'
+      );
+      if (awaitingSourcingOrCustomer.length > 0) {
+        return `Cannot finish shopping yet: ${awaitingSourcingOrCustomer.length} item(s) still await options or customer acceptance.`;
+      }
+      const awaitingPaymentOrCollection = items.filter((i) => i.status === 'approved');
+      if (awaitingPaymentOrCollection.length > 0) {
+        return `Cannot finish shopping yet: confirm Admin payment and collect all ${awaitingPaymentOrCollection.length} approved item(s) first.`;
+      }
+      const purchasedItems = items.filter((i) => i.status === 'purchased' || Boolean(i.collectedAt));
+      if (purchasedItems.length === 0) {
+        return 'Cannot complete or head to dark store with 0 purchased items.';
+      }
+      return null;
+    };
+
+    if (action === 'return_to_shopping') {
+      await prisma.liveSession.update({
+        where: { slotKey: decodedKey },
+        data: {
+          stage: 'shopping',
+          status: 'live',
+          handoverRequestedAt: null,
+        },
+      });
+      if (session.orderId) {
+        await prisma.order.update({
+          where: { id: session.orderId },
+          data: { trackingStage: 'shopping', status: 'shopping' },
+        });
+      }
+      broadcastLiveEvent(decodedKey, 'stage_changed', { stage: 'shopping' });
+    }
+
     // 10. Head to dark store (Screen 12: stops in-store GPS sharing while window runs until handover)
     if (action === 'head_to_dark_store') {
+      const guardErr = assertReadyForHandover();
+      if (guardErr) {
+        return NextResponse.json({ error: guardErr }, { status: 400 });
+      }
       const otpCode = session.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
@@ -752,6 +806,10 @@ export async function POST(req: Request) {
 
     // 10b. Request 4-digit handover code from Admin (Screen 13)
     if (action === 'request_handover_code') {
+      const guardErr = assertReadyForHandover();
+      if (guardErr) {
+        return NextResponse.json({ error: guardErr }, { status: 400 });
+      }
       const otpCode = session.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
@@ -765,7 +823,11 @@ export async function POST(req: Request) {
 
     // 11. Confirm Handover OTP & Complete Slot (Screen 13 -> Screen 14)
     if (action === 'finish') {
-      const cleanOtp = typeof handoverOtp === 'string' ? handoverOtp.trim() : '';
+      const guardErr = assertReadyForHandover();
+      if (guardErr) {
+        return NextResponse.json({ error: guardErr }, { status: 400 });
+      }
+      const cleanOtp = typeof rawHandoverOtp === 'string' ? rawHandoverOtp.trim() : '';
       const expectedOtp = session.handoverOtp;
       const isValidOtp = expectedOtp ? cleanOtp === expectedOtp : /^\d{4}$/.test(cleanOtp);
 

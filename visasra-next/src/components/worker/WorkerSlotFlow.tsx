@@ -144,10 +144,14 @@ export default function WorkerSlotFlow({
   const slotTier = (session.slotTier || session.order?.slotTier || 'local').toLowerCase();
   const isPremium = slotTier === 'premium';
   const items = useMemo(() => session.order?.items || [], [session.order?.items]);
+  const hasPurchasedInSession = useMemo(
+    () => items.some((i) => i.status === 'purchased' || Boolean(i.collectedAt)),
+    [items]
+  );
 
   const computeDefaultSubScreen = (): SlotSubScreen => {
     if (initialSubScreen) return initialSubScreen;
-    if (phase === 'handover') return 'handover';
+    if (phase === 'handover' && hasPurchasedInSession) return 'handover';
     if (isLive && !isCompleted) return 'live';
     return 'detail';
   };
@@ -292,6 +296,24 @@ export default function WorkerSlotFlow({
     () => acceptedItems.filter((i) => Boolean(i.collectedAt) || i.status === 'purchased').length,
     [acceptedItems]
   );
+  const notStartedItems = useMemo(
+    () => items.filter((i) => i.status === 'waiting'),
+    [items]
+  );
+  const uncollectedApprovedItems = useMemo(
+    () => acceptedItems.filter((i) => i.status !== 'purchased' && !i.collectedAt),
+    [acceptedItems]
+  );
+  const allItemsResolvedForFinish =
+    collectedCount > 0 &&
+    notStartedItems.length === 0 &&
+    waitingItems.length === 0 &&
+    uncollectedApprovedItems.length === 0;
+  const allCollectedPaid =
+    collectedCount > 0 &&
+    uncollectedApprovedItems.length === 0 &&
+    acceptedItems.every((i) => i.shopPaymentStatus === 'paid');
+  const canHeadToDarkStore = allItemsResolvedForFinish && allCollectedPaid;
 
   const goBack = () => {
     if (subScreen === 'detail') {
@@ -2209,7 +2231,7 @@ export default function WorkerSlotFlow({
                     width: 20,
                     height: 20,
                     borderRadius: 6,
-                    background: waitingItems.length === 0 ? '#2E7D32' : '#EDF0F5',
+                    background: allItemsResolvedForFinish ? '#2E7D32' : '#EDF0F5',
                     color: '#FFFFFF',
                     display: 'grid',
                     placeItems: 'center',
@@ -2218,9 +2240,9 @@ export default function WorkerSlotFlow({
                     flex: 'none',
                   }}
                 >
-                  {waitingItems.length === 0 ? '✓' : ''}
+                  {allItemsResolvedForFinish ? '✓' : ''}
                 </div>
-                <span>Every item is bought or rejected</span>
+                <span>Every item is sourced, accepted, and collected</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, padding: '6px 0' }}>
                 <div
@@ -2228,7 +2250,7 @@ export default function WorkerSlotFlow({
                     width: 20,
                     height: 20,
                     borderRadius: 6,
-                    background: collectedCount === acceptedItems.length && acceptedItems.length > 0 ? '#2E7D32' : '#EDF0F5',
+                    background: allCollectedPaid ? '#2E7D32' : '#EDF0F5',
                     color: '#FFFFFF',
                     display: 'grid',
                     placeItems: 'center',
@@ -2237,7 +2259,7 @@ export default function WorkerSlotFlow({
                     flex: 'none',
                   }}
                 >
-                  {collectedCount === acceptedItems.length && acceptedItems.length > 0 ? '✓' : ''}
+                  {allCollectedPaid ? '✓' : ''}
                 </div>
                 <span>Admin has paid the shop for each item you collected</span>
               </div>
@@ -2269,6 +2291,34 @@ export default function WorkerSlotFlow({
               </div>
             </div>
 
+            {!canHeadToDarkStore && (
+              <div
+                style={{
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  fontSize: 12.5,
+                  color: '#991B1B',
+                  lineHeight: 1.45,
+                }}
+              >
+                <b>Cannot complete or head to dark store yet.</b>{' '}
+                {notStartedItems.length > 0
+                  ? `${notStartedItems.length} item(s) still need photos/options sent to the customer. `
+                  : ''}
+                {waitingItems.length > 0
+                  ? `${waitingItems.length} item(s) are still awaiting customer acceptance. `
+                  : ''}
+                {uncollectedApprovedItems.length > 0
+                  ? `${uncollectedApprovedItems.length} approved item(s) still need Store QR payment and collection. `
+                  : ''}
+                {collectedCount === 0
+                  ? 'You must get customer approval, confirm Admin payment, and buy at least 1 item first.'
+                  : ''}
+              </div>
+            )}
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
               <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#1B5E20' }} className="tnum">
@@ -2278,9 +2328,9 @@ export default function WorkerSlotFlow({
               </div>
               <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#0C4DA2' }} className="tnum">
-                  {waitingItems.length}
+                  {waitingItems.length + notStartedItems.length}
                 </div>
-                <div style={{ fontSize: 11, color: '#5B6578' }}>Waiting</div>
+                <div style={{ fontSize: 11, color: '#5B6578' }}>Pending</div>
               </div>
               <div className="w2-card" style={{ padding: 12, textAlign: 'center', borderRadius: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#B71C1C' }} className="tnum">
@@ -2352,7 +2402,23 @@ export default function WorkerSlotFlow({
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
                 1 · Hand over these items
               </div>
-              {acceptedItems.map((item, idx) => (
+              {collectedCount === 0 ? (
+                <div style={{ fontSize: 12.5, color: '#B91C1C', lineHeight: 1.5 }}>
+                  No purchased or collected items yet. Return to live shopping until the customer approves and Admin clears payment for the item(s).
+                  <button
+                    type="button"
+                    className="w2-btn w2-btn-primary"
+                    style={{ marginTop: 10, padding: 11, fontSize: 13 }}
+                    onClick={async () => {
+                      await onExecAction({ action: 'return_to_shopping', slotKey: session.slotKey });
+                      await onRefresh();
+                      setSubScreen('live');
+                    }}
+                  >
+                    Back to live shopping
+                  </button>
+                </div>
+              ) : acceptedItems.map((item, idx) => (
                 <div
                   key={item.id}
                   onClick={() => !item.billImage && handleTriggerBillUpload(item.id)}
@@ -2414,6 +2480,7 @@ export default function WorkerSlotFlow({
               <button
                 type="button"
                 className="w2-btn w2-btn-primary"
+                disabled={busy || !canHeadToDarkStore}
                 style={{ borderRadius: 12, padding: 12, fontSize: 14 }}
                 onClick={async () => {
                   const res = await onExecAction({
@@ -2697,8 +2764,12 @@ export default function WorkerSlotFlow({
           <button
             type="button"
             className="w2-btn w2-btn-primary"
-            disabled={busy}
+            disabled={busy || !canHeadToDarkStore}
             onClick={async () => {
+              if (!canHeadToDarkStore) {
+                showToast('Purchase & collect all customer-approved items first');
+                return;
+              }
               setBusy(true);
               try {
                 const res = await onExecAction({
@@ -2715,7 +2786,7 @@ export default function WorkerSlotFlow({
               }
             }}
           >
-            Head to dark store
+            {canHeadToDarkStore ? 'Head to dark store' : 'Complete shopping & payment first'}
           </button>
           <button
             type="button"
@@ -2732,16 +2803,17 @@ export default function WorkerSlotFlow({
         <div className="w2-sticky-bar">
           <button
             type="button"
-            className={`w2-btn ${pinDigits.join('').length === 4 ? 'w2-btn-green' : ''}`}
-            disabled={busy || pinDigits.join('').length !== 4}
+            className={`w2-btn ${pinDigits.join('').length === 4 && canHeadToDarkStore ? 'w2-btn-green' : ''}`}
+            disabled={busy || !canHeadToDarkStore || pinDigits.join('').length !== 4}
             onClick={async () => {
               const otp = pinDigits.join('');
-              if (otp.length !== 4) return;
+              if (otp.length !== 4 || !canHeadToDarkStore) return;
               setBusy(true);
               try {
                 const res = await onExecAction({
                   action: 'finish',
                   slotKey: session.slotKey,
+                  handoverOtp: otp,
                   otp,
                 });
                 if (res) {
