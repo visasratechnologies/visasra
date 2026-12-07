@@ -377,6 +377,7 @@ export default function AdminCockpit() {
     if (!isSilent) setLoading(true);
     try {
       const res = await fetch('/api/admin/data', {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -396,9 +397,13 @@ export default function AdminCockpit() {
   };
 
   useEffect(() => {
-    if (adminUser) {
-      fetchAdminData();
-    }
+    if (!adminUser) return;
+    fetchAdminData();
+    const iv = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchAdminData(true);
+    }, 10000);
+    return () => clearInterval(iv);
   }, [adminUser]);
 
   // Auth Handlers
@@ -1234,7 +1239,9 @@ export default function AdminCockpit() {
                 <tbody>
                   {filteredOrders.map((o) => {
                     const isUnassigned = !o.liveSession?.workerId;
-                    const hasPendingShopPayment = o.items?.some((it) => isShopQrPending(it.shopPaymentStatus));
+                    const pendingQrItems = (o.items || []).filter((it) => isShopQrPending(it.shopPaymentStatus));
+                    const paidQrItems = (o.items || []).filter((it) => it.shopPaymentStatus === 'paid');
+                    const hasPendingShopPayment = pendingQrItems.length > 0;
                     const isPiiRevealed = revealedCustomerPiiOrderIds[o.id];
 
                     return (
@@ -1358,26 +1365,43 @@ export default function AdminCockpit() {
                         {/* Store Clearance */}
                         <td>
                           {hasPendingShopPayment ? (
-                            <button
-                              onClick={() => setSelectedOrder(o)}
-                              style={{
-                                background: '#F59E0B',
-                                color: '#092B55',
-                                border: 'none',
-                                borderRadius: 6,
-                                padding: '5px 9px',
-                                fontSize: 11,
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}
-                            >
-                              <span>Approve QR</span>
-                            </button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              {pendingQrItems[0]?.shopPaymentQr && (
+                                <img
+                                  src={pendingQrItems[0].shopPaymentQr}
+                                  alt="Store QR"
+                                  onClick={() => setZoomImg(pendingQrItems[0].shopPaymentQr || null)}
+                                  style={{ width: 34, height: 34, objectFit: 'contain', background: '#fff', border: '1px solid #F59E0B', borderRadius: 6, cursor: 'zoom-in', padding: 2 }}
+                                />
+                              )}
+                              <div>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#92400E', marginBottom: 3 }}>
+                                  ₹{pendingQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0), 0).toLocaleString('en-IN')} Due ({pendingQrItems.length})
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedOrder(o)}
+                                  style={{
+                                    background: '#F59E0B',
+                                    color: '#092B55',
+                                    border: 'none',
+                                    borderRadius: 6,
+                                    padding: '4px 8px',
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Pay / Approve QR
+                                </button>
+                              </div>
+                            </div>
+                          ) : paidQrItems.length > 0 ? (
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', background: '#DCFCE7', padding: '3px 8px', borderRadius: 999 }}>
+                              ✓ Paid (₹{paidQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0), 0).toLocaleString('en-IN')})
+                            </span>
                           ) : (
-                            <span style={{ fontSize: 11.5, color: '#8B9CB5' }}>Clear</span>
+                            <span style={{ fontSize: 11.5, color: '#8B9CB5' }}>Awaiting QR</span>
                           )}
                         </td>
 

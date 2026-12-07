@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminFromRequest } from '@/lib/jwt';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   try {
     const adminSession = await getAdminFromRequest(req);
@@ -198,11 +201,18 @@ export async function GET(req: Request) {
       })),
     }));
 
-    return NextResponse.json({
-      success: true,
-      orders: sanitizedOrders,
-      workers: sanitizedWorkers,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        orders: sanitizedOrders,
+        workers: sanitizedWorkers,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch admin data';
     return NextResponse.json({ error: message }, { status: 500 });

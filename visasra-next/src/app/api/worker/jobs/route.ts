@@ -104,18 +104,18 @@ export async function GET(req: Request) {
 
     const worker = rawWorker
       ? {
-          ...rawWorker,
-          walletBalance: Number(rawWorker.walletBalance),
-          aadhaarNumber: rawWorker.aadhaarNumber
-            ? `XXXX-XXXX-${rawWorker.aadhaarNumber.replace(/\D/g, '').slice(-4)}`
-            : null,
-          panNumber: rawWorker.panNumber
-            ? `XXXXX${rawWorker.panNumber.trim().slice(-4)}`
-            : null,
-          bankAccountNumber: rawWorker.bankAccountNumber
-            ? `XXXXXXXX${rawWorker.bankAccountNumber.replace(/\D/g, '').slice(-4)}`
-            : null,
-        }
+        ...rawWorker,
+        walletBalance: Number(rawWorker.walletBalance),
+        aadhaarNumber: rawWorker.aadhaarNumber
+          ? `XXXX-XXXX-${rawWorker.aadhaarNumber.replace(/\D/g, '').slice(-4)}`
+          : null,
+        panNumber: rawWorker.panNumber
+          ? `XXXXX${rawWorker.panNumber.trim().slice(-4)}`
+          : null,
+        bankAccountNumber: rawWorker.bankAccountNumber
+          ? `XXXXXXXX${rawWorker.bankAccountNumber.replace(/\D/g, '').slice(-4)}`
+          : null,
+      }
       : null;
 
     // Sanitize sessions to protect customer private residence & phone while formatting numeric decimals cleanly
@@ -124,9 +124,9 @@ export async function GET(req: Request) {
       const rawAddr = order?.shippingAddress as Record<string, unknown> | null;
       const safeAddr = rawAddr
         ? {
-            city: String(rawAddr.city || 'Overseas Destination'),
-            country: String(rawAddr.country || 'International'),
-          }
+          city: String(rawAddr.city || 'Overseas Destination'),
+          country: String(rawAddr.country || 'International'),
+        }
         : null;
 
       return {
@@ -140,26 +140,26 @@ export async function GET(req: Request) {
         },
         order: order
           ? {
-              ...order,
-              totalAmount: Number(order.totalAmount) || 0,
-              slotTier: order.slotTier || s.slotTier || 'local',
-              shippingAddress: safeAddr,
-              items: order.items.map((it) => ({
-                ...it,
-                estMin: Number(it.estMin) || 0,
-                estMax: Number(it.estMax) || 0,
-                approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
-                shopPaymentAmount: it.shopPaymentAmount ? Number(it.shopPaymentAmount) : undefined,
-                options: it.options.map((opt) => ({
-                  ...opt,
-                  price: Number(opt.price) || 0,
-                  images:
-                    Array.isArray(opt.images) && opt.images.length > 0
-                      ? opt.images
-                      : [opt.image].filter(Boolean),
-                })),
+            ...order,
+            totalAmount: Number(order.totalAmount) || 0,
+            slotTier: order.slotTier || s.slotTier || 'local',
+            shippingAddress: safeAddr,
+            items: order.items.map((it) => ({
+              ...it,
+              estMin: Number(it.estMin) || 0,
+              estMax: Number(it.estMax) || 0,
+              approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
+              shopPaymentAmount: it.shopPaymentAmount ? Number(it.shopPaymentAmount) : undefined,
+              options: it.options.map((opt) => ({
+                ...opt,
+                price: Number(opt.price) || 0,
+                images:
+                  Array.isArray(opt.images) && opt.images.length > 0
+                    ? opt.images
+                    : [opt.image].filter(Boolean),
               })),
-            }
+            })),
+          }
           : null,
       };
     });
@@ -493,9 +493,14 @@ export async function POST(req: Request) {
       });
     }
 
-    // 2b. Toggle live location sharing within active slot
+    // 2b. Toggle live location sharing within active slot (supports both locationSharingEnabled and enabled)
     if (action === 'toggle_slot_location') {
-      const enabled = Boolean(locationSharingEnabled);
+      const enabled =
+        locationSharingEnabled !== undefined
+          ? Boolean(locationSharingEnabled)
+          : body.enabled !== undefined
+            ? Boolean(body.enabled)
+            : true;
       await prisma.liveSession.update({
         where: { slotKey: decodedKey },
         data: { locationSharingEnabled: enabled },
@@ -552,17 +557,30 @@ export async function POST(req: Request) {
       broadcastLiveEvent(decodedKey, 'stage_changed', { stage: nextStage });
     }
 
-    // 5. Upload option photo(s) & colour/price (Unlimited additions; never un-shares already sent items!)
-    if (action === 'upload_option' && itemId && optionData) {
-      const photos: string[] = Array.isArray(optionData.images) && optionData.images.length > 0
-        ? optionData.images.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
-        : [optionData.image || '/images/placeholders/placeholder-item.svg'];
+    // 5. Upload option photo(s) & colour/price (supports nested optionData or top-level fields from WorkerSlotFlow)
+    const effectiveOptionData =
+      optionData ||
+      (body.image || body.images || body.price !== undefined || body.description || body.colorName || body.colorHex
+        ? {
+            image: body.image,
+            images: body.images,
+            colorName: body.colorName,
+            colorHex: body.colorHex,
+            price: body.price,
+            description: body.description,
+          }
+        : null);
 
-      const colorName = typeof optionData.colorName === 'string' && optionData.colorName.trim()
-        ? optionData.colorName.trim()
+    if (action === 'upload_option' && itemId && effectiveOptionData) {
+      const photos: string[] = Array.isArray(effectiveOptionData.images) && effectiveOptionData.images.length > 0
+        ? effectiveOptionData.images.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
+        : [effectiveOptionData.image || '/images/placeholders/placeholder-item.svg'];
+
+      const colorName = typeof effectiveOptionData.colorName === 'string' && effectiveOptionData.colorName.trim()
+        ? effectiveOptionData.colorName.trim()
         : null;
-      const colorHex = typeof optionData.colorHex === 'string' && optionData.colorHex.trim()
-        ? optionData.colorHex.trim()
+      const colorHex = typeof effectiveOptionData.colorHex === 'string' && effectiveOptionData.colorHex.trim()
+        ? effectiveOptionData.colorHex.trim()
         : null;
 
       await prisma.productOption.create({
@@ -572,8 +590,8 @@ export async function POST(req: Request) {
           images: photos,
           colorName,
           colorHex,
-          price: Number(optionData.price) || 1000,
-          description: optionData.description || (colorName ? `${colorName} · Verified in store` : 'Verified in store'),
+          price: Number(effectiveOptionData.price) || 1000,
+          description: effectiveOptionData.description || (colorName ? `${colorName} · Verified in store` : 'Verified in store'),
           status: 'pending',
         },
       });
@@ -588,23 +606,23 @@ export async function POST(req: Request) {
         },
       });
 
-      broadcastLiveEvent(decodedKey, 'option_created', { itemId, option: optionData });
+      broadcastLiveEvent(decodedKey, 'option_created', { itemId, option: effectiveOptionData });
     }
 
     // 5b. Update an existing option (Screen 07 "Edit")
-    if (action === 'update_option' && optionId && optionData) {
-      const photos: string[] = Array.isArray(optionData.images) && optionData.images.length > 0
-        ? optionData.images.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
-        : (optionData.image ? [optionData.image] : []);
+    if (action === 'update_option' && optionId && effectiveOptionData) {
+      const photos: string[] = Array.isArray(effectiveOptionData.images) && effectiveOptionData.images.length > 0
+        ? effectiveOptionData.images.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
+        : (effectiveOptionData.image ? [effectiveOptionData.image] : []);
 
       await prisma.productOption.update({
         where: { id: optionId },
         data: {
           ...(photos.length > 0 ? { image: photos[0], images: photos } : {}),
-          ...(optionData.colorName !== undefined ? { colorName: optionData.colorName || null } : {}),
-          ...(optionData.colorHex !== undefined ? { colorHex: optionData.colorHex || null } : {}),
-          ...(optionData.price !== undefined ? { price: Number(optionData.price) || 0 } : {}),
-          ...(optionData.description !== undefined ? { description: optionData.description } : {}),
+          ...(effectiveOptionData.colorName !== undefined ? { colorName: effectiveOptionData.colorName || null } : {}),
+          ...(effectiveOptionData.colorHex !== undefined ? { colorHex: effectiveOptionData.colorHex || null } : {}),
+          ...(effectiveOptionData.price !== undefined ? { price: Number(effectiveOptionData.price) || 0 } : {}),
+          ...(effectiveOptionData.description !== undefined ? { description: effectiveOptionData.description } : {}),
         },
       });
       broadcastLiveEvent(decodedKey, 'session_refresh', { itemId, optionId });
@@ -640,25 +658,46 @@ export async function POST(req: Request) {
       broadcastLiveEvent(decodedKey, 'option_created', { itemId, status: 'options_ready' });
     }
 
-    // 7b. Add new item OR source replacement item for a rejected product (Screen 06 & Screen 09)
-    if ((action === 'add_item' || action === 'source_replacement') && session.orderId && newItem?.name?.trim()) {
+    // 7b. Add new item OR source replacement item for a rejected product (supports nested newItem or top-level fields)
+    const flatItemName = typeof body.newName === 'string' && body.newName.trim()
+      ? body.newName.trim()
+      : typeof body.name === 'string' && body.name.trim()
+        ? body.name.trim()
+        : '';
+    const effectiveNewItem = newItem?.name?.trim()
+      ? newItem
+      : flatItemName
+        ? {
+            name: flatItemName,
+            qty: body.qty,
+            estMin: body.estMin,
+            estMax: body.estMax,
+            notes: body.notes,
+            image: body.image,
+            category: body.category,
+          }
+        : null;
+    const effectiveReplacedItemId =
+      replacedItemId || (action === 'source_replacement' && itemId ? String(itemId) : null);
+
+    if ((action === 'add_item' || action === 'source_replacement') && session.orderId && effectiveNewItem?.name?.trim()) {
       const createdItem = await prisma.orderItem.create({
         data: {
           orderId: session.orderId,
-          name: String(newItem.name).trim(),
-          category: newItem.category ? String(newItem.category).trim() : 'Market',
-          qty: Number(newItem.qty) || 1,
-          estMin: Number(newItem.estMin) || 500,
-          estMax: Number(newItem.estMax) || Number(newItem.estMin) || 2000,
-          notes: newItem.notes ? String(newItem.notes).trim() : null,
-          image: newItem.image || null,
+          name: String(effectiveNewItem.name).trim(),
+          category: effectiveNewItem.category ? String(effectiveNewItem.category).trim() : 'Market',
+          qty: Number(effectiveNewItem.qty) || 1,
+          estMin: Number(effectiveNewItem.estMin) || 500,
+          estMax: Number(effectiveNewItem.estMax) || Number(effectiveNewItem.estMin) || 2000,
+          notes: effectiveNewItem.notes ? String(effectiveNewItem.notes).trim() : null,
+          image: effectiveNewItem.image || null,
           sourceType: 'market',
           status: 'waiting',
-          replacedItemId: replacedItemId ? String(replacedItemId) : null,
+          replacedItemId: effectiveReplacedItemId ? String(effectiveReplacedItemId) : null,
         },
       });
-      broadcastLiveEvent(decodedKey, 'session_refresh', { addedItemId: createdItem.id, replacedItemId });
-      // Return early with createdItemId so UI can open the new item directly
+      broadcastLiveEvent(decodedKey, 'session_refresh', { addedItemId: createdItem.id, replacedItemId: effectiveReplacedItemId });
+      // Return early with createdItemId + newItem so UI can open the new item directly
       const refreshed = await prisma.liveSession.findUnique({
         where: { slotKey: decodedKey },
         include: {
@@ -666,22 +705,24 @@ export async function POST(req: Request) {
           order: { include: { items: { include: { options: { orderBy: { createdAt: 'asc' } } }, orderBy: { id: 'asc' } } } },
         },
       });
-      return NextResponse.json({ success: true, createdItemId: createdItem.id, session: refreshed });
+      return NextResponse.json({ success: true, createdItemId: createdItem.id, newItem: createdItem, session: refreshed });
     }
 
-    // 8. Upload Shop QR & price to Admin (Screen 10)
-    if (action === 'upload_qr' && itemId && qrData) {
+    // 8. Upload Shop QR & price to Admin (supports nested qrData or top-level qrImage + amount)
+    const effectiveQrImage = qrData?.qr || body.qrImage;
+    const effectiveQrAmount = Number(qrData?.amount ?? body.amount);
+    if (action === 'upload_qr' && itemId && effectiveQrImage) {
       await prisma.orderItem.update({
         where: { id: itemId },
         data: {
           shopPaymentStatus: 'qr_uploaded',
-          shopPaymentQr: qrData.qr,
-          shopPaymentAmount: Number(qrData.amount),
+          shopPaymentQr: String(effectiveQrImage),
+          shopPaymentAmount: Number.isFinite(effectiveQrAmount) && effectiveQrAmount > 0 ? effectiveQrAmount : undefined,
           qrSentAt: new Date(),
           paymentNudgeAt: null,
         },
       });
-      broadcastLiveEvent(decodedKey, 'qr_uploaded', { itemId, amount: qrData.amount });
+      broadcastLiveEvent(decodedKey, 'qr_uploaded', { itemId, amount: effectiveQrAmount });
     }
 
     // 8b. Nudge Admin to check shop QR payment (Screen 11)
