@@ -7720,11 +7720,13 @@ html.logged-out body {
   }
 
   .cat-leaves-decor {
-    max-width: 840px !important;
-    width: 68vw !important;
-    margin-top: 76px !important;
-    margin-bottom: -47px !important;
+    max-width: 960px !important;
+    width: 76vw !important;
+    margin-top: auto !important;
+    padding-top: 48px !important;
+    margin-bottom: 0 !important;
     padding-bottom: 0 !important;
+    overflow: visible !important;
   }
 }
 
@@ -12163,21 +12165,21 @@ html.logged-out body {
 
   .cat-tier1-wrap .cat-leaves-decor,
   .screen-categories-root .cat-leaves-decor {
-    max-width: 840px !important;
-    width: 68vw !important;
-    margin-top: 76px !important;
-    margin-bottom: -55px !important;
+    max-width: 960px !important;
+    width: 76vw !important;
+    margin-top: auto !important;
+    padding-top: 48px !important;
+    margin-bottom: 0 !important;
     padding-bottom: 0 !important;
     line-height: 0 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
   }
 
   .cat-tier1-wrap .cat-leaves-decor img,
   .screen-categories-root .cat-leaves-decor img {
     margin-bottom: 0 !important;
     vertical-align: bottom !important;
-    transform: scale(1.15) translateY(47px) !important;
-    transform-origin: bottom center !important;
+    transform: none !important;
   }
 }
 
