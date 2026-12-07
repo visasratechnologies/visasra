@@ -9,6 +9,7 @@ interface LiveShoppingTabProps {
   liveSessionLoading: boolean;
   user: User;
   onBackToOrders: () => void;
+  onRefreshLive?: () => void;
   onNavigate: (tab: CustomerTab) => void;
   onApproveOption: (itemId: string, optId: string, item: LiveProductItem, opt: LiveOption) => void;
   onRejectOption: (itemId: string, optId: string, reason?: string) => void;
@@ -32,6 +33,7 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   liveSessionLoading,
   user,
   onBackToOrders,
+  onRefreshLive,
   onNavigate,
   onApproveOption,
   onRejectOption,
@@ -66,35 +68,72 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
             LIVE IN-STORE SHOPPER ACTIVE
           </span>
           {(() => {
-            const activeLiveOrders = orders.filter(
-              (o) => o.trackingStage === 'shopping' || o.trackingStage === 'worker_assigned' || o.status === 'shopping'
+            const selectableOrders = orders.filter(
+              (o) => !['delivered', 'cancelled'].includes(o.status) && o.orderType !== 'online'
             );
-            const currentOrder = orders.find((o) => o.slotKey === liveSessionSlot) || activeLiveOrders[0] || orders[0];
+            const sortedOrders = [...selectableOrders].sort((a, b) => {
+              const rank = (o: Order) => {
+                const hasOpts = o.items?.some((it) => (it.options?.length || 0) > 0 || it.status !== 'waiting');
+                const isLiveOrder =
+                  o.liveSession?.status === 'live' ||
+                  o.status === 'shopping' ||
+                  o.trackingStage === 'shopping' ||
+                  Boolean(o.liveSession?.onlineStartedAt);
+                return (hasOpts ? 2 : 0) + (isLiveOrder ? 1 : 0);
+              };
+              return rank(b) - rank(a);
+            });
+            const currentOrder =
+              sortedOrders.find((o) => o.slotKey === liveSessionSlot) || sortedOrders[0] || orders[0];
 
-            if (activeLiveOrders.length > 1) {
-              return (
-                <select
-                  className="inp"
-                  style={{ padding: '6px 12px', fontSize: 12.5, height: 'auto', width: 'auto', background: '#fff', border: '1.2px solid #CBD5E1', borderRadius: 8, fontWeight: 700, color: '#071D3A' }}
-                  value={liveSessionSlot || activeLiveOrders[0]?.slotKey}
-                  onChange={e => setLiveSessionSlot(e.target.value)}
-                >
-                  {activeLiveOrders.map(o => (
-                    <option key={o.slotKey} value={o.slotKey}>{o.orderNumber} ({o.slotLabel || 'Live Shopping'})</option>
-                  ))}
-                </select>
-              );
-            }
-
-            if (currentOrder) {
-              return (
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#071D3A', background: '#FFFFFF', border: '1.2px solid #E2E8F0', padding: '5px 12px', borderRadius: 8 }}>
-                  {currentOrder.orderNumber} · {currentOrder.slotLabel || 'Live Sourcing'}
-                </span>
-              );
-            }
-
-            return null;
+            return (
+              <>
+                {sortedOrders.length > 1 ? (
+                  <select
+                    className="inp"
+                    style={{ padding: '6px 12px', fontSize: 12.5, height: 'auto', width: 'auto', background: '#fff', border: '1.2px solid #CBD5E1', borderRadius: 8, fontWeight: 700, color: '#071D3A' }}
+                    value={liveSessionSlot || sortedOrders[0]?.slotKey || ''}
+                    onChange={(e) => setLiveSessionSlot(e.target.value)}
+                  >
+                    {sortedOrders.map((o) => {
+                      const isLiveTag =
+                        o.liveSession?.status === 'live' ||
+                        o.status === 'shopping' ||
+                        o.trackingStage === 'shopping' ||
+                        Boolean(o.items?.some((it) => (it.options?.length || 0) > 0));
+                      return (
+                        <option key={o.slotKey} value={o.slotKey}>
+                          {isLiveTag ? '🟢 ' : ''}
+                          {o.orderNumber} ({o.slotLabel || 'Live Shopping'})
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : currentOrder ? (
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#071D3A', background: '#FFFFFF', border: '1.2px solid #E2E8F0', padding: '5px 12px', borderRadius: 8 }}>
+                    {currentOrder.orderNumber} · {currentOrder.slotLabel || 'Live Sourcing'}
+                  </span>
+                ) : null}
+                {onRefreshLive && (
+                  <button
+                    type="button"
+                    onClick={onRefreshLive}
+                    style={{
+                      background: '#FFFFFF',
+                      border: '1.2px solid #CBD5E1',
+                      borderRadius: 8,
+                      padding: '5px 10px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: '#0B4F9C',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ↻ Refresh
+                  </button>
+                )}
+              </>
+            );
           })()}
         </div>
       </div>

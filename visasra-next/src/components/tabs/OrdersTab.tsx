@@ -104,7 +104,20 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   // Determine stage index for the 4-milestone stepper (Booked = 1, Assigned = 2, Shopping = 3, Shipped = 4)
   const getStageIndex = (order: Order) => {
     if (order.status === 'delivered' || order.status === 'shipped') return 4;
-    if (order.trackingStage === 'shopping' || order.status === 'shopping') return 3;
+    const sessionStage = order.liveSession?.stage || '';
+    if (
+      order.trackingStage === 'shopping' ||
+      order.trackingStage === 'purchased' ||
+      order.trackingStage === 'packed' ||
+      order.status === 'shopping' ||
+      order.status === 'purchased' ||
+      order.status === 'packed' ||
+      Boolean(order.liveSession?.onlineStartedAt) ||
+      ['shopping', 'heading_to_store', 'purchased', 'heading_to_dark_store', 'packed'].includes(sessionStage) ||
+      order.items?.some((it) => (it.options && it.options.length > 0) || ['options_ready', 'approved', 'purchased'].includes(it.status))
+    ) {
+      return 3;
+    }
     if (order.trackingStage === 'worker_assigned' || order.liveSession?.worker) return 2;
     return 1;
   };
@@ -348,10 +361,20 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               const total = `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`;
               const isComp = isCompletedOrder(o);
               const isInProg = isInProgressOrder(o);
+              const hasPendingApproval = Boolean(o.items?.some((it) => it.status === 'options_ready' || (it.options && it.options.length > 0 && it.status === 'waiting')));
+              const isActivelyShopping =
+                o.status === 'shopping' ||
+                o.trackingStage === 'shopping' ||
+                Boolean(o.liveSession?.onlineStartedAt) ||
+                ['shopping', 'heading_to_store'].includes(o.liveSession?.stage || '');
               const statusLine = isComp
                 ? (o.status === 'delivered' ? 'Delivered' : 'Dispatched with Tracking')
+                : hasPendingApproval
+                ? 'Options ready · Review & Approve'
+                : isActivelyShopping
+                ? 'Shopping in store now'
                 : isInProg
-                ? (o.status === 'shopping' || o.trackingStage === 'shopping' ? 'Shopping in store now' : 'Shopper assigned')
+                ? 'Shopper assigned'
                 : `Slot confirmed · ${timing}`;
 
               return (

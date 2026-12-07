@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma';
 import { getUserFromRequest, createSession } from '@/lib/session';
 import { getAdminFromRequest } from '@/lib/jwt';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -35,7 +38,14 @@ export async function GET(req: Request) {
         },
         orderBy: { createdAt: 'desc' },
       });
-      return NextResponse.json({ success: true, orders });
+      return NextResponse.json(
+      { success: true, orders },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
     }
 
     // Customer requests MUST be authenticated (via session token, header, or query)
@@ -103,7 +113,14 @@ export async function GET(req: Request) {
       take: 50,
     });
 
-    return NextResponse.json({ success: true, orders });
+    return NextResponse.json(
+      { success: true, orders },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch orders';
     return NextResponse.json({ error: message }, { status: 500 });

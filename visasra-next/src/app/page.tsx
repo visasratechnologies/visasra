@@ -273,6 +273,9 @@ interface Order {
     id: string;
     status: string;
     stage: string;
+    slotDurationHours?: number;
+    onlineStartedAt?: string | null;
+    windowEndsAt?: string | null;
     storeName?: string;
     storeAddress?: string;
     storeLat?: number;
@@ -324,6 +327,7 @@ export default function CustomerApp() {
 
   const isCartInitializedRef = useRef(false);
   const lastOrdersFetchRef = useRef<number>(0);
+  const manualLiveSlotSelectedRef = useRef(false);
 
   // Helper to determine storage key scoped to user or guest
   const getCartStorageKey = (targetUserId?: string | null) => {
@@ -1143,9 +1147,46 @@ export default function CustomerApp() {
     showToast('Message sent to ground shopper');
   };
 
+  const pickBestLiveSlot = (orderList: Order[]): string | null => {
+    const candidates = orderList.filter(
+      (o) => o && o.slotKey && !['delivered', 'cancelled'].includes(o.status) && o.orderType !== 'online'
+    );
+    if (candidates.length === 0) return orderList[0]?.slotKey || null;
+
+    const scoreOrder = (o: Order): number => {
+      let score = 0;
+      const stage = o.liveSession?.stage || '';
+      const hasOptions = Boolean(
+        o.items?.some(
+          (it) =>
+            (it.options && it.options.length > 0) ||
+            ['options_ready', 'approved', 'needs_options', 'purchased'].includes(it.status)
+        )
+      );
+      if (hasOptions) score += 100;
+      if (
+        o.liveSession?.status === 'live' ||
+        Boolean(o.liveSession?.onlineStartedAt) ||
+        o.status === 'shopping' ||
+        o.trackingStage === 'shopping' ||
+        ['shopping', 'heading_to_store'].includes(stage)
+      ) {
+        score += 50;
+      }
+      if (o.trackingStage === 'worker_assigned' || Boolean(o.liveSession?.worker)) score += 10;
+      return score;
+    };
+
+    const sorted = [...candidates].sort((a, b) => scoreOrder(b) - scoreOrder(a));
+    return sorted[0]?.slotKey || null;
+  };
+
   const fetchLiveSession = async (slotKey: string) => {
     try {
-      const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`);
+      const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       if (res.ok) {
         const data = await res.json();
         setLiveSessionData(data);
@@ -1157,7 +1198,9 @@ export default function CustomerApp() {
 
   const fetchTracking = async (slotKey: string) => {
     try {
-      const res = await fetch(`/api/tracking/${encodeURIComponent(slotKey)}`);
+      const res = await fetch(`/api/tracking/${encodeURIComponent(slotKey)}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         setTrackingData(data);
@@ -1235,6 +1278,16 @@ export default function CustomerApp() {
     setTrackOrderSlot(slotKey);
   };
 
+  // Auto-select the active live/sourcing order when opening or refreshing /live-shopping
+  useEffect(() => {
+    if (activeTab !== 'live-shopping' || orders.length === 0) return;
+    const existsInOrders = Boolean(liveSessionSlot && orders.some((o) => o.slotKey === liveSessionSlot));
+    const bestSlot = pickBestLiveSlot(orders);
+    if (!existsInOrders || (!manualLiveSlotSelectedRef.current && bestSlot && bestSlot !== liveSessionSlot)) {
+      if (bestSlot) setLiveSessionSlot(bestSlot);
+    }
+  }, [activeTab, orders, liveSessionSlot]);
+
   useEffect(() => {
     if (!liveSessionSlot) {
       setLiveSessionData(null);
@@ -1247,6 +1300,12 @@ export default function CustomerApp() {
     let es: EventSource | null = null;
     let fallbackInterval: NodeJS.Timeout | null = null;
 
+    const syncLiveNow = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      fetchLiveSession(liveSessionSlot);
+      if (isLoggedIn) loadData(user, true);
+    };
+
     try {
       es = new EventSource(`/api/live/${encodeURIComponent(liveSessionSlot)}/events`);
 
@@ -1254,13 +1313,13 @@ export default function CustomerApp() {
         try {
           const parsed = JSON.parse(event.data);
           if (parsed.type === 'option_created') {
-            fetchLiveSession(liveSessionSlot);
+            syncLiveNow();
             chime.playLiveOptionChime();
           } else if (parsed.type === 'qr_cleared') {
-            fetchLiveSession(liveSessionSlot);
+            syncLiveNow();
             chime.playPaymentClearedChime();
           } else if (['stage_changed', 'location_updated', 'option_decision', 'session_refresh'].includes(parsed.type)) {
-            fetchLiveSession(liveSessionSlot);
+            syncLiveNow();
           }
         } catch {
           // Keep-alive or non-JSON message
@@ -1274,10 +1333,7 @@ export default function CustomerApp() {
           es = null;
         }
         if (!fallbackInterval) {
-          fallbackInterval = setInterval(() => {
-            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-            fetchLiveSession(liveSessionSlot);
-          }, 5000);
+          fallbackInterval = setInterval(syncLiveNow, 4000);
         }
       };
 
@@ -1286,18 +1342,12 @@ export default function CustomerApp() {
           clearInterval(fallbackInterval);
           fallbackInterval = null;
         }
-        // Lightweight safety sync while live modal is actively open on serverless hosts
-        fallbackInterval = setInterval(() => {
-          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-          fetchLiveSession(liveSessionSlot);
-        }, 10000);
+        // Fast cross-lambda sync while live view is open on serverless deployments
+        fallbackInterval = setInterval(syncLiveNow, 4000);
       };
     } catch {
       // EventSource not supported in environment: passive fallback
-      fallbackInterval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-        fetchLiveSession(liveSessionSlot);
-      }, 5000);
+      fallbackInterval = setInterval(syncLiveNow, 4000);
     }
 
     return () => {
@@ -1879,7 +1929,7 @@ export default function CustomerApp() {
         }
         lastOrdersFetchRef.current = now;
         const q = activeUser.email ? `?email=${encodeURIComponent(activeUser.email)}` : `?userId=${encodeURIComponent(activeUser.id)}`;
-        const ordRes = await fetch(`/api/orders${q}`, { headers: getAuthHeaders() });
+        const ordRes = await fetch(`/api/orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
         const ordData = await ordRes.json();
         if (Array.isArray(ordData.orders)) {
           setOrders(ordData.orders);
@@ -1908,9 +1958,9 @@ export default function CustomerApp() {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       loadData(user, true);
-    }, 20000);
+    }, activeTab === 'orders' || activeTab === 'live-shopping' ? 5000 : 20000);
     return () => clearInterval(interval);
-  }, [isLoggedIn, user?.email, user?.id]);
+  }, [isLoggedIn, user?.email, user?.id, activeTab]);
 
   // Live Search Filters
   const filteredSearchCategories = searchQuery.trim()
@@ -2669,9 +2719,13 @@ export default function CustomerApp() {
         <button
           className={`nav-btn ${activeTab === 'live-shopping' ? 'active' : ''}`}
           onClick={() => {
-            if (!liveSessionSlot && orders.length > 0) {
-              setLiveSessionSlot(orders[0].slotKey);
+            const bestSlot = pickBestLiveSlot(orders);
+            if (!manualLiveSlotSelectedRef.current && bestSlot) {
+              setLiveSessionSlot(bestSlot);
+            } else if (!liveSessionSlot && bestSlot) {
+              setLiveSessionSlot(bestSlot);
             }
+            loadData(user, true);
             navigateToTab('live-shopping');
           }}
         >
@@ -2749,6 +2803,7 @@ export default function CustomerApp() {
               onSelectCategory={(cat) => handleSelectCategory(cat)}
               onAddToCart={addToCart}
               onLiveSession={(slotKey) => {
+                manualLiveSlotSelectedRef.current = true;
                 setLiveSessionSlot(slotKey);
                 navigateToTab('live-shopping');
               }}
@@ -4436,11 +4491,18 @@ export default function CustomerApp() {
             <LiveShoppingTab
               orders={orders}
               liveSessionSlot={liveSessionSlot}
-              setLiveSessionSlot={setLiveSessionSlot}
+              setLiveSessionSlot={(slot) => {
+                manualLiveSlotSelectedRef.current = true;
+                setLiveSessionSlot(slot);
+              }}
               liveSessionData={liveSessionData}
               liveSessionLoading={liveSessionLoading}
               user={user}
               onBackToOrders={handleGoBack}
+              onRefreshLive={() => {
+                if (liveSessionSlot) fetchLiveSession(liveSessionSlot);
+                loadData(user, true);
+              }}
               onNavigate={(tab) => {
                 navigateToTab(tab);
                 if (tab === 'orders') loadData(user);
@@ -4584,6 +4646,7 @@ export default function CustomerApp() {
         onClose={() => setTrackOrderSlot(null)}
         onJoinLiveShopping={(slotKey) => {
           setTrackOrderSlot(null);
+          manualLiveSlotSelectedRef.current = true;
           setLiveSessionSlot(slotKey);
           navigateToTab('live-shopping');
         }}
@@ -4595,6 +4658,7 @@ export default function CustomerApp() {
         onClose={() => setOrderPlacedSuccess(null)}
         onNavigate={(tab) => navigateToTab(tab)}
         onJoinLiveShopping={(slotKey) => {
+          manualLiveSlotSelectedRef.current = true;
           setLiveSessionSlot(slotKey);
           navigateToTab('live-shopping');
         }}
