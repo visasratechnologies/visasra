@@ -325,6 +325,9 @@ export default function CustomerApp() {
   const [user, setUser] = useState<User>({ id: '', name: '', email: '', phone: '', walletBalance: 0 });
   const [cart, setCart] = useState<CartItem[]>([]);
 
+  const cartRef = useRef<CartItem[]>([]);
+  const cartRevisionRef = useRef<number>(0);
+  const cartSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const isCartInitializedRef = useRef(false);
   const lastOrdersFetchRef = useRef<number>(0);
   const manualLiveSlotSelectedRef = useRef(false);
@@ -362,29 +365,46 @@ export default function CustomerApp() {
     } catch { }
   };
 
-  // Persist a local cart mutation to PostgreSQL and clear dirty state only on confirmation
-  const persistCartToServer = async (
-    method: 'POST' | 'PUT',
-    payload: Record<string, unknown>,
+  // Apply a local cart mutation synchronously and serialize authoritative replacement to PostgreSQL
+  const commitCartChange = (
+    updater: (current: CartItem[]) => CartItem[],
     targetUser?: Partial<User> | null
   ) => {
     const u = targetUser ?? user;
+    const nextCart = updater(cartRef.current);
+    const rev = ++cartRevisionRef.current;
+
+    cartRef.current = nextCart;
+    setCart(nextCart);
+    markCartDirty(u?.id);
+    persistCartLocally(nextCart, u?.id);
+
     if (!isLoggedIn || !(u?.id || u?.email)) return;
-    try {
-      const res = await fetch('/api/cart', {
-        method,
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
-        body: JSON.stringify({ ...payload, userId: u.id, email: u.email }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.success && Array.isArray(data.items)) {
-        setCart(data.items);
-        persistCartLocally(data.items, u.id);
-        clearCartDirty(u.id);
-      }
-    } catch { }
+
+    const snapshot = nextCart;
+    cartSyncChainRef.current = cartSyncChainRef.current.then(async () => {
+      try {
+        const res = await fetch('/api/cart', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
+          body: JSON.stringify({
+            action: 'replace',
+            items: snapshot,
+            userId: u.id,
+            email: u.email,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success && Array.isArray(data.items) && cartRevisionRef.current === rev) {
+          cartRef.current = data.items;
+          setCart(data.items);
+          persistCartLocally(data.items, u.id);
+          clearCartDirty(u.id);
+        }
+      } catch { }
+    });
   };
 
   // Load saved session, active tab & cart on mount (runs strictly client-side post-hydration)
@@ -436,6 +456,7 @@ export default function CustomerApp() {
       if (savedCart) {
         const parsedCart = JSON.parse(savedCart);
         if (Array.isArray(parsedCart) && parsedCart.length > 0) {
+          cartRef.current = parsedCart;
           setCart(parsedCart);
         }
       }
@@ -481,6 +502,7 @@ export default function CustomerApp() {
 
   // Live Auto-Save cart to localStorage (protected against initial mount wipe)
   useEffect(() => {
+    cartRef.current = cart;
     if (!mounted) return;
     if (!isCartInitializedRef.current) {
       isCartInitializedRef.current = true;
@@ -576,6 +598,8 @@ export default function CustomerApp() {
       walletBalance: 0,
     });
     setOrders([]);
+    cartRevisionRef.current++;
+    cartRef.current = [];
     setCart([]);
     setActiveTab('home');
     showToast('Signed out of Visasra');
@@ -1888,126 +1912,134 @@ export default function CustomerApp() {
     } catch { }
   };
 
-  // Synchronize Cart with PostgreSQL Database without wiping unpersisted local items
-  const syncCartWithDatabase = async (activeUser: User) => {
+  // Synchronize Cart with PostgreSQL Database without resurrecting removed items or clobbering unsynced edits
+  const syncCartWithDatabase = (activeUser: User) => {
     if (!activeUser || (!activeUser.id && !activeUser.email)) return;
-    try {
-      // Read any locally stored user cart + dirty flag before fetching from DB
-      let localUserItems: CartItem[] = [];
-      let hasDirtyLocalCart = false;
-      try {
-        const savedLocal = localStorage.getItem(getCartStorageKey(activeUser.id));
-        if (savedLocal) {
-          const parsedLocal = JSON.parse(savedLocal);
-          if (Array.isArray(parsedLocal)) localUserItems = parsedLocal;
-        }
-        hasDirtyLocalCart = Boolean(localStorage.getItem(getCartDirtyKey(activeUser.id)));
-      } catch { }
 
-      // 1. If guest had items in their guest cart before logging in, merge them once
-      const guestKey = 'visasra_customer_cart_guest';
-      const guestSaved = localStorage.getItem(guestKey);
-      if (guestSaved) {
+    cartSyncChainRef.current = cartSyncChainRef.current.then(async () => {
+      const startRev = cartRevisionRef.current;
+      try {
+        // 1. If guest had items in their guest cart before logging in, merge them once
+        const guestKey = 'visasra_customer_cart_guest';
+        const guestSaved = localStorage.getItem(guestKey);
+        if (guestSaved) {
+          try {
+            const guestItems = JSON.parse(guestSaved);
+            if (Array.isArray(guestItems) && guestItems.length > 0) {
+              const mergeRes = await fetch('/api/cart', {
+                method: 'POST',
+                cache: 'no-store',
+                headers: { 'Content-Type': 'application/json', ...getAuthHeaders(activeUser) },
+                body: JSON.stringify({
+                  action: 'merge',
+                  items: guestItems,
+                }),
+              });
+              if (mergeRes.ok) {
+                const mergeData = await mergeRes.json();
+                if (mergeData.success && Array.isArray(mergeData.items)) {
+                  localStorage.removeItem(guestKey);
+                  localStorage.removeItem('visasra_customer_cart_dirty_guest');
+                  if (cartRevisionRef.current === startRev) {
+                    cartRef.current = mergeData.items;
+                    setCart(mergeData.items);
+                    persistCartLocally(mergeData.items, activeUser.id);
+                    clearCartDirty(activeUser.id);
+                  }
+                  return;
+                }
+              }
+            }
+          } catch { }
+        }
+
+        // Read local user cart + dirty flag (even [] is authoritative when dirty after removing the last item)
+        let localUserItems: CartItem[] = [];
+        let hasDirtyLocalCart = false;
         try {
-          const guestItems = JSON.parse(guestSaved);
-          if (Array.isArray(guestItems) && guestItems.length > 0) {
-            const mergeRes = await fetch('/api/cart', {
+          const savedLocal = localStorage.getItem(getCartStorageKey(activeUser.id));
+          if (savedLocal) {
+            const parsedLocal = JSON.parse(savedLocal);
+            if (Array.isArray(parsedLocal)) localUserItems = parsedLocal;
+          }
+          hasDirtyLocalCart = Boolean(localStorage.getItem(getCartDirtyKey(activeUser.id)));
+        } catch { }
+
+        if (cartRevisionRef.current !== startRev) return;
+
+        // 2. If there are unpersisted local changes (adds, edits, or removals), replace DB with local snapshot
+        if (hasDirtyLocalCart) {
+          try {
+            const replaceRes = await fetch('/api/cart', {
               method: 'POST',
               cache: 'no-store',
               headers: { 'Content-Type': 'application/json', ...getAuthHeaders(activeUser) },
               body: JSON.stringify({
-                action: 'merge',
-                items: guestItems,
+                action: 'replace',
+                items: localUserItems,
               }),
             });
-            if (mergeRes.ok) {
-              const mergeData = await mergeRes.json();
-              if (mergeData.success && Array.isArray(mergeData.items)) {
-                localStorage.removeItem(guestKey);
-                localStorage.removeItem('visasra_customer_cart_dirty_guest');
-                setCart(mergeData.items);
-                persistCartLocally(mergeData.items, activeUser.id);
+            if (replaceRes.ok) {
+              const replaceData = await replaceRes.json();
+              if (replaceData.success && Array.isArray(replaceData.items) && cartRevisionRef.current === startRev) {
+                cartRef.current = replaceData.items;
+                setCart(replaceData.items);
+                persistCartLocally(replaceData.items, activeUser.id);
                 clearCartDirty(activeUser.id);
-                return;
               }
             }
-          }
-        } catch { }
-      }
+          } catch { }
+          return;
+        }
 
-      // 2. Fetch authoritative cart directly from database (never use cached response)
-      const res = await fetch('/api/cart', { cache: 'no-store', headers: getAuthHeaders(activeUser) });
-      if (!res.ok) {
-        // Preserve local cart intact when unauthenticated (401) or temporarily unreachable
-        return;
-      }
-      const data = await res.json();
-      const dbItems: CartItem[] = Array.isArray(data.items) ? data.items : [];
+        // 3. Fetch authoritative cart directly from database
+        const res = await fetch('/api/cart', { cache: 'no-store', headers: getAuthHeaders(activeUser) });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cartRevisionRef.current !== startRev) return;
+        const dbItems: CartItem[] = Array.isArray(data.items) ? data.items : [];
 
-      // 3. Reconcile unsynced local additions instead of overwriting them with an empty/stale DB snapshot
-      if (localUserItems.length > 0 && (hasDirtyLocalCart || dbItems.length === 0)) {
-        try {
-          const reconcileRes = await fetch('/api/cart', {
+        // If DB is empty while clean local storage has items (e.g., offline addition), persist them cleanly
+        if (dbItems.length === 0 && localUserItems.length > 0) {
+          const backfillRes = await fetch('/api/cart', {
             method: 'POST',
             cache: 'no-store',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders(activeUser) },
             body: JSON.stringify({
-              action: 'sync',
+              action: 'replace',
               items: localUserItems,
             }),
           });
-          if (reconcileRes.ok) {
-            const reconcileData = await reconcileRes.json();
-            if (reconcileData.success && Array.isArray(reconcileData.items)) {
-              setCart(reconcileData.items);
-              persistCartLocally(reconcileData.items, activeUser.id);
+          if (backfillRes.ok) {
+            const backfillData = await backfillRes.json();
+            if (backfillData.success && Array.isArray(backfillData.items) && cartRevisionRef.current === startRev) {
+              cartRef.current = backfillData.items;
+              setCart(backfillData.items);
+              persistCartLocally(backfillData.items, activeUser.id);
               clearCartDirty(activeUser.id);
-              return;
             }
           }
-        } catch { }
-        // Reconcile failed — preserve local cart so user does not lose items
-        return;
-      }
+          return;
+        }
 
-      // Authoritatively update in-memory cart and user-scoped storage
-      setCart(dbItems);
-      persistCartLocally(dbItems, activeUser.id);
-      clearCartDirty(activeUser.id);
-    } catch (err) {
-      console.error('Failed to sync cart with database:', err);
-    }
+        cartRef.current = dbItems;
+        setCart(dbItems);
+        persistCartLocally(dbItems, activeUser.id);
+        clearCartDirty(activeUser.id);
+      } catch (err) {
+        console.error('Failed to sync cart with database:', err);
+      }
+    });
   };
 
-  // Remove an item from the cart & sync with PostgreSQL
-  const handleRemoveCartItem = async (itemId: string) => {
-    markCartDirty(user?.id);
-    // Optimistically filter item out by id, productId, or name
-    setCart(prev => {
-      const updated = prev.filter(i => i.id !== itemId && i.productId !== itemId && i.name.toLowerCase() !== itemId.toLowerCase());
-      persistCartLocally(updated, user?.id);
-      return updated;
+  // Remove an item from the cart & sync atomically with PostgreSQL
+  const handleRemoveCartItem = (itemId: string) => {
+    commitCartChange(prev => {
+      const hasExactId = prev.some(i => i.id === itemId);
+      return hasExactId
+        ? prev.filter(i => i.id !== itemId)
+        : prev.filter(i => i.productId !== itemId && i.name.toLowerCase() !== itemId.toLowerCase());
     });
-
-    if (isLoggedIn) {
-      try {
-        const res = await fetch(`/api/cart?id=${encodeURIComponent(itemId)}`, {
-          method: 'DELETE',
-          cache: 'no-store',
-          headers: getAuthHeaders(),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.items)) {
-            setCart(data.items);
-            persistCartLocally(data.items, user?.id);
-            clearCartDirty(user?.id);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to remove cart item on server:', err);
-      }
-    }
     showToast('Item removed from basket');
   };
 
@@ -2042,8 +2074,14 @@ export default function CustomerApp() {
     const active = isLoggedIn && (user?.id || user?.email) ? user : null;
     if (active) {
       fetchAddresses(active);
-      loadData(active, true);
       syncCartWithDatabase(active);
+    }
+  }, [isLoggedIn, user?.email, user?.id]);
+
+  useEffect(() => {
+    const active = isLoggedIn && (user?.id || user?.email) ? user : null;
+    if (active) {
+      loadData(active, true);
     } else {
       loadData(null);
       return;
@@ -2225,31 +2263,26 @@ export default function CustomerApp() {
       setAddedFeedbackId(prev => (prev === product.id ? null : prev));
     }, 1600);
 
-    const existing = cart.find(i => i.id === product.id || (i.productId && i.productId === product.id));
-    let itemToSync: CartItem;
-    let newCart: CartItem[];
-    if (existing) {
-      itemToSync = { ...existing, qty: existing.qty + 1 };
-      newCart = cart.map(i => i.id === existing.id ? itemToSync : i);
-    } else {
-      itemToSync = {
-        id: product.id,
-        productId: product.id,
-        name: product.name,
-        qty: 1,
-        priceMin: product.estMin,
-        priceMax: product.estMax,
-        image: product.image,
-        sourceType: 'catalog',
-        categoryName: product.categoryName,
-      };
-      newCart = [...cart, itemToSync];
-    }
-
-    markCartDirty(user?.id);
-    setCart(newCart);
-    persistCartLocally(newCart, user?.id);
-    persistCartToServer('POST', { item: itemToSync });
+    commitCartChange(prev => {
+      const existing = prev.find(i => (i.id === product.id || (i.productId && i.productId === product.id)) && !i.notes);
+      if (existing) {
+        return prev.map(i => i.id === existing.id ? { ...i, qty: i.qty + 1 } : i);
+      }
+      return [
+        ...prev,
+        {
+          id: product.id,
+          productId: product.id,
+          name: product.name,
+          qty: 1,
+          priceMin: product.estMin,
+          priceMax: product.estMax,
+          image: product.image,
+          sourceType: 'catalog',
+          categoryName: product.categoryName,
+        },
+      ];
+    });
 
     showToast(`Added ${product.name} to sourcing basket`);
   };
@@ -2272,11 +2305,7 @@ export default function CustomerApp() {
       sourceType: 'catalog',
       categoryName: prod.categoryName,
     };
-    const newCart = [...cart, newItem];
-    markCartDirty(user?.id);
-    setCart(newCart);
-    persistCartLocally(newCart, user?.id);
-    persistCartToServer('POST', { item: newItem });
+    commitCartChange(prev => [...prev, newItem]);
     showToast(`Added ${prod.name} to basket`);
     setTimeout(() => {
       setIsAddingBasket(false);
@@ -2317,11 +2346,7 @@ export default function CustomerApp() {
       notes: customDesc.trim() || undefined,
       sourceType: 'mind',
     };
-    const newCart = [...cart, newItem];
-    markCartDirty(user?.id);
-    setCart(newCart);
-    persistCartLocally(newCart, user?.id);
-    persistCartToServer('POST', { item: newItem });
+    commitCartChange(prev => [...prev, newItem]);
     showToast(`Added "${customTitle}" to sourcing basket`);
     setCustomTitle('');
     setCustomDesc('');
@@ -2359,11 +2384,7 @@ export default function CustomerApp() {
       sourceType: 'online',
       sourceUrl: onlineUrl.trim(),
     };
-    const newCart = [...cart, newItem];
-    markCartDirty(user?.id);
-    setCart(newCart);
-    persistCartLocally(newCart, user?.id);
-    persistCartToServer('POST', { item: newItem });
+    commitCartChange(prev => [...prev, newItem]);
     showToast(`Added online product to sourcing basket`);
     setOnlineUrl('');
     setOnlineTitle('');
@@ -2407,11 +2428,8 @@ export default function CustomerApp() {
       images: editImgs.length > 0 ? editImgs : [primaryImg],
     };
 
-    const updatedCart = cart.map(c => c.id === editingCartItem.id ? { ...c, ...updated } : c);
-    markCartDirty(user?.id);
-    setCart(updatedCart);
-    persistCartLocally(updatedCart, user?.id);
-    persistCartToServer('PUT', { id: editingCartItem.id, ...updated });
+    const targetId = editingCartItem.id;
+    commitCartChange(prev => prev.map(c => c.id === targetId ? { ...c, ...updated } : c));
 
     showToast(`Updated "${editTitle || editingCartItem.name}"`);
     setEditingCartItem(null);
@@ -2525,6 +2543,8 @@ export default function CustomerApp() {
           lastOrdersFetchRef.current = Date.now();
 
           // 2. Clear booking wizard state & clear database cart (already cleared atomically on server)
+          cartRevisionRef.current++;
+          cartRef.current = [];
           setCart([]);
           if (user?.id) {
             localStorage.removeItem(`visasra_customer_cart_${user.id}`);
@@ -4650,13 +4670,7 @@ export default function CustomerApp() {
               sourceType: 'catalog',
               categoryName: prod.categoryName,
             };
-            markCartDirty(user?.id);
-            setCart(prev => {
-              const updated = [...prev, newItem];
-              persistCartLocally(updated);
-              return updated;
-            });
-            persistCartToServer('POST', { item: newItem });
+            commitCartChange(prev => [...prev, newItem]);
             showToast(`Added ${prod.name} to cart`);
           }}
           handleFileUpload={handleFileUpload}
@@ -4704,13 +4718,7 @@ export default function CustomerApp() {
         item={editingCartItem}
         onClose={() => setEditingCartItem(null)}
         onSave={(updated) => {
-          markCartDirty(user?.id);
-          setCart(prev => {
-            const next = prev.map(c => c.id === updated.id ? updated : c);
-            persistCartLocally(next);
-            return next;
-          });
-          persistCartToServer('PUT', { ...updated });
+          commitCartChange(prev => prev.map(c => c.id === updated.id ? updated : c));
           showToast(`Saved instructions for "${updated.name}"`);
           setEditingCartItem(null);
         }}

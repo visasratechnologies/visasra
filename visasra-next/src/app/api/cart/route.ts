@@ -26,6 +26,24 @@ interface IncomingCartItem {
   categoryName?: string;
 }
 
+// Helper to format CartItem create/createMany payload consistently
+function buildCartItemData(cartId: string, raw: IncomingCartItem) {
+  return {
+    cartId,
+    productId: raw.productId || null,
+    name: raw.name.trim(),
+    qty: Math.max(1, raw.qty || 1),
+    priceMin: Number(raw.priceMin) || 0,
+    priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
+    image: raw.image || null,
+    images: raw.images && raw.images.length > 0 ? (raw.images as unknown as Prisma.InputJsonValue) : undefined,
+    notes: raw.notes?.trim() || null,
+    sourceType: raw.sourceType || 'catalog',
+    sourceUrl: raw.sourceUrl?.trim() || null,
+    categoryName: raw.categoryName?.trim() || null,
+  };
+}
+
 // Helper to format CartItem for the frontend
 function formatCartItem(it: {
   id: string;
@@ -113,8 +131,20 @@ export async function POST(req: Request) {
       include: { items: true },
     });
 
-    // 1. Reconcile missing local items into DB without duplicating existing quantities (action: 'sync')
-    if (action === 'sync' && Array.isArray(items)) {
+    // 1. Atomically replace the user's cart with the authoritative client list (action: 'replace')
+    if (action === 'replace' && Array.isArray(items)) {
+      const validRows = (items as IncomingCartItem[])
+        .filter((raw) => raw && typeof raw.name === 'string' && raw.name.trim().length > 0)
+        .map((raw) => buildCartItemData(cart.id, raw));
+
+      await prisma.$transaction(async (tx) => {
+        await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+        if (validRows.length > 0) {
+          await tx.cartItem.createMany({ data: validRows });
+        }
+      });
+    } else if (action === 'sync' && Array.isArray(items)) {
+      // 2. Reconcile missing local items into DB without duplicating existing quantities (action: 'sync')
       const ops = [];
       for (const raw of items as IncomingCartItem[]) {
         if (!raw.name) continue;
@@ -141,20 +171,7 @@ export async function POST(req: Request) {
         } else {
           ops.push(
             prisma.cartItem.create({
-              data: {
-                cartId: cart.id,
-                productId: raw.productId || null,
-                name: raw.name.trim(),
-                qty: Math.max(1, raw.qty || 1),
-                priceMin: Number(raw.priceMin) || 0,
-                priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
-                image: raw.image || null,
-                images: raw.images && raw.images.length > 0 ? (raw.images as unknown as object) : undefined,
-                notes: raw.notes?.trim() || null,
-                sourceType: raw.sourceType || 'catalog',
-                sourceUrl: raw.sourceUrl?.trim() || null,
-                categoryName: raw.categoryName?.trim() || null,
-              },
+              data: buildCartItemData(cart.id, raw),
             })
           );
         }
@@ -187,20 +204,7 @@ export async function POST(req: Request) {
         } else {
           ops.push(
             prisma.cartItem.create({
-              data: {
-                cartId: cart.id,
-                productId: raw.productId || null,
-                name: raw.name.trim(),
-                qty: Math.max(1, raw.qty || 1),
-                priceMin: Number(raw.priceMin) || 0,
-                priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
-                image: raw.image || null,
-                images: raw.images && raw.images.length > 0 ? (raw.images as unknown as object) : undefined,
-                notes: raw.notes?.trim() || null,
-                sourceType: raw.sourceType || 'catalog',
-                sourceUrl: raw.sourceUrl?.trim() || null,
-                categoryName: raw.categoryName?.trim() || null,
-              },
+              data: buildCartItemData(cart.id, raw),
             })
           );
         }
@@ -209,7 +213,7 @@ export async function POST(req: Request) {
         await Promise.all(ops);
       }
     } else if (item && typeof item === 'object') {
-      // 2. Add single item
+      // 3. Add single item
       const raw = item as IncomingCartItem;
       if (!raw.name) {
         return NextResponse.json({ error: 'Item name is required' }, { status: 400 });
@@ -230,20 +234,7 @@ export async function POST(req: Request) {
         });
       } else {
         await prisma.cartItem.create({
-          data: {
-            cartId: cart.id,
-            productId: raw.productId || null,
-            name: raw.name.trim(),
-            qty: Math.max(1, raw.qty || 1),
-            priceMin: Number(raw.priceMin) || 0,
-            priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
-            image: raw.image || null,
-            images: raw.images && raw.images.length > 0 ? (raw.images as unknown as object) : undefined,
-            notes: raw.notes?.trim() || null,
-            sourceType: raw.sourceType || 'catalog',
-            sourceUrl: raw.sourceUrl?.trim() || null,
-            categoryName: raw.categoryName?.trim() || null,
-          },
+          data: buildCartItemData(cart.id, raw),
         });
       }
     }
