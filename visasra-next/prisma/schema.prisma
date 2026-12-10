@@ -9,26 +9,34 @@ datasource db {
 }
 
 model User {
-  id             String              @id @default(uuid())
-  name           String
-  email          String              @unique
-  password       String
-  phone          String?
-  location       String?
-  avatar         String?
-  walletBalance  Decimal             @default(0.00) @db.Decimal(12, 2)
-  lastLoginAt    DateTime?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  orders         Order[]
-  transactions   WalletTransaction[]
-  liveSessions   LiveSession[]
-  addresses      UserAddress[]
-  reviews        WorkerReview[]
-  cart           Cart?
-  sessions       UserSession[]
+  id                      String              @id @default(uuid())
+  name                    String
+  email                   String              @unique
+  password                String
+  phone                   String?
+  location                String?
+  avatar                  String?
+  walletBalance           Decimal             @default(0.00) @db.Decimal(12, 2)
+  referralCode            String?             @unique
+  referredByUserId        String?
+  referredByUser          User?               @relation("UserReferrals", fields: [referredByUserId], references: [id], onDelete: SetNull)
+  referrals               User[]              @relation("UserReferrals")
+  referralCodeUsed        String?
+  referralPromptCompleted Boolean             @default(false)
+  referredAt              DateTime?
+  lastLoginAt             DateTime?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+  orders                  Order[]
+  transactions            WalletTransaction[]
+  liveSessions            LiveSession[]
+  addresses               UserAddress[]
+  reviews                 WorkerReview[]
+  cart                    Cart?
+  sessions                UserSession[]
 
   @@index([phone])
+  @@index([referredByUserId])
 }
 
 model OtpVerification {

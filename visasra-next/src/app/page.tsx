@@ -16,6 +16,7 @@ import { AddressesTab } from '@/components/tabs/AddressesTab';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
 import { OrderPlacedModal } from '@/components/modals/OrderPlacedModal';
 import { InsufficientBalanceModal } from '@/components/modals/InsufficientBalanceModal';
+import { ReferralPromptScreen } from '@/components/modals/ReferralPromptScreen';
 import OrderTrackingModal from '@/components/modals/OrderTrackingModal';
 import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
@@ -137,6 +138,11 @@ interface User {
   location?: string;
   avatar?: string;
   walletBalance: number;
+  referralCode?: string | null;
+  referredByUserId?: string | null;
+  referralCodeUsed?: string | null;
+  referralPromptCompleted?: boolean;
+  ordersCount?: number;
   lastLoginAt?: string | Date;
 }
 
@@ -301,6 +307,9 @@ export default function CustomerApp() {
   const [mounted, setMounted] = useState<boolean>(false);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState(false);
+  const [pendingReferralCode, setPendingReferralCode] = useState<string>('');
+  const [referralCheckReady, setReferralCheckReady] = useState<boolean>(false);
+  const [manualReferralPromptOpen, setManualReferralPromptOpen] = useState<boolean>(false);
 
   const getCustomerToken = () => {
     try {
@@ -461,10 +470,28 @@ export default function CustomerApp() {
         }
       }
 
-      // 3. Restore active tab from URL path, query params, or localStorage
+      // 3. Restore active tab & referral invite code from URL path, query params, cookie, or localStorage
       const path = typeof window !== 'undefined' ? window.location.pathname.replace(/^\//, '').toLowerCase() : '';
       const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const tabParam = urlParams?.get('tab');
+
+      // Capture referral invite code from ?ref=, cookie, or saved localStorage
+      try {
+        const refParam = urlParams?.get('ref');
+        const cookieMatch = typeof document !== 'undefined' ? document.cookie.match(/visasra_ref=([^;]+)/) : null;
+        const rawRef = refParam || (cookieMatch ? decodeURIComponent(cookieMatch[1]) : '') || localStorage.getItem('visasra_pending_ref') || '';
+        const cleanRef = rawRef.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+        if (cleanRef) {
+          localStorage.setItem('visasra_pending_ref', cleanRef);
+          setPendingReferralCode(cleanRef);
+        }
+        if (refParam && typeof window !== 'undefined') {
+          urlParams?.delete('ref');
+          const nextSearch = urlParams?.toString();
+          const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      } catch { }
 
       const pathToTab: Record<string, string> = {
         'book-slot': 'bookslot',
@@ -572,6 +599,8 @@ export default function CustomerApp() {
       if (token) localStorage.setItem('visasra_token', token);
     } catch { }
     showToast(`Welcome back, ${normalizedUser.name || 'Customer'}!`);
+    setReferralCheckReady(true);
+    setManualReferralPromptOpen(false);
     loadData(normalizedUser, true);
     syncCartWithDatabase(normalizedUser);
     if (typeof window !== 'undefined') {
@@ -601,6 +630,8 @@ export default function CustomerApp() {
     cartRevisionRef.current++;
     cartRef.current = [];
     setCart([]);
+    setReferralCheckReady(false);
+    setManualReferralPromptOpen(false);
     setActiveTab('home');
     showToast('Signed out of Visasra');
   };
@@ -2075,6 +2106,25 @@ export default function CustomerApp() {
     if (active) {
       fetchAddresses(active);
       syncCartWithDatabase(active);
+
+      // Sync fresh referral eligibility & referralCode from PostgreSQL
+      fetch('/api/user/profile', { cache: 'no-store', headers: getAuthHeaders(active) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && d.success && d.user) {
+            setUser((prev) => {
+              const merged = { ...prev, ...d.user, walletBalance: Number(d.user.walletBalance ?? prev.walletBalance) || 0 };
+              try {
+                localStorage.setItem('visasra_customer_session_v1', JSON.stringify(merged));
+              } catch { }
+              return merged;
+            });
+          }
+        })
+        .catch(() => { })
+        .finally(() => {
+          setReferralCheckReady(true);
+        });
     }
   }, [isLoggedIn, user?.email, user?.id]);
 
@@ -2725,6 +2775,54 @@ export default function CustomerApp() {
               <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
           )}
+          <span>{toastMsg}</span>
+        </div>
+      </>
+    );
+  }
+
+  // Logged In: Show one-time post-login Referral Code screen for new signups & 0-order users (with top-right Skip)
+  const shouldShowPostLoginReferral =
+    manualReferralPromptOpen ||
+    (referralCheckReady &&
+      Boolean(user.id) &&
+      user.referralPromptCompleted === false &&
+      !user.referredByUserId &&
+      typeof user.ordersCount === 'number' &&
+      user.ordersCount === 0 &&
+      orders.length === 0);
+
+  if (shouldShowPostLoginReferral) {
+    const isErrorToast = Boolean(toastMsg && /error|failed|incorrect|invalid|not found|cannot|could not|unable|warning/i.test(toastMsg));
+    return (
+      <>
+        <ReferralPromptScreen
+          user={user}
+          initialCode={pendingReferralCode}
+          authHeaders={getAuthHeaders()}
+          showToast={showToast}
+          onComplete={(updatedUser, appliedMessage) => {
+            if (updatedUser) {
+              const merged = { ...user, ...updatedUser, referralPromptCompleted: true };
+              setUser(merged);
+              try {
+                localStorage.setItem('visasra_customer_session_v1', JSON.stringify(merged));
+              } catch { }
+            } else {
+              setUser((prev) => ({ ...prev, referralPromptCompleted: true }));
+            }
+            try {
+              localStorage.removeItem('visasra_pending_ref');
+              document.cookie = 'visasra_ref=; Path=/; Max-Age=0; SameSite=Lax';
+            } catch { }
+            setPendingReferralCode('');
+            setManualReferralPromptOpen(false);
+            if (appliedMessage) {
+              showToast(appliedMessage);
+            }
+          }}
+        />
+        <div id="toast" className={`toast ${toastMsg ? `show on ${isErrorToast ? 'toast-error' : 'toast-success'}` : ''}`}>
           <span>{toastMsg}</span>
         </div>
       </>
@@ -4505,6 +4603,8 @@ export default function CustomerApp() {
               user={user}
               customerPhone={customerPhone}
               savedAddressesCount={savedAddresses.length}
+              authHeaders={getAuthHeaders()}
+              onOpenReferralPrompt={() => setManualReferralPromptOpen(true)}
               onNavigate={(tab) => {
                 navigateToTab(tab);
                 if (tab === 'orders') loadData(user);

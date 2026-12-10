@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAndStoreOtp, verifyStoredOtp } from '@/lib/otp';
 import { createSession } from '@/lib/session';
+import { getClientUserWithReferral } from '@/lib/referral';
 
 export async function POST(req: Request) {
   try {
@@ -50,11 +51,14 @@ export async function POST(req: Request) {
       }
 
       // Record authoritative session in PostgreSQL and update lastLoginAt
-      const session = await createSession(user.id, req);
+      const [session, clientUser] = await Promise.all([
+        createSession(user.id, req),
+        getClientUserWithReferral(user.id),
+      ]);
 
       return NextResponse.json({
         success: true,
-        user: {
+        user: clientUser || {
           id: user.id,
           name: user.name,
           email: user.email,
@@ -110,11 +114,14 @@ export async function POST(req: Request) {
       }
 
       // Record authoritative session in PostgreSQL and update lastLoginAt
-      const session = await createSession(user.id, req);
+      const [session, clientUser] = await Promise.all([
+        createSession(user.id, req),
+        getClientUserWithReferral(user.id),
+      ]);
 
       return NextResponse.json({
         success: true,
-        user: {
+        user: clientUser || {
           id: user.id,
           name: user.name,
           email: user.email,
@@ -162,11 +169,14 @@ export async function POST(req: Request) {
       }
 
       // Record authoritative session in PostgreSQL and update lastLoginAt
-      const session = await createSession(user.id, req);
+      const [session, clientUser] = await Promise.all([
+        createSession(user.id, req),
+        getClientUserWithReferral(user.id),
+      ]);
 
       return NextResponse.json({
         success: true,
-        user: {
+        user: clientUser || {
           id: user.id,
           name: user.name,
           email: user.email,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { getUserFromRequest } from '@/lib/session';
+import { getClientUserWithReferral } from '@/lib/referral';
 
 export async function GET(req: Request) {
   try {
@@ -10,9 +11,10 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Unauthorized or session expired' }, { status: 401 });
     }
 
+    const hydratedUser = await getClientUserWithReferral(user.id);
     return NextResponse.json({
       success: true,
-      user,
+      user: hydratedUser || user,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch user profile';
@@ -105,10 +107,11 @@ export async function PUT(req: Request) {
       },
     });
 
+    const hydratedUser = await getClientUserWithReferral(updated.id);
     return NextResponse.json({
       success: true,
       message: 'Profile updated successfully',
-      user: {
+      user: hydratedUser || {
         ...updated,
         walletBalance: Number(updated.walletBalance) || 0,
       },

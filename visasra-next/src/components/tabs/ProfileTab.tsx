@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User, CustomerTab } from '@/types/customer';
 
 interface ProfileTabProps {
   user: User;
   customerPhone: string;
   savedAddressesCount: number;
+  authHeaders?: Record<string, string>;
+  onOpenReferralPrompt?: () => void;
   onNavigate: (tab: CustomerTab) => void;
   onLogout: () => void;
   onBack: () => void;
@@ -12,10 +14,28 @@ interface ProfileTabProps {
   showToast?: (msg: string) => void;
 }
 
+interface ReferralDashboardState {
+  referralCode: string;
+  invitedCount: number;
+  invitedFriends: Array<{
+    id: string;
+    name: string;
+    joinedAt: string;
+    hasOrdered: boolean;
+  }>;
+  referredBy: {
+    name: string;
+    code: string;
+  } | null;
+  ordersCount: number;
+}
+
 export const ProfileTab: React.FC<ProfileTabProps> = ({
   user,
   customerPhone,
   savedAddressesCount,
+  authHeaders,
+  onOpenReferralPrompt,
   onNavigate,
   onLogout,
   onBack,
@@ -77,6 +97,67 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   };
 
   const [showPolicies, setShowPolicies] = useState(false);
+  const [referralData, setReferralData] = useState<ReferralDashboardState | null>(null);
+  const [showInvitedList, setShowInvitedList] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    fetch('/api/referrals', { cache: 'no-store', headers: authHeaders || {} })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d && d.success) {
+          setReferralData({
+            referralCode: d.referralCode || user.referralCode || '',
+            invitedCount: d.invitedCount || 0,
+            invitedFriends: Array.isArray(d.invitedFriends) ? d.invitedFriends : [],
+            referredBy: d.referredBy || null,
+            ordersCount: typeof d.ordersCount === 'number' ? d.ordersCount : (user.ordersCount ?? 0),
+          });
+          if (d.referralCode && d.referralCode !== user.referralCode) {
+            onUpdateUser?.({ ...user, referralCode: d.referralCode });
+          }
+        }
+      })
+      .catch(() => { });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.referredByUserId]);
+
+  const activeReferralCode = referralData?.referralCode || user.referralCode || '';
+  const shareUrl =
+    typeof window !== 'undefined' && activeReferralCode
+      ? `${window.location.origin}/r/${activeReferralCode}`
+      : activeReferralCode
+        ? `https://www.visasra.com/r/${activeReferralCode}`
+        : '';
+
+  const handleCopyText = async (value: string, label: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast?.(`${label} copied`);
+    } catch {
+      showToast?.(`Copy ${label.toLowerCase()}: ${value}`);
+    }
+  };
+
+  const handleShareInvite = async () => {
+    if (!activeReferralCode || !shareUrl) return;
+    const shareText = `Join me on Visasra with my personal invite link (${activeReferralCode}): ${shareUrl}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Join Visasra',
+          text: `Shop directly from India with a live personal shopper. Use my invite code ${activeReferralCode}:`,
+          url: shareUrl,
+        });
+        return;
+      } catch { }
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <section className="screen active screen-profile-root" data-screen="profile" style={{ padding: 0 }}>
@@ -160,6 +241,170 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           >
             Top up
           </button>
+        </div>
+
+        {/* Invite & Referral Link Card (Tracking-Only Phase 1) */}
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: 16,
+            border: '1.5px solid #DCE7F7',
+            padding: '16px 16px 14px',
+            marginBottom: 14,
+            boxShadow: '0 4px 16px rgba(9, 35, 71, 0.04)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#092347' }}>
+                Your Referral Code & Invite Link
+              </div>
+              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                Share your personal Visasra invite with friends & family
+              </div>
+            </div>
+            {(referralData?.invitedCount ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowInvitedList(!showInvitedList)}
+                style={{
+                  background: '#EFF6FF',
+                  color: '#1D4ED8',
+                  border: '1px solid #BFDBFE',
+                  borderRadius: 999,
+                  padding: '4px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {referralData?.invitedCount} joined {showInvitedList ? '▴' : '▾'}
+              </button>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              background: '#F8FAFC',
+              border: '1px dashed #CBD5E1',
+              borderRadius: 12,
+              padding: '10px 12px',
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Invite Code
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#092347', letterSpacing: 1 }}>
+                {activeReferralCode || 'Generating...'}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!activeReferralCode}
+              onClick={() => handleCopyText(activeReferralCode, 'Referral code')}
+              style={{
+                background: '#FFFFFF',
+                border: '1.2px solid #CBD5E1',
+                color: '#0F172A',
+                borderRadius: 8,
+                padding: '6px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: activeReferralCode ? 'pointer' : 'not-allowed',
+              }}
+            >
+              Copy Code
+            </button>
+          </div>
+
+          {shareUrl && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: (referralData?.referredBy || ((referralData?.ordersCount ?? user.ordersCount ?? 0) === 0 && onOpenReferralPrompt)) ? 10 : 0,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleCopyText(shareUrl, 'Invite link')}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: '1.2px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Copy Link
+              </button>
+              <button
+                type="button"
+                onClick={handleShareInvite}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #092347 0%, #124891 100%)',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Share Link
+              </button>
+            </div>
+          )}
+
+          {referralData?.referredBy ? (
+            <div style={{ fontSize: 12, color: '#047857', fontWeight: 600, background: '#ECFDF5', padding: '7px 10px', borderRadius: 8 }}>
+              Referred by <strong>{referralData.referredBy.name}</strong> ({referralData.referredBy.code})
+            </div>
+          ) : ((referralData?.ordersCount ?? user.ordersCount ?? 0) === 0 && !user.referredByUserId && onOpenReferralPrompt) ? (
+            <button
+              type="button"
+              onClick={onOpenReferralPrompt}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: '#1D4ED8',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+              }}
+            >
+              Have a friend&apos;s referral code? Add it here
+            </button>
+          ) : null}
+
+          {showInvitedList && referralData && referralData.invitedFriends.length > 0 && (
+            <div style={{ marginTop: 10, borderTop: '1px solid #E2E8F0', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {referralData.invitedFriends.map((friend) => (
+                <div key={friend.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+                  <span style={{ fontWeight: 600, color: '#1E293B' }}>{friend.name}</span>
+                  <span style={{ color: '#64748B', fontSize: 11 }}>
+                    Joined {new Date(friend.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Single Grouped Menu Card */}

@@ -150,6 +150,11 @@ export interface User {
   location?: string;
   avatar?: string;
   walletBalance: number;
+  referralCode?: string | null;
+  referredByUserId?: string | null;
+  referralCodeUsed?: string | null;
+  referralPromptCompleted?: boolean;
+  ordersCount?: number;
   lastLoginAt?: string | Date;
 }
 
