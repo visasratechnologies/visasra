@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAndStoreOtp, verifyStoredOtp } from '@/lib/otp';
 import { createSession } from '@/lib/session';
-import { getClientUserWithReferral } from '@/lib/referral';
+import { getClientUserWithReferral, generateCandidateReferralCode } from '@/lib/referral';
 
 export async function POST(req: Request) {
   try {
@@ -112,14 +112,17 @@ export async function POST(req: Request) {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const newId = crypto.randomUUID();
     const user = await prisma.user.create({
       data: {
+        id: newId,
         name: name.trim(),
         email: cleanEmail,
         password: hashedPassword,
         phone: phone ? phone.trim() : null,
         location: location ? location.trim() : null,
         walletBalance: 0,
+        referralCode: generateCandidateReferralCode(name.trim(), newId),
         lastLoginAt: new Date(),
       },
     });

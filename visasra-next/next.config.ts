@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
       { source: '/cart', destination: '/' },
       { source: '/wallet', destination: '/' },
       { source: '/profile', destination: '/' },
+      { source: '/referrals', destination: '/' },
+      { source: '/addresses', destination: '/' },
       { source: '/categories', destination: '/' },
       { source: '/live-shopping', destination: '/' },
     ];

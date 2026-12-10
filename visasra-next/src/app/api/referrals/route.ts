@@ -26,12 +26,12 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401, headers: NO_STORE_HEADERS });
     }
 
-    const referralCode = await ensureUserReferralCode(authUser.id, authUser.name);
-
     const [currentUser, invitedFriends] = await Promise.all([
       prisma.user.findUnique({
         where: { id: authUser.id },
         select: {
+          name: true,
+          referralCode: true,
           referredByUserId: true,
           referralCodeUsed: true,
           referralPromptCompleted: true,
@@ -61,6 +61,10 @@ export async function GET(req: Request) {
         },
       }),
     ]);
+
+    const referralCode =
+      currentUser?.referralCode ||
+      (await ensureUserReferralCode(authUser.id, currentUser?.name || authUser.name));
 
     return NextResponse.json(
       {

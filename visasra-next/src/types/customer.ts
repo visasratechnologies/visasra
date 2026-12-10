@@ -286,4 +286,20 @@ export interface WalletTransaction {
   razorpayPaymentId?: string | null;
 }
 
-export type CustomerTab = 'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'live-shopping';
+export interface ReferralSummary {
+  referralCode: string;
+  invitedCount: number;
+  invitedFriends: Array<{
+    id: string;
+    name: string;
+    joinedAt: string;
+    hasOrdered: boolean;
+  }>;
+  referredBy: {
+    name: string;
+    code: string;
+  } | null;
+  ordersCount: number;
+}
+
+export type CustomerTab = 'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping';

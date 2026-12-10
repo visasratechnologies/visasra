@@ -13,11 +13,17 @@ export function normalizeReferralCode(raw?: string | null): string {
 /**
  * Generates a readable Visasra referral code derived from the user's name.
  */
-export function generateCandidateReferralCode(name?: string | null): string {
+export function generateCandidateReferralCode(name?: string | null, seedId?: string | null): string {
   const letters = (name || 'VIS')
     .toUpperCase()
     .replace(/[^A-Z]/g, '');
   const prefix = (letters.slice(0, 4) || 'VIS').padEnd(3, 'V');
+  if (seedId) {
+    const cleanSeed = seedId.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (cleanSeed.length >= 4) {
+      return `VIS-${prefix}${cleanSeed.slice(0, 4)}`;
+    }
+  }
   let suffix = '';
   for (let i = 0; i < 4; i++) {
     suffix += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
@@ -28,7 +34,9 @@ export function generateCandidateReferralCode(name?: string | null): string {
 /**
  * Assigns and returns a unique referral code for a user if one does not already exist.
  */
-export async function ensureUserReferralCode(userId: string, name?: string | null): Promise<string> {
+export async function ensureUserReferralCode(userId: string, name?: string | null, knownCode?: string | null): Promise<string> {
+  if (knownCode) return knownCode;
+
   const existing = await prisma.user.findUnique({
     where: { id: userId },
     select: { referralCode: true, name: true },
@@ -39,7 +47,7 @@ export async function ensureUserReferralCode(userId: string, name?: string | nul
 
   const baseName = name || existing?.name || 'VIS';
   for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate = generateCandidateReferralCode(baseName);
+    const candidate = generateCandidateReferralCode(baseName, attempt === 0 ? userId : undefined);
     try {
       const updated = await prisma.user.update({
         where: { id: userId },
@@ -53,7 +61,7 @@ export async function ensureUserReferralCode(userId: string, name?: string | nul
     }
   }
 
-  const fallback = `VIS-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+  const fallback = `VIS-${userId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase()}`;
   const updated = await prisma.user.update({
     where: { id: userId },
     data: { referralCode: fallback },
@@ -84,8 +92,7 @@ export function formatReferrerDisplayName(name?: string | null): string {
  * Fetches normalized client user payload including guaranteed referralCode & ordersCount.
  */
 export async function getClientUserWithReferral(userId: string) {
-  await ensureUserReferralCode(userId);
-  const u = await prisma.user.findUnique({
+  let u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -106,6 +113,8 @@ export async function getClientUserWithReferral(userId: string) {
     },
   });
   if (!u) return null;
+
+  const referralCode = u.referralCode || (await ensureUserReferralCode(u.id, u.name));
   return {
     id: u.id,
     name: u.name,
@@ -114,7 +123,7 @@ export async function getClientUserWithReferral(userId: string) {
     location: u.location || 'Global',
     avatar: u.avatar,
     walletBalance: Number(u.walletBalance) || 0,
-    referralCode: u.referralCode,
+    referralCode,
     referredByUserId: u.referredByUserId,
     referralCodeUsed: u.referralCodeUsed,
     referralPromptCompleted: u.referralPromptCompleted,

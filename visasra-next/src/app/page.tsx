@@ -13,6 +13,8 @@ import { WalletTab } from '@/components/tabs/WalletTab';
 import { ProfileTab } from '@/components/tabs/ProfileTab';
 import { OrdersTab } from '@/components/tabs/OrdersTab';
 import { AddressesTab } from '@/components/tabs/AddressesTab';
+import { ReferralsTab } from '@/components/tabs/ReferralsTab';
+import type { ReferralSummary } from '@/types/customer';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
 import { OrderPlacedModal } from '@/components/modals/OrderPlacedModal';
 import { InsufficientBalanceModal } from '@/components/modals/InsufficientBalanceModal';
@@ -310,6 +312,7 @@ export default function CustomerApp() {
   const [pendingReferralCode, setPendingReferralCode] = useState<string>('');
   const [referralCheckReady, setReferralCheckReady] = useState<boolean>(false);
   const [manualReferralPromptOpen, setManualReferralPromptOpen] = useState<boolean>(false);
+  const [referralSummary, setReferralSummary] = useState<ReferralSummary | null>(null);
 
   const getCustomerToken = () => {
     try {
@@ -330,7 +333,7 @@ export default function CustomerApp() {
   };
 
 
-  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'live-shopping'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping'>('home');
   const [user, setUser] = useState<User>({ id: '', name: '', email: '', phone: '', walletBalance: 0 });
   const [cart, setCart] = useState<CartItem[]>([]);
 
@@ -501,13 +504,15 @@ export default function CustomerApp() {
         'cart': 'cart',
         'wallet': 'wallet',
         'profile': 'profile',
+        'referrals': 'referrals',
+        'addresses': 'addresses',
         'categories': 'categories',
         'live-shopping': 'live-shopping',
       };
 
       const savedTab = localStorage.getItem('visasra_customer_active_tab');
       const resolvedTab = (tabParam && pathToTab[tabParam]) || pathToTab[path] || savedTab;
-      if (resolvedTab && ['home', 'categories', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'live-shopping'].includes(resolvedTab)) {
+      if (resolvedTab && ['home', 'categories', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
       }
 
@@ -633,6 +638,7 @@ export default function CustomerApp() {
     setCart([]);
     setReferralCheckReady(false);
     setManualReferralPromptOpen(false);
+    setReferralSummary(null);
     setActiveTab('home');
     showToast('Signed out of Visasra');
   };
@@ -793,6 +799,8 @@ export default function CustomerApp() {
         cart: '/cart',
         wallet: '/wallet',
         profile: '/profile',
+        referrals: '/referrals',
+        addresses: '/addresses',
         'live-shopping': '/live-shopping',
       };
       const targetPath = tabToPath[tab] || '/';
@@ -2102,10 +2110,31 @@ export default function CustomerApp() {
     }
   };
 
+  // Fetch authoritative referral code, invitee list, and referrer details
+  const fetchReferralSummary = async (activeUser?: Partial<User> | null) => {
+    const u = activeUser ?? user;
+    if (!u?.id) return;
+    try {
+      const r = await fetch('/api/referrals', { cache: 'no-store', headers: getAuthHeaders(u) });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d && d.success) {
+        setReferralSummary({
+          referralCode: d.referralCode || u.referralCode || '',
+          invitedCount: d.invitedCount || 0,
+          invitedFriends: Array.isArray(d.invitedFriends) ? d.invitedFriends : [],
+          referredBy: d.referredBy || null,
+          ordersCount: typeof d.ordersCount === 'number' ? d.ordersCount : (u.ordersCount ?? 0),
+        });
+      }
+    } catch { }
+  };
+
   useEffect(() => {
     const active = isLoggedIn && (user?.id || user?.email) ? user : null;
     if (active) {
       fetchAddresses(active);
+      fetchReferralSummary(active);
       syncCartWithDatabase(active);
 
       // Verify session token against PostgreSQL & sync fresh referral eligibility
@@ -2828,6 +2857,7 @@ export default function CustomerApp() {
             } catch { }
             setPendingReferralCode('');
             setManualReferralPromptOpen(false);
+            fetchReferralSummary(updatedUser || user);
             if (appliedMessage) {
               showToast(appliedMessage);
             }
@@ -4614,11 +4644,11 @@ export default function CustomerApp() {
               user={user}
               customerPhone={customerPhone}
               savedAddressesCount={savedAddresses.length}
-              authHeaders={getAuthHeaders()}
-              onOpenReferralPrompt={() => setManualReferralPromptOpen(true)}
+              invitedCount={referralSummary?.invitedCount || 0}
               onNavigate={(tab) => {
                 navigateToTab(tab);
                 if (tab === 'orders') loadData(user);
+                if (tab === 'referrals') fetchReferralSummary(user);
               }}
               onLogout={handleLogout}
               onBack={handleGoBack}
@@ -4642,6 +4672,18 @@ export default function CustomerApp() {
               onSaveAddress={handleSaveNewAddress}
               defaultName={user.name}
               defaultPhone={customerPhone || user.phone}
+              showToast={showToast}
+            />
+          )}
+
+          {/* ================= SCREEN 8B: REFERRAL CODE & INVITE LINK ================= */}
+          {activeTab === 'referrals' && (
+            <ReferralsTab
+              user={user}
+              referralData={referralSummary}
+              onBack={() => navigateToTab('profile')}
+              onOpenReferralPrompt={() => setManualReferralPromptOpen(true)}
+              onRefreshReferrals={() => fetchReferralSummary(user)}
               showToast={showToast}
             />
           )}

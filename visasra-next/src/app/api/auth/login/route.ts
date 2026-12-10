@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAndStoreOtp, verifyStoredOtp } from '@/lib/otp';
 import { createSession } from '@/lib/session';
-import { getClientUserWithReferral } from '@/lib/referral';
+import { getClientUserWithReferral, generateCandidateReferralCode } from '@/lib/referral';
 
 export async function POST(req: Request) {
   try {
@@ -38,13 +38,17 @@ export async function POST(req: Request) {
       if (!user) {
         const randomPass = crypto.randomUUID();
         const defaultPassword = await bcrypt.hash(randomPass, 10);
+        const newId = crypto.randomUUID();
+        const displayName = name ? name.trim() : cleanEmail.split('@')[0];
         user = await prisma.user.create({
           data: {
-            name: name ? name.trim() : cleanEmail.split('@')[0],
+            id: newId,
+            name: displayName,
             email: cleanEmail,
             phone: phone ? phone.trim() : null,
             password: defaultPassword,
             walletBalance: 0,
+            referralCode: generateCandidateReferralCode(displayName, newId),
             lastLoginAt: new Date(),
           },
         });
@@ -156,13 +160,17 @@ export async function POST(req: Request) {
 
       if (!user) {
         const defaultPassword = await bcrypt.hash(crypto.randomUUID(), 10);
+        const newId = crypto.randomUUID();
+        const displayName = name ? name.trim() : 'Customer';
         user = await prisma.user.create({
           data: {
-            name: name ? name.trim() : 'Customer',
+            id: newId,
+            name: displayName,
             email: `${digits || Date.now()}@visasra.com`,
             phone: cleanPhone.startsWith('+') ? cleanPhone : `+91 ${digits}`,
             password: defaultPassword,
             walletBalance: 0,
+            referralCode: generateCandidateReferralCode(displayName, newId),
             lastLoginAt: new Date(),
           },
         });
