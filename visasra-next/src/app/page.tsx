@@ -422,10 +422,11 @@ export default function CustomerApp() {
       // Purge legacy generic cart key if present
       localStorage.removeItem('visasra_customer_cart_v1');
 
-      // 1. Restore user session first to determine user-scoped storage key
+      // 1. Restore user session only when both saved profile and an auth token exist
       const saved = localStorage.getItem('visasra_customer_session_v1');
+      const savedToken = getCustomerToken();
       let restoredUser: User | null = null;
-      if (saved) {
+      if (saved && savedToken && savedToken.trim()) {
         const u = JSON.parse(saved);
         if (u && (u.id || u.email)) {
           if (u.email === 'customer@visasra.com') {
@@ -2107,9 +2108,20 @@ export default function CustomerApp() {
       fetchAddresses(active);
       syncCartWithDatabase(active);
 
-      // Sync fresh referral eligibility & referralCode from PostgreSQL
+      // Verify session token against PostgreSQL & sync fresh referral eligibility
       fetch('/api/user/profile', { cache: 'no-store', headers: getAuthHeaders(active) })
-        .then((r) => (r.ok ? r.json() : null))
+        .then(async (r) => {
+          if (r.status === 401) {
+            try {
+              localStorage.removeItem('visasra_customer_session_v1');
+              localStorage.removeItem('visasra_token');
+            } catch { }
+            setIsLoggedIn(false);
+            setReferralCheckReady(false);
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
         .then((d) => {
           if (d && d.success && d.user) {
             setUser((prev) => {
@@ -2119,12 +2131,10 @@ export default function CustomerApp() {
               } catch { }
               return merged;
             });
+            setReferralCheckReady(true);
           }
         })
-        .catch(() => { })
-        .finally(() => {
-          setReferralCheckReady(true);
-        });
+        .catch(() => { });
     }
   }, [isLoggedIn, user?.email, user?.id]);
 
@@ -2747,7 +2757,7 @@ export default function CustomerApp() {
   if (!isLoggedIn) {
     return (
       <>
-        <AuthScreen onAuthSuccess={handleAuthSuccess} showToast={showToast} />
+        <AuthScreen onAuthSuccess={handleAuthSuccess} showToast={showToast} pendingReferralCode={pendingReferralCode} />
         {/* Toast Notification */}
         <div
           id="toast"
@@ -2798,8 +2808,9 @@ export default function CustomerApp() {
       <>
         <ReferralPromptScreen
           user={user}
-          initialCode={pendingReferralCode}
+          initialCode={pendingReferralCode && pendingReferralCode !== user.referralCode ? pendingReferralCode : ''}
           authHeaders={getAuthHeaders()}
+          onSwitchAccount={handleLogout}
           showToast={showToast}
           onComplete={(updatedUser, appliedMessage) => {
             if (updatedUser) {

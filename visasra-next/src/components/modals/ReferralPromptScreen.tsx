@@ -8,6 +8,7 @@ interface ReferralPromptScreenProps {
   initialCode?: string;
   authHeaders: Record<string, string>;
   onComplete: (updatedUser?: User, appliedMessage?: string) => void;
+  onSwitchAccount?: () => void;
   showToast?: (msg: string) => void;
 }
 
@@ -16,6 +17,7 @@ export function ReferralPromptScreen({
   initialCode = '',
   authHeaders,
   onComplete,
+  onSwitchAccount,
   showToast,
 }: ReferralPromptScreenProps) {
   const [codeInput, setCodeInput] = useState(initialCode.toUpperCase());
@@ -387,6 +389,26 @@ export function ReferralPromptScreen({
           <div style={{ textAlign: 'center', fontSize: 12, color: '#64748B', marginTop: 2 }}>
             Don&apos;t have a code? Tap <strong>Skip</strong> at the top right.
           </div>
+          {onSwitchAccount && (
+            <div style={{ textAlign: 'center', marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={onSwitchAccount}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#475569',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Signed in as {user.email} · Switch account
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

@@ -64,10 +64,11 @@ export const detectCountryFromLocation = (loc: string): string | null => {
 interface AuthScreenProps {
   onAuthSuccess: (user: User, token?: string, fullPhone?: string) => void;
   showToast: (msg: string) => void;
+  pendingReferralCode?: string;
 }
 
-export function AuthScreen({ onAuthSuccess, showToast }: AuthScreenProps) {
-  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode }: AuthScreenProps) {
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>(pendingReferralCode ? 'signup' : 'signin');
   const [authMethod, setAuthMethod] = useState<'password' | 'email_otp'>('password');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -349,6 +350,23 @@ export function AuthScreen({ onAuthSuccess, showToast }: AuthScreenProps) {
         </div>
 
         <div className="auth-card" style={{ maxWidth: 440 }}>
+          {pendingReferralCode && (
+            <div
+              style={{
+                background: '#EFF6FF',
+                border: '1px solid #BFDBFE',
+                color: '#1E3A8A',
+                borderRadius: 12,
+                padding: '9px 12px',
+                fontSize: 12,
+                fontWeight: 600,
+                marginBottom: 14,
+                lineHeight: 1.4,
+              }}
+            >
+              Invited with code <strong>{pendingReferralCode}</strong> — Sign up or sign in below to continue.
+            </div>
+          )}
           {/* Top Toggle: Sign In vs Create Account */}
           <div className="auth-segmented-switch">
             <button
