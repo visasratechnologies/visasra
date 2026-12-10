@@ -62,7 +62,12 @@ export const detectCountryFromLocation = (loc: string): string | null => {
 };
 
 interface AuthScreenProps {
-  onAuthSuccess: (user: User, token?: string, fullPhone?: string) => void;
+  onAuthSuccess: (
+    user: User,
+    token?: string,
+    fullPhone?: string,
+    appliedReferral?: { referrerName?: string; referralCodeUsed?: string } | null
+  ) => void;
   showToast: (msg: string) => void;
   pendingReferralCode?: string;
   pendingReferrerName?: string;
@@ -131,11 +136,15 @@ export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode, pend
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: authEmail, otp: authOtp }),
+          body: JSON.stringify({
+            email: authEmail,
+            otp: authOtp,
+            ...(pendingReferralCode ? { referralCode: pendingReferralCode } : {}),
+          }),
         });
         const data = await res.json();
         if (res.ok && data.user) {
-          onAuthSuccess(data.user, data.token);
+          onAuthSuccess(data.user, data.token, undefined, data.appliedReferral);
         } else {
           showToast(data.error || 'Invalid OTP code');
         }
@@ -143,11 +152,15 @@ export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode, pend
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: authEmail, password: authPassword }),
+          body: JSON.stringify({
+            email: authEmail,
+            password: authPassword,
+            ...(pendingReferralCode ? { referralCode: pendingReferralCode } : {}),
+          }),
         });
         const data = await res.json();
         if (res.ok && data.user) {
-          onAuthSuccess(data.user, data.token);
+          onAuthSuccess(data.user, data.token, undefined, data.appliedReferral);
         } else {
           showToast(data.error || 'Invalid email or password');
         }
@@ -243,11 +256,12 @@ export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode, pend
           location: signupLocation,
           password: signupPassword,
           otp: signupOtp,
+          ...(pendingReferralCode ? { referralCode: pendingReferralCode } : {}),
         }),
       });
       const data = await res.json();
       if (res.ok && data.user) {
-        onAuthSuccess(data.user, data.token, fullPhone);
+        onAuthSuccess(data.user, data.token, fullPhone, data.appliedReferral);
       } else {
         showToast(data.error || 'Invalid verification code');
       }

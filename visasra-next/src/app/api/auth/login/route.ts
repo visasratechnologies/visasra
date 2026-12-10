@@ -3,12 +3,12 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAndStoreOtp, verifyStoredOtp } from '@/lib/otp';
 import { createSession } from '@/lib/session';
-import { getClientUserWithReferral, generateCandidateReferralCode } from '@/lib/referral';
+import { getClientUserWithReferral, generateCandidateReferralCode, applyReferralCodeForUser } from '@/lib/referral';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { action, email, password, phone, otp, name } = body;
+    const { action, email, password, phone, otp, name, referralCode } = body;
 
     // A. Action to send OTP specifically to Email (saved in PostgreSQL & dispatched via Resend)
     if (action === 'send_email_otp') {
@@ -54,6 +54,15 @@ export async function POST(req: Request) {
         });
       }
 
+      // Auto-apply link referral code if provided and valid
+      let appliedReferral: { referrerName?: string; referralCodeUsed?: string } | null = null;
+      if (typeof referralCode === 'string' && referralCode.trim()) {
+        const refRes = await applyReferralCodeForUser(user.id, referralCode).catch(() => null);
+        if (refRes?.ok) {
+          appliedReferral = { referrerName: refRes.referrerName, referralCodeUsed: refRes.referralCodeUsed };
+        }
+      }
+
       // Record authoritative session in PostgreSQL and update lastLoginAt
       const [session, clientUser] = await Promise.all([
         createSession(user.id, req),
@@ -73,6 +82,7 @@ export async function POST(req: Request) {
           lastLoginAt: user.lastLoginAt,
         },
         token: session.token,
+        appliedReferral,
       });
     }
 
@@ -117,6 +127,15 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Incorrect password. Please try again or use Forgot Password.' }, { status: 401 });
       }
 
+      // Auto-apply link referral code if provided and valid
+      let appliedReferral: { referrerName?: string; referralCodeUsed?: string } | null = null;
+      if (typeof referralCode === 'string' && referralCode.trim()) {
+        const refRes = await applyReferralCodeForUser(user.id, referralCode).catch(() => null);
+        if (refRes?.ok) {
+          appliedReferral = { referrerName: refRes.referrerName, referralCodeUsed: refRes.referralCodeUsed };
+        }
+      }
+
       // Record authoritative session in PostgreSQL and update lastLoginAt
       const [session, clientUser] = await Promise.all([
         createSession(user.id, req),
@@ -136,6 +155,7 @@ export async function POST(req: Request) {
           lastLoginAt: user.lastLoginAt,
         },
         token: session.token,
+        appliedReferral,
       });
     }
 
@@ -176,6 +196,15 @@ export async function POST(req: Request) {
         });
       }
 
+      // Auto-apply link referral code if provided and valid
+      let appliedReferral: { referrerName?: string; referralCodeUsed?: string } | null = null;
+      if (typeof referralCode === 'string' && referralCode.trim()) {
+        const refRes = await applyReferralCodeForUser(user.id, referralCode).catch(() => null);
+        if (refRes?.ok) {
+          appliedReferral = { referrerName: refRes.referrerName, referralCodeUsed: refRes.referralCodeUsed };
+        }
+      }
+
       // Record authoritative session in PostgreSQL and update lastLoginAt
       const [session, clientUser] = await Promise.all([
         createSession(user.id, req),
@@ -195,6 +224,7 @@ export async function POST(req: Request) {
           lastLoginAt: user.lastLoginAt,
         },
         token: session.token,
+        appliedReferral,
       });
     }
 

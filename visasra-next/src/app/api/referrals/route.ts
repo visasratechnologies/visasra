@@ -3,8 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getUserFromRequest } from '@/lib/session';
 import {
   ensureUserReferralCode,
-  normalizeReferralCode,
-  normalizePhoneDigits,
+  applyReferralCodeForUser,
   formatReferrerDisplayName,
 } from '@/lib/referral';
 
@@ -122,110 +121,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unsupported action' }, { status: 400, headers: NO_STORE_HEADERS });
     }
 
-    const cleanCode = normalizeReferralCode(body.code);
-    if (!cleanCode || cleanCode.length < 4) {
+    const result = await applyReferralCodeForUser(authUser.id, body.code);
+    if (!result.ok) {
       return NextResponse.json(
-        { error: 'Please enter a valid referral code or tap Skip' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const [callerState, referrer] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: authUser.id },
-        select: {
-          id: true,
-          email: true,
-          phone: true,
-          referredByUserId: true,
-          _count: { select: { orders: true } },
-        },
-      }),
-      prisma.user.findUnique({
-        where: { referralCode: cleanCode },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          referralCode: true,
-          referredByUserId: true,
-        },
-      }),
-    ]);
-
-    if (!callerState) {
-      return NextResponse.json({ error: 'Account not found' }, { status: 404, headers: NO_STORE_HEADERS });
-    }
-
-    if (callerState.referredByUserId) {
-      return NextResponse.json(
-        { error: 'A referral code has already been applied to your account' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    if (callerState._count.orders > 0) {
-      return NextResponse.json(
-        { error: 'Referral codes can only be added before placing your first order' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    if (!referrer || !referrer.referralCode) {
-      return NextResponse.json(
-        { error: 'Referral code not found. Please check the code or tap Skip.' },
-        { status: 404, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const callerPhone = normalizePhoneDigits(callerState.phone);
-    const refPhone = normalizePhoneDigits(referrer.phone);
-    const isSelf =
-      callerState.id === referrer.id ||
-      callerState.email.toLowerCase() === referrer.email.toLowerCase() ||
-      (Boolean(callerPhone) && callerPhone === refPhone);
-
-    if (isSelf) {
-      return NextResponse.json(
-        { error: 'You cannot use your own referral code' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    if (referrer.referredByUserId === callerState.id) {
-      return NextResponse.json(
-        { error: 'Mutual circular referrals are not permitted' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const updateResult = await prisma.user.updateMany({
-      where: {
-        id: callerState.id,
-        referredByUserId: null,
-      },
-      data: {
-        referredByUserId: referrer.id,
-        referralCodeUsed: referrer.referralCode,
-        referredAt: new Date(),
-        referralPromptCompleted: true,
-      },
-    });
-
-    if (updateResult.count === 0) {
-      return NextResponse.json(
-        { error: 'A referral code has already been applied to your account' },
-        { status: 409, headers: NO_STORE_HEADERS }
+        { error: result.error || 'Could not apply referral code' },
+        { status: result.status, headers: NO_STORE_HEADERS }
       );
     }
 
     return NextResponse.json(
       {
         success: true,
-        referrerName: formatReferrerDisplayName(referrer.name),
-        referralCodeUsed: referrer.referralCode,
-        referredByUserId: referrer.id,
+        referrerName: result.referrerName,
+        referralCodeUsed: result.referralCodeUsed,
+        referredByUserId: result.referredByUserId,
       },
       { headers: NO_STORE_HEADERS }
     );

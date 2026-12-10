@@ -444,6 +444,14 @@ export default function CustomerApp() {
             setCustomerPhone(prev => prev || u.phone);
           }
           setIsLoggedIn(true);
+          if (
+            u.referralPromptCompleted === false &&
+            !u.referredByUserId &&
+            typeof u.ordersCount === 'number' &&
+            u.ordersCount === 0
+          ) {
+            setReferralCheckReady(true);
+          }
 
           // Fetch authoritative wallet balance from DB
           fetch('/api/wallet', { cache: 'no-store', headers: getAuthHeaders(u) })
@@ -602,7 +610,12 @@ export default function CustomerApp() {
     };
   }, [isLoggedIn, user.email, activeTab]);
 
-  const handleAuthSuccess = (authUser: User, token?: string, fullPhone?: string) => {
+  const handleAuthSuccess = (
+    authUser: User,
+    token?: string,
+    fullPhone?: string,
+    appliedReferral?: { referrerName?: string; referralCodeUsed?: string } | null
+  ) => {
     const normalizedUser = { ...authUser, walletBalance: Number(authUser.walletBalance) || 0 };
     setUser(normalizedUser);
     if (fullPhone) {
@@ -613,11 +626,23 @@ export default function CustomerApp() {
     try {
       localStorage.setItem('visasra_customer_session_v1', JSON.stringify(normalizedUser));
       if (token) localStorage.setItem('visasra_token', token);
+      if (appliedReferral?.referralCodeUsed || normalizedUser.referredByUserId) {
+        localStorage.removeItem('visasra_pending_ref');
+        localStorage.removeItem('visasra_pending_ref_meta');
+        document.cookie = 'visasra_ref=; Path=/; Max-Age=0; SameSite=Lax';
+        setPendingReferralCode('');
+        setPendingReferrerName('');
+      }
     } catch { }
-    showToast(`Welcome back, ${normalizedUser.name || 'Customer'}!`);
+    if (appliedReferral?.referrerName) {
+      showToast(`Welcome, ${normalizedUser.name || 'Customer'}! Invited by ${appliedReferral.referrerName}`);
+    } else {
+      showToast(`Welcome back, ${normalizedUser.name || 'Customer'}!`);
+    }
     setReferralCheckReady(true);
     setManualReferralPromptOpen(false);
     loadData(normalizedUser, true);
+    fetchReferralSummary(normalizedUser);
     syncCartWithDatabase(normalizedUser);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });

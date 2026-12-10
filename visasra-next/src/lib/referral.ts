@@ -131,3 +131,98 @@ export async function getClientUserWithReferral(userId: string) {
     lastLoginAt: u.lastLoginAt,
   };
 }
+
+export interface ApplyReferralOutcome {
+  ok: boolean;
+  status: number;
+  error?: string;
+  referredByUserId?: string;
+  referralCodeUsed?: string;
+  referrerName?: string;
+}
+
+/**
+ * Validates and atomically links a referral code onto a user before their first order.
+ */
+export async function applyReferralCodeForUser(userId: string, rawCode?: string | null): Promise<ApplyReferralOutcome> {
+  const cleanCode = normalizeReferralCode(rawCode);
+  if (!cleanCode || cleanCode.length < 4) {
+    return { ok: false, status: 400, error: 'Please enter a valid referral code or tap Skip' };
+  }
+
+  const [callerState, referrer] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        referredByUserId: true,
+        _count: { select: { orders: true } },
+      },
+    }),
+    prisma.user.findUnique({
+      where: { referralCode: cleanCode },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        referralCode: true,
+        referredByUserId: true,
+      },
+    }),
+  ]);
+
+  if (!callerState) {
+    return { ok: false, status: 404, error: 'Account not found' };
+  }
+  if (callerState.referredByUserId) {
+    return { ok: false, status: 400, error: 'A referral code has already been applied to your account' };
+  }
+  if (callerState._count.orders > 0) {
+    return { ok: false, status: 400, error: 'Referral codes can only be added before placing your first order' };
+  }
+  if (!referrer || !referrer.referralCode) {
+    return { ok: false, status: 404, error: 'Referral code not found. Please check the code or tap Skip.' };
+  }
+
+  const callerPhone = normalizePhoneDigits(callerState.phone);
+  const refPhone = normalizePhoneDigits(referrer.phone);
+  const isSelf =
+    callerState.id === referrer.id ||
+    callerState.email.toLowerCase() === referrer.email.toLowerCase() ||
+    (Boolean(callerPhone) && callerPhone === refPhone);
+
+  if (isSelf) {
+    return { ok: false, status: 400, error: 'You cannot use your own referral code' };
+  }
+  if (referrer.referredByUserId === callerState.id) {
+    return { ok: false, status: 400, error: 'Mutual circular referrals are not permitted' };
+  }
+
+  const updateResult = await prisma.user.updateMany({
+    where: {
+      id: callerState.id,
+      referredByUserId: null,
+    },
+    data: {
+      referredByUserId: referrer.id,
+      referralCodeUsed: referrer.referralCode,
+      referredAt: new Date(),
+      referralPromptCompleted: true,
+    },
+  });
+
+  if (updateResult.count === 0) {
+    return { ok: false, status: 409, error: 'A referral code has already been applied to your account' };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    referredByUserId: referrer.id,
+    referralCodeUsed: referrer.referralCode,
+    referrerName: formatReferrerDisplayName(referrer.name),
+  };
+}

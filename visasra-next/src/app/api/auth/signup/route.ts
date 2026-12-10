@@ -3,12 +3,12 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAndStoreOtp, verifyStoredOtp } from '@/lib/otp';
 import { createSession } from '@/lib/session';
-import { getClientUserWithReferral, generateCandidateReferralCode } from '@/lib/referral';
+import { getClientUserWithReferral, generateCandidateReferralCode, applyReferralCodeForUser } from '@/lib/referral';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { action, name, email, password, phone, location, otp } = body;
+    const { action, name, email, password, phone, location, otp, referralCode } = body;
 
     if (!email || !email.trim()) {
       return NextResponse.json({ error: 'Please enter your Gmail / Email ID' }, { status: 400 });
@@ -78,6 +78,14 @@ export async function POST(req: Request) {
         },
       });
 
+      let appliedReferral: { referrerName?: string; referralCodeUsed?: string } | null = null;
+      if (typeof referralCode === 'string' && referralCode.trim()) {
+        const refRes = await applyReferralCodeForUser(updatedUser.id, referralCode).catch(() => null);
+        if (refRes?.ok) {
+          appliedReferral = { referrerName: refRes.referrerName, referralCodeUsed: refRes.referralCodeUsed };
+        }
+      }
+
       // Record authoritative session in PostgreSQL
       const [session, clientUser] = await Promise.all([
         createSession(updatedUser.id, req),
@@ -98,6 +106,7 @@ export async function POST(req: Request) {
           lastLoginAt: updatedUser.lastLoginAt,
         },
         token: session.token,
+        appliedReferral,
       });
     }
 
@@ -127,6 +136,14 @@ export async function POST(req: Request) {
       },
     });
 
+    let appliedReferral: { referrerName?: string; referralCodeUsed?: string } | null = null;
+    if (typeof referralCode === 'string' && referralCode.trim()) {
+      const refRes = await applyReferralCodeForUser(user.id, referralCode).catch(() => null);
+      if (refRes?.ok) {
+        appliedReferral = { referrerName: refRes.referrerName, referralCodeUsed: refRes.referralCodeUsed };
+      }
+    }
+
     // Record authoritative session in PostgreSQL and initialize Cart
     const [session, clientUser] = await Promise.all([
       createSession(user.id, req),
@@ -146,6 +163,7 @@ export async function POST(req: Request) {
         lastLoginAt: user.lastLoginAt,
       },
       token: session.token,
+      appliedReferral,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Registration failed';
