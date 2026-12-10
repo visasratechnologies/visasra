@@ -1,6 +1,7 @@
 html,
 body {
-  height: 100%;
+  min-height: 100%;
+  height: auto;
   margin: 0;
 }
 
@@ -3708,6 +3709,10 @@ body.in-flow .topbar {
 }
 
 /* ===== Login / sign-up ===== */
+body:has(#authScreen) {
+  display: block;
+}
+
 #authScreen {
   display: flex;
 }
@@ -3729,11 +3734,13 @@ html.logged-out body {
 }
 
 #authScreen {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   z-index: 300;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: clip;
+  overflow-y: visible;
   background: linear-gradient(180deg, #F3F8FE 0%, var(--bg) 40%, #DCEAFB 100%);
   font-family: var(--font-ui);
   color: var(--text);
@@ -3746,13 +3753,17 @@ html.logged-out body {
 
 .auth-main {
   position: relative;
-  flex: 1;
+  flex: 1 0 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px));
-  overflow: hidden;
+  justify-content: flex-start;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 16px calc(44px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .auth-corner-leaves {
@@ -3781,8 +3792,10 @@ html.logged-out body {
 .auth-mobile-brand {
   position: relative;
   font-size: 30px;
-  margin-bottom: 22px;
+  margin-top: auto;
+  margin-bottom: 18px;
   color: var(--navy);
+  flex-shrink: 0;
 }
 
 .auth-logo {
@@ -3809,6 +3822,7 @@ html.logged-out body {
   border-radius: 20px;
   padding: 22px 20px 20px;
   box-shadow: var(--shadow-lg);
+  margin-bottom: auto;
 }
 
 .auth-tabs {
@@ -3940,7 +3954,10 @@ html.logged-out body {
 
 @media (min-width: 720px) {
   #authScreen {
+    position: fixed;
+    inset: 0;
     flex-direction: row;
+    overflow: hidden;
   }
 
   .auth-side {
@@ -4031,9 +4048,13 @@ html.logged-out body {
 
   .auth-main {
     flex: 1;
-    padding: 40px;
+    height: 100%;
+    min-height: 0;
+    padding: 32px 40px 44px;
     position: relative;
-    overflow: hidden;
+    overflow-x: clip;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .auth-mobile-brand {
@@ -4045,6 +4066,8 @@ html.logged-out body {
   }
 
   .auth-card {
+    margin-top: auto;
+    margin-bottom: auto;
     padding: 30px 30px 26px;
     max-width: 420px;
     position: relative;
