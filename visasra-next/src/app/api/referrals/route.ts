@@ -3,7 +3,6 @@ import { prisma } from '@/lib/prisma';
 import { getUserFromRequest } from '@/lib/session';
 import {
   ensureUserReferralCode,
-  getClientUserWithReferral,
   normalizeReferralCode,
   normalizePhoneDigits,
   formatReferrerDisplayName,
@@ -113,9 +112,8 @@ export async function POST(req: Request) {
         where: { id: authUser.id },
         data: { referralPromptCompleted: true },
       });
-      const updatedUser = await getClientUserWithReferral(authUser.id);
       return NextResponse.json(
-        { success: true, skipped: true, user: updatedUser },
+        { success: true, skipped: true },
         { headers: NO_STORE_HEADERS }
       );
     }
@@ -222,13 +220,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const updatedUser = await getClientUserWithReferral(callerState.id);
     return NextResponse.json(
       {
         success: true,
         referrerName: formatReferrerDisplayName(referrer.name),
         referralCodeUsed: referrer.referralCode,
-        user: updatedUser,
+        referredByUserId: referrer.id,
       },
       { headers: NO_STORE_HEADERS }
     );

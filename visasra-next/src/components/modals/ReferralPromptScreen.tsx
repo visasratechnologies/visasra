@@ -6,8 +6,11 @@ import type { User } from '@/types/customer';
 interface ReferralPromptScreenProps {
   user: User;
   initialCode?: string;
+  initialReferrerName?: string;
   authHeaders: Record<string, string>;
   onComplete: (updatedUser?: User, appliedMessage?: string) => void;
+  onSyncSuccess?: (data: { referredByUserId?: string; referralCodeUsed?: string; referrerName?: string }) => void;
+  onSyncFailed?: (errorMsg: string) => void;
   onSwitchAccount?: () => void;
   showToast?: (msg: string) => void;
 }
@@ -15,22 +18,35 @@ interface ReferralPromptScreenProps {
 export function ReferralPromptScreen({
   user,
   initialCode = '',
+  initialReferrerName = '',
   authHeaders,
   onComplete,
+  onSyncSuccess,
+  onSyncFailed,
   onSwitchAccount,
   showToast,
 }: ReferralPromptScreenProps) {
-  const [codeInput, setCodeInput] = useState(initialCode.toUpperCase());
+  const normalizedInitialCode = initialCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+  const hasPreVerifiedInitial =
+    Boolean(normalizedInitialCode) &&
+    Boolean(initialReferrerName) &&
+    normalizedInitialCode !== (user.referralCode || '').toUpperCase();
+
+  const [codeInput, setCodeInput] = useState(normalizedInitialCode);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupResult, setLookupResult] = useState<{
     valid: boolean;
     code?: string;
     referrerName?: string;
     error?: string;
-  } | null>(null);
+  } | null>(
+    hasPreVerifiedInitial
+      ? { valid: true, code: normalizedInitialCode, referrerName: initialReferrerName }
+      : null
+  );
   const [submitting, setSubmitting] = useState(false);
 
-  // Live debounced lookup to show who shared the referral code
+  // Fast lookup with zero delay for pre-verified invite links and instant self-check
   useEffect(() => {
     const clean = codeInput.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
     if (!clean) {
@@ -38,6 +54,19 @@ export function ReferralPromptScreen({
       setLookupLoading(false);
       return;
     }
+
+    if (user.referralCode && clean === user.referralCode.toUpperCase()) {
+      setLookupResult({ valid: false, error: 'You cannot use your own referral code' });
+      setLookupLoading(false);
+      return;
+    }
+
+    if (clean === normalizedInitialCode && initialReferrerName) {
+      setLookupResult({ valid: true, code: clean, referrerName: initialReferrerName });
+      setLookupLoading(false);
+      return;
+    }
+
     if (clean.length < 4) {
       setLookupResult(null);
       setLookupLoading(false);
@@ -46,11 +75,11 @@ export function ReferralPromptScreen({
 
     let cancelled = false;
     setLookupLoading(true);
+    const delayMs = clean === normalizedInitialCode ? 0 : 120;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/referrals/lookup?code=${encodeURIComponent(clean)}`, {
           cache: 'no-store',
-          headers: authHeaders,
         });
         const data = await res.json();
         if (!cancelled) {
@@ -65,13 +94,13 @@ export function ReferralPromptScreen({
           setLookupLoading(false);
         }
       }
-    }, 280);
+    }, delayMs);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [codeInput, authHeaders]);
+  }, [codeInput, normalizedInitialCode, initialReferrerName, user.referralCode]);
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +114,39 @@ export function ReferralPromptScreen({
       return;
     }
 
+    // If referrer is already verified on screen, enter app immediately in 0ms and persist cleanly in background
+    if (lookupResult?.valid) {
+      const confirmedName = lookupResult.referrerName || initialReferrerName;
+      const confirmedCode = lookupResult.code || clean;
+      onComplete(
+        {
+          ...user,
+          referralCodeUsed: confirmedCode,
+          referralPromptCompleted: true,
+        },
+        confirmedName ? `Referral linked! Shared by ${confirmedName}` : 'Referral code applied'
+      );
+
+      fetch('/api/referrals', {
+        method: 'POST',
+        keepalive: true,
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ action: 'apply', code: confirmedCode }),
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            onSyncFailed?.(data.error || 'Could not apply referral code');
+          } else {
+            onSyncSuccess?.(data);
+          }
+        })
+        .catch(() => { });
+      return;
+    }
+
+    // Fallback when user submitted before lookup finished
     setSubmitting(true);
     try {
       const res = await fetch('/api/referrals', {
@@ -99,7 +161,12 @@ export function ReferralPromptScreen({
         return;
       }
       onComplete(
-        data.user,
+        {
+          ...user,
+          referredByUserId: data.referredByUserId || user.referredByUserId,
+          referralCodeUsed: data.referralCodeUsed || clean,
+          referralPromptCompleted: true,
+        },
         data.referrerName ? `Referral linked! Shared by ${data.referrerName}` : 'Referral code applied'
       );
     } catch {
@@ -109,27 +176,16 @@ export function ReferralPromptScreen({
     }
   };
 
-  const handleSkip = async () => {
+  const handleSkip = () => {
     if (submitting) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/referrals', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ action: 'skip' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.user) {
-        onComplete(data.user);
-      } else {
-        onComplete({ ...user, referralPromptCompleted: true });
-      }
-    } catch {
-      onComplete({ ...user, referralPromptCompleted: true });
-    } finally {
-      setSubmitting(false);
-    }
+    onComplete({ ...user, referralPromptCompleted: true });
+    fetch('/api/referrals', {
+      method: 'POST',
+      keepalive: true,
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({ action: 'skip' }),
+    }).catch(() => { });
   };
 
   const referrerInitial = (lookupResult?.referrerName || 'V').trim().charAt(0).toUpperCase();

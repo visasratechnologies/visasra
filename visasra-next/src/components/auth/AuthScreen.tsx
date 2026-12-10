@@ -65,9 +65,10 @@ interface AuthScreenProps {
   onAuthSuccess: (user: User, token?: string, fullPhone?: string) => void;
   showToast: (msg: string) => void;
   pendingReferralCode?: string;
+  pendingReferrerName?: string;
 }
 
-export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode }: AuthScreenProps) {
+export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode, pendingReferrerName }: AuthScreenProps) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>(pendingReferralCode ? 'signup' : 'signin');
   const [authMethod, setAuthMethod] = useState<'password' | 'email_otp'>('password');
   const [showPassword, setShowPassword] = useState(false);
@@ -364,7 +365,11 @@ export function AuthScreen({ onAuthSuccess, showToast, pendingReferralCode }: Au
                 lineHeight: 1.4,
               }}
             >
-              Invited with code <strong>{pendingReferralCode}</strong> — Sign up or sign in below to continue.
+              {pendingReferrerName ? (
+                <>Invited by <strong>{pendingReferrerName}</strong> ({pendingReferralCode}) — Sign up or sign in below to continue.</>
+              ) : (
+                <>Invited with code <strong>{pendingReferralCode}</strong> — Sign up or sign in below to continue.</>
+              )}
             </div>
           )}
           {/* Top Toggle: Sign In vs Create Account */}

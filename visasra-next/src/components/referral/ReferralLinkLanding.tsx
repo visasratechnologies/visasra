@@ -17,6 +17,11 @@ export function ReferralLinkLanding({ code, referrerName }: ReferralLinkLandingP
     try {
       if (code) {
         localStorage.setItem('visasra_pending_ref', code);
+        if (referrerName) {
+          localStorage.setItem('visasra_pending_ref_meta', JSON.stringify({ code, referrerName }));
+        } else {
+          localStorage.removeItem('visasra_pending_ref_meta');
+        }
         document.cookie = `visasra_ref=${encodeURIComponent(code)}; Path=/; Max-Age=${30 * 24 * 60 * 60}; SameSite=Lax`;
       }
 
@@ -44,6 +49,11 @@ export function ReferralLinkLanding({ code, referrerName }: ReferralLinkLandingP
       localStorage.removeItem('visasra_customer_cart_dirty_guest');
       if (code) {
         localStorage.setItem('visasra_pending_ref', code);
+        if (referrerName) {
+          localStorage.setItem('visasra_pending_ref_meta', JSON.stringify({ code, referrerName }));
+        } else {
+          localStorage.removeItem('visasra_pending_ref_meta');
+        }
         document.cookie = `visasra_ref=${encodeURIComponent(code)}; Path=/; Max-Age=${30 * 24 * 60 * 60}; SameSite=Lax`;
       }
     } catch { }

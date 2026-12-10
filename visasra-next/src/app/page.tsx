@@ -310,6 +310,7 @@ export default function CustomerApp() {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState(false);
   const [pendingReferralCode, setPendingReferralCode] = useState<string>('');
+  const [pendingReferrerName, setPendingReferrerName] = useState<string>('');
   const [referralCheckReady, setReferralCheckReady] = useState<boolean>(false);
   const [manualReferralPromptOpen, setManualReferralPromptOpen] = useState<boolean>(false);
   const [referralSummary, setReferralSummary] = useState<ReferralSummary | null>(null);
@@ -488,6 +489,15 @@ export default function CustomerApp() {
         if (cleanRef) {
           localStorage.setItem('visasra_pending_ref', cleanRef);
           setPendingReferralCode(cleanRef);
+          const metaRaw = localStorage.getItem('visasra_pending_ref_meta');
+          if (metaRaw) {
+            try {
+              const meta = JSON.parse(metaRaw);
+              if (meta && meta.code === cleanRef && typeof meta.referrerName === 'string' && meta.referrerName.trim()) {
+                setPendingReferrerName(meta.referrerName.trim());
+              }
+            } catch { }
+          }
         }
         if (refParam && typeof window !== 'undefined') {
           urlParams?.delete('ref');
@@ -2786,7 +2796,12 @@ export default function CustomerApp() {
   if (!isLoggedIn) {
     return (
       <>
-        <AuthScreen onAuthSuccess={handleAuthSuccess} showToast={showToast} pendingReferralCode={pendingReferralCode} />
+        <AuthScreen
+          onAuthSuccess={handleAuthSuccess}
+          showToast={showToast}
+          pendingReferralCode={pendingReferralCode}
+          pendingReferrerName={pendingReferrerName}
+        />
         {/* Toast Notification */}
         <div
           id="toast"
@@ -2838,9 +2853,40 @@ export default function CustomerApp() {
         <ReferralPromptScreen
           user={user}
           initialCode={pendingReferralCode && pendingReferralCode !== user.referralCode ? pendingReferralCode : ''}
+          initialReferrerName={pendingReferralCode && pendingReferralCode !== user.referralCode ? pendingReferrerName : ''}
           authHeaders={getAuthHeaders()}
           onSwitchAccount={handleLogout}
           showToast={showToast}
+          onSyncSuccess={(syncData) => {
+            setUser((prev) => {
+              const synced = {
+                ...prev,
+                referralPromptCompleted: true,
+                referredByUserId: syncData.referredByUserId || prev.referredByUserId,
+                referralCodeUsed: syncData.referralCodeUsed || prev.referralCodeUsed,
+              };
+              try {
+                localStorage.setItem('visasra_customer_session_v1', JSON.stringify(synced));
+              } catch { }
+              return synced;
+            });
+            fetchReferralSummary(user);
+          }}
+          onSyncFailed={(errorMsg) => {
+            setUser((prev) => {
+              const reverted = {
+                ...prev,
+                referralPromptCompleted: false,
+                referralCodeUsed: null,
+                referredByUserId: null,
+              };
+              try {
+                localStorage.setItem('visasra_customer_session_v1', JSON.stringify(reverted));
+              } catch { }
+              return reverted;
+            });
+            showToast(errorMsg);
+          }}
           onComplete={(updatedUser, appliedMessage) => {
             if (updatedUser) {
               const merged = { ...user, ...updatedUser, referralPromptCompleted: true };
@@ -2853,9 +2899,11 @@ export default function CustomerApp() {
             }
             try {
               localStorage.removeItem('visasra_pending_ref');
+              localStorage.removeItem('visasra_pending_ref_meta');
               document.cookie = 'visasra_ref=; Path=/; Max-Age=0; SameSite=Lax';
             } catch { }
             setPendingReferralCode('');
+            setPendingReferrerName('');
             setManualReferralPromptOpen(false);
             fetchReferralSummary(updatedUser || user);
             if (appliedMessage) {
