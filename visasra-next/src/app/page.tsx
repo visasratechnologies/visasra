@@ -344,6 +344,7 @@ export default function CustomerApp() {
   const isCartInitializedRef = useRef(false);
   const lastOrdersFetchRef = useRef<number>(0);
   const manualLiveSlotSelectedRef = useRef(false);
+  const justAuthenticatedUserIdRef = useRef<string | null>(null);
 
   // Helper to determine storage key scoped to user or guest
   const getCartStorageKey = (targetUserId?: string | null) => {
@@ -617,6 +618,7 @@ export default function CustomerApp() {
     appliedReferral?: { referrerName?: string; referralCodeUsed?: string } | null
   ) => {
     const normalizedUser = { ...authUser, walletBalance: Number(authUser.walletBalance) || 0 };
+    justAuthenticatedUserIdRef.current = normalizedUser.id || null;
     setUser(normalizedUser);
     if (fullPhone) {
       setCustomerPhone(fullPhone);
@@ -2167,39 +2169,62 @@ export default function CustomerApp() {
 
   useEffect(() => {
     const active = isLoggedIn && (user?.id || user?.email) ? user : null;
-    if (active) {
-      fetchAddresses(active);
-      fetchReferralSummary(active);
-      syncCartWithDatabase(active);
+    if (!active) return;
 
-      // Verify session token against PostgreSQL & sync fresh referral eligibility
-      fetch('/api/user/profile', { cache: 'no-store', headers: getAuthHeaders(active) })
-        .then(async (r) => {
-          if (r.status === 401) {
-            try {
-              localStorage.removeItem('visasra_customer_session_v1');
-              localStorage.removeItem('visasra_token');
-            } catch { }
-            setIsLoggedIn(false);
-            setReferralCheckReady(false);
-            return null;
-          }
-          return r.ok ? r.json() : null;
-        })
-        .then((d) => {
-          if (d && d.success && d.user) {
-            setUser((prev) => {
-              const merged = { ...prev, ...d.user, walletBalance: Number(d.user.walletBalance ?? prev.walletBalance) || 0 };
-              try {
-                localStorage.setItem('visasra_customer_session_v1', JSON.stringify(merged));
-              } catch { }
-              return merged;
-            });
-            setReferralCheckReady(true);
-          }
-        })
-        .catch(() => { });
+    fetchAddresses(active);
+    fetchReferralSummary(active);
+    syncCartWithDatabase(active);
+
+    // Login/signup already returned fresh authoritative user + referral flags
+    if (justAuthenticatedUserIdRef.current && justAuthenticatedUserIdRef.current === active.id) {
+      justAuthenticatedUserIdRef.current = null;
+      return;
     }
+
+    const controller = new AbortController();
+    // Verify session token against PostgreSQL & sync fresh referral eligibility
+    fetch('/api/user/profile', {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: getAuthHeaders(active),
+    })
+      .then(async (r) => {
+        if (r.status === 401) {
+          try {
+            localStorage.removeItem('visasra_customer_session_v1');
+            localStorage.removeItem('visasra_token');
+          } catch { }
+          setIsLoggedIn(false);
+          setReferralCheckReady(false);
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
+      .then((d) => {
+        if (d && d.success && d.user) {
+          setUser((prev) => {
+            const sameUser = !prev.id || prev.id === d.user.id;
+            const merged = {
+              ...prev,
+              ...d.user,
+              walletBalance: Number(d.user.walletBalance ?? prev.walletBalance) || 0,
+              referralPromptCompleted: sameUser
+                ? Boolean(prev.referralPromptCompleted || d.user.referralPromptCompleted || prev.referredByUserId || d.user.referredByUserId)
+                : Boolean(d.user.referralPromptCompleted || d.user.referredByUserId),
+              referredByUserId: sameUser ? (prev.referredByUserId || d.user.referredByUserId || null) : (d.user.referredByUserId || null),
+              referralCodeUsed: sameUser ? (prev.referralCodeUsed || d.user.referralCodeUsed || null) : (d.user.referralCodeUsed || null),
+            };
+            try {
+              localStorage.setItem('visasra_customer_session_v1', JSON.stringify(merged));
+            } catch { }
+            return merged;
+          });
+          setReferralCheckReady(true);
+        }
+      })
+      .catch(() => { });
+
+    return () => controller.abort();
   }, [isLoggedIn, user?.email, user?.id]);
 
   useEffect(() => {
