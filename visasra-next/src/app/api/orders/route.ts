@@ -189,11 +189,13 @@ export async function POST(req: Request) {
       const notesUrl = it.notes?.match(/https?:\/\/[^\s]+/)?.[0] || '';
       const finalUrl = explicitUrl || notesUrl;
       const fullText = `${it.name} ${it.notes || ''} ${finalUrl}`.toLowerCase();
-      
+      const isMapsUrl = /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.google\./i.test(finalUrl);
+
       const isOnline =
         it.sourceType === 'online' ||
-        Boolean(finalUrl) ||
-        /amazon|flipkart|myntra|ajio|meesho|tatacliq|nykaa|croma|reliancedigital/i.test(fullText);
+        (it.sourceType !== 'mind' &&
+          ((Boolean(finalUrl) && !isMapsUrl) ||
+            /amazon|flipkart|myntra|ajio|meesho|tatacliq|nykaa|croma|reliancedigital/i.test(fullText)));
 
       let detectedPlatform = it.onlinePlatform || '';
       if (!detectedPlatform && isOnline) {

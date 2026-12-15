@@ -14,6 +14,7 @@ import { ProfileTab } from '@/components/tabs/ProfileTab';
 import { OrdersTab } from '@/components/tabs/OrdersTab';
 import { AddressesTab } from '@/components/tabs/AddressesTab';
 import { ReferralsTab } from '@/components/tabs/ReferralsTab';
+import { StoreLinkTab } from '@/components/tabs/StoreLinkTab';
 import type { ReferralSummary } from '@/types/customer';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
 import { OrderPlacedModal } from '@/components/modals/OrderPlacedModal';
@@ -334,7 +335,7 @@ export default function CustomerApp() {
   };
 
 
-  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'webpick' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping'>('home');
   const [user, setUser] = useState<User>({ id: '', name: '', email: '', phone: '', walletBalance: 0 });
   const [cart, setCart] = useState<CartItem[]>([]);
 
@@ -516,6 +517,11 @@ export default function CustomerApp() {
         }
       } catch { }
 
+      // Clear old persistent tab key so closing & reopening browser tab always starts on Home
+      try {
+        localStorage.removeItem('visasra_customer_active_tab');
+      } catch { }
+
       const pathToTab: Record<string, string> = {
         'book-slot': 'bookslot',
         'bookslot': 'bookslot',
@@ -526,12 +532,14 @@ export default function CustomerApp() {
         'referrals': 'referrals',
         'addresses': 'addresses',
         'categories': 'categories',
+        'store-link': 'webpick',
+        'webpick': 'webpick',
         'live-shopping': 'live-shopping',
       };
 
-      const savedTab = localStorage.getItem('visasra_customer_active_tab');
+      const savedTab = typeof window !== 'undefined' ? sessionStorage.getItem('visasra_customer_active_tab') : null;
       const resolvedTab = (tabParam && pathToTab[tabParam]) || pathToTab[path] || savedTab;
-      if (resolvedTab && ['home', 'categories', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
+      if (resolvedTab && ['home', 'categories', 'webpick', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
       }
 
@@ -563,10 +571,10 @@ export default function CustomerApp() {
     persistCartLocally(cart, user?.id);
   }, [cart, mounted, user?.id]);
 
-  // Live Auto-Save active tab to localStorage
+  // Keep active tab only for the current open browser tab (resets cleanly to Home when tab is closed & reopened)
   useEffect(() => {
     try {
-      localStorage.setItem('visasra_customer_active_tab', activeTab);
+      sessionStorage.setItem('visasra_customer_active_tab', activeTab);
     } catch { }
   }, [activeTab]);
 
@@ -719,7 +727,7 @@ export default function CustomerApp() {
       );
     }
   };
-  const [sourcingSourceTab, setSourcingSourceTab] = useState<'catalog' | 'mind' | 'online'>('catalog');
+  const [sourcingSourceTab, setSourcingSourceTab] = useState<'catalog' | 'mind'>('catalog');
   const [slotDuration, setSlotDuration] = useState<2 | 3 | 5>(3);
   const getTomorrowDateStr = (): string => {
     const d = new Date();
@@ -776,6 +784,7 @@ export default function CustomerApp() {
   // Source Type 2: Customize Product (What's on your mind)
   const [customTitle, setCustomTitle] = useState('');
   const [customDesc, setCustomDesc] = useState('');
+  const [customStoreLocation, setCustomStoreLocation] = useState('');
   const [customMin, setCustomMin] = useState<string>('1500');
   const [customMax, setCustomMax] = useState<string>('4500');
   const [customQty, setCustomQty] = useState<string>('1');
@@ -831,6 +840,7 @@ export default function CustomerApp() {
       const tabToPath: Record<string, string> = {
         home: '/',
         categories: '/categories',
+        webpick: '/store-link',
         bookslot: '/book-slot',
         orders: '/orders',
         cart: '/cart',
@@ -845,7 +855,14 @@ export default function CustomerApp() {
     }
   };
 
+  const isWebpickSpecial = (slug?: string | null, title?: string | null) =>
+    /web[\s_-]?pick|store[\s_-]?link/i.test(`${slug || ''} ${title || ''}`);
+
   const handleSelectSpecialCategory = (sc: SpecialCategory, fromHome = false, pushToHistory = true) => {
+    if (isWebpickSpecial(sc.slug, sc.title)) {
+      navigateToTab('webpick', pushToHistory);
+      return;
+    }
     setSelectedSpecialForView(sc);
     setSpecialOpenedFromHome(fromHome);
     setSpecialSearchQuery('');
@@ -1863,9 +1880,13 @@ export default function CustomerApp() {
     if (spSlug) {
       const matchedSp = specials.find((s) => s.slug === spSlug);
       if (matchedSp) {
-        setSelectedSpecialForView(matchedSp);
-        setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
-        setActiveTab('categories');
+        if (isWebpickSpecial(matchedSp.slug, matchedSp.title)) {
+          setActiveTab('webpick');
+        } else {
+          setSelectedSpecialForView(matchedSp);
+          setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
+          setActiveTab('categories');
+        }
       }
     }
 
@@ -2483,6 +2504,14 @@ export default function CustomerApp() {
     const minVal = parseInt(customMin, 10) || 0;
     const maxVal = parseInt(customMax, 10) || minVal || 3500;
     const qtyVal = Math.max(1, parseInt(customQty, 10) || 1);
+    const cleanStoreLoc = customStoreLocation.trim();
+    const extractedMapUrl = cleanStoreLoc.match(/https?:\/\/[^\s]+/)?.[0];
+    const combinedNotes = [
+      customDesc.trim(),
+      cleanStoreLoc ? `Preferred Store Location: ${cleanStoreLoc}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     const newItem: CartItem = {
       id: 'custom-' + Date.now(),
@@ -2492,13 +2521,15 @@ export default function CustomerApp() {
       priceMax: maxVal,
       image: primaryImg,
       images: allImgs,
-      notes: customDesc.trim() || undefined,
+      notes: combinedNotes || undefined,
       sourceType: 'mind',
+      sourceUrl: extractedMapUrl,
     };
     commitCartChange(prev => [...prev, newItem]);
     showToast(`Added "${customTitle}" to sourcing basket`);
     setCustomTitle('');
     setCustomDesc('');
+    setCustomStoreLocation('');
     setCustomImg('');
     setCustomImgs([]);
     setCustomMin('1500');
@@ -2632,6 +2663,10 @@ export default function CustomerApp() {
             slotDurationHours: slotDuration,
             slotFee: currentSlotFee,
             items: cart,
+            preferredStore:
+              cart
+                .map((i) => i.notes?.match(/Preferred Store Location:\s*(.+)/)?.[1]?.trim() || '')
+                .find(Boolean) || undefined,
             customerNotes: itemRequirement || deliveryNotes || '',
             shippingAddress: {
               name: activeAddress.name || user.name || 'Recipient',
@@ -3075,6 +3110,8 @@ export default function CustomerApp() {
                 const matched = specialCategories.find(s => s.slug === slug);
                 if (matched) {
                   handleSelectSpecialCategory(matched, true);
+                } else if (isWebpickSpecial(slug)) {
+                  navigateToTab('webpick');
                 } else {
                   setActiveCategoryFilter(slug);
                   navigateToTab('categories');
@@ -3626,6 +3663,34 @@ export default function CustomerApp() {
             </section>
           )}
 
+          {/* ================= SCREEN 2B: DEDICATED WEBPICK / STORE LINK PAGE ================= */}
+          {activeTab === 'webpick' && (
+            <StoreLinkTab
+              cart={cart}
+              onlinePlatform={onlinePlatform}
+              setOnlinePlatform={setOnlinePlatform}
+              onlineUrl={onlineUrl}
+              setOnlineUrl={setOnlineUrl}
+              onlineTitle={onlineTitle}
+              setOnlineTitle={setOnlineTitle}
+              onlinePrice={onlinePrice}
+              setOnlinePrice={setOnlinePrice}
+              onlineImgs={onlineImgs}
+              setOnlineImgs={setOnlineImgs}
+              onlineNotes={onlineNotes}
+              setOnlineNotes={setOnlineNotes}
+              onlineAddedFeedback={onlineAddedFeedback}
+              onSubmitOnlineItem={handleAddOnlineItem}
+              onRemoveItem={handleRemoveCartItem}
+              onProceedToBookSlot={() => {
+                setBookingStep(1);
+                navigateToTab('bookslot');
+              }}
+              onBack={handleGoBack}
+              renderMultiImageUploadBox={renderMultiImageUploadBox}
+            />
+          )}
+
           {/* ================= SCREEN 3: REDESIGNED BOOKING FLOW ================= */}
           {activeTab === 'bookslot' && (
             <section className="screen active" data-screen="bookslot">
@@ -3675,7 +3740,7 @@ export default function CustomerApp() {
                 {/* ================= STEP 1: SOURCING BASKET (MANDATORY ITEMS) ================= */}
                 {bookingStep === 1 && (
                   <div className="bookslot-step1-wrap" style={{ paddingBottom: 160 }}>
-                    {/* Three Source Pill Buttons: Catalog, Store link, Photo */}
+                    {/* Two Source Pill Buttons: Catalog, Photo */}
                     <div className="bookslot-sources-row">
                       <button
                         type="button"
@@ -3684,14 +3749,6 @@ export default function CustomerApp() {
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 20, height: 20 }}><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
                         <span>Catalog</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`bookslot-source-btn ${sourcingSourceTab === 'online' ? 'active' : ''}`}
-                        onClick={() => setSourcingSourceTab('online')}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 20, height: 20 }}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
-                        <span>Store link</span>
                       </button>
                       <button
                         type="button"
@@ -3966,6 +4023,36 @@ export default function CustomerApp() {
                           </label>
                         </div>
 
+                        <div style={{ marginBottom: 14 }}>
+                          <label style={{ display: 'block', marginBottom: 4 }}>
+                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                              Preferred Store Location (Optional — Google Maps Link or Store Name)
+                            </span>
+                            <input
+                              type="text"
+                              className="inp"
+                              placeholder="Paste Google Maps share link (maps.app.goo.gl) or store name & area"
+                              value={customStoreLocation}
+                              onChange={e => setCustomStoreLocation(e.target.value)}
+                            />
+                          </label>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 11, color: '#64748B' }}>
+                              Tip: In Google Maps, tap Share → Copy Link on your preferred store and paste it here.
+                            </span>
+                            {/^https?:\/\/[^\s]+/.test(customStoreLocation.trim()) && (
+                              <a
+                                href={customStoreLocation.trim().match(/https?:\/\/[^\s]+/)?.[0]}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ fontSize: 11.5, fontWeight: 700, color: '#0B4F9C', textDecoration: 'underline' }}
+                              >
+                                Preview in Maps ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
                         {renderMultiImageUploadBox(
                           customImgs,
                           setCustomImgs,
@@ -3988,105 +4075,6 @@ export default function CustomerApp() {
                       </form>
                     )}
 
-                    {/* Source Tab 3: From Online Platform */}
-                    {sourcingSourceTab === 'online' && (
-                      <form onSubmit={handleAddOnlineItem} style={{ background: '#FFFBEB', border: '1.5px solid #FDE68A', borderRadius: 16, padding: 18 }}>
-                        <div style={{ fontWeight: 800, fontSize: 14, color: '#92400E', marginBottom: 12 }}>
-                          Order From Any Online Indian Platform:
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 10 }}>
-                          <label>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Platform</span>
-                            <select
-                              className="inp"
-                              value={onlinePlatform}
-                              onChange={e => setOnlinePlatform(e.target.value)}
-                            >
-                              <option>Amazon.in</option>
-                              <option>Flipkart</option>
-                              <option>Myntra</option>
-                              <option>Nykaa</option>
-                              <option>Ajio</option>
-                              <option>GRT Jewellers</option>
-                              <option>Tanishq</option>
-                              <option>Nalli Silks</option>
-                              <option>Other Online Store</option>
-                            </select>
-                          </label>
-                          <label>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Product Web Link / URL *</span>
-                            <input
-                              type="url"
-                              className="inp"
-                              placeholder="https://www.amazon.in/dp/..."
-                              value={onlineUrl}
-                              onChange={e => setOnlineUrl(e.target.value)}
-                              required
-                            />
-                          </label>
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 10 }}>
-                          <label>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Product Title / Description</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="e.g. Copper Water Dispenser 5L"
-                              value={onlineTitle}
-                              onChange={e => setOnlineTitle(e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Listed Price (₹)</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="inp"
-                              placeholder="0"
-                              value={onlinePrice}
-                              onChange={e => {
-                                const val = e.target.value.replace(/\D/g, '');
-                                setOnlinePrice(val.replace(/^0+(?=\d)/, ''));
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        {renderMultiImageUploadBox(
-                          onlineImgs,
-                          setOnlineImgs,
-                          'Product Photos / Screenshots (Up to 4 Pics)',
-                          'Upload up to 4 screenshots or photos of this online product from your device'
-                        )}
-
-                        <label style={{ display: 'block', marginBottom: 14 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Special Instructions (Size, Variant, Color)</span>
-                          <input
-                            type="text"
-                            className="inp"
-                            placeholder="e.g. Size L, Maroon color, or delivery speed preference"
-                            value={onlineNotes}
-                            onChange={e => setOnlineNotes(e.target.value)}
-                          />
-                        </label>
-
-                        <button
-                          type="submit"
-                          className="btn-concierge-primary"
-                          style={{
-                            width: '100%',
-                            justifyContent: 'center',
-                            transition: 'all 0.2s ease',
-                            ...(onlineAddedFeedback ? { background: '#0B4F9C', borderColor: '#071D3A', color: '#fff', transform: 'scale(0.99)', boxShadow: '0 2px 10px rgba(11, 79, 156, 0.35)' } : {})
-                          }}
-                        >
-                          {onlineAddedFeedback ? '✓ Added to Cart!' : '+ Add to Cart'}
-                        </button>
-                      </form>
-                    )}
-
                     {/* Basket Status: Empty Bag Card vs Items List (Positioned Below Uploads / Catalog Input) */}
                     <div style={{ marginTop: 28, marginBottom: 20 }}>
                       {cart.length === 0 ? (
@@ -4100,7 +4088,7 @@ export default function CustomerApp() {
                           </div>
                           <div>
                             <div className="bookslot-empty-title">Your basket is currently empty</div>
-                            <div className="bookslot-empty-sub">Select products from the catalog above, customize an item, or paste a store link.</div>
+                            <div className="bookslot-empty-sub">Select products from the catalog above or customize an item with reference photos.</div>
                           </div>
                         </div>
                       ) : (

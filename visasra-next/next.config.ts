@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
       { source: '/referrals', destination: '/' },
       { source: '/addresses', destination: '/' },
       { source: '/categories', destination: '/' },
+      { source: '/store-link', destination: '/' },
       { source: '/live-shopping', destination: '/' },
     ];
   },

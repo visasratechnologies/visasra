@@ -302,4 +302,4 @@ export interface ReferralSummary {
   ordersCount: number;
 }
 
-export type CustomerTab = 'home' | 'categories' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping';
+export type CustomerTab = 'home' | 'categories' | 'webpick' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping';
