@@ -1,5 +1,6 @@
 import React from 'react';
 import { Order, User, LiveSessionDetails, LiveProductItem, LiveOption, CustomerTab } from '@/types/customer';
+import { isOrderLiveEligible, isOrderShoppingDone } from '@/lib/orderStatus';
 
 interface LiveShoppingTabProps {
   orders: Order[];
@@ -53,6 +54,91 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
     0
   ) || 0;
 
+  const selectableOrders = orders.filter((o) => isOrderLiveEligible(o));
+  const sortedOrders = [...selectableOrders].sort((a, b) => {
+    const rank = (o: Order) => {
+      const hasOpts = o.items?.some((it) => (it.options?.length || 0) > 0 || it.status !== 'waiting');
+      const isLiveOrder =
+        o.liveSession?.status === 'live' ||
+        o.status === 'shopping' ||
+        o.trackingStage === 'shopping' ||
+        Boolean(o.liveSession?.onlineStartedAt);
+      return (hasOpts ? 2 : 0) + (isLiveOrder ? 1 : 0);
+    };
+    return rank(b) - rank(a);
+  });
+  const currentOrder =
+    sortedOrders.find((o) => o.slotKey === liveSessionSlot) ||
+    orders.find((o) => o.slotKey === liveSessionSlot) ||
+    sortedOrders[0] ||
+    null;
+
+  const isSessionFinished =
+    liveSessionData?.status === 'completed' ||
+    liveSessionData?.stage === 'packed' ||
+    isOrderShoppingDone(currentOrder);
+
+  // If no live session is active and no finished session was specifically selected, show a clean empty state
+  if (!liveSessionSlot && sortedOrders.length === 0) {
+    return (
+      <section className="screen active" data-screen="live-shopping">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+          <button className="back-row" onClick={onBackToOrders} aria-label="Back" style={{ margin: 0, fontWeight: 700, fontSize: 13.5 }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+            Back to Orders
+          </button>
+          {onRefreshLive && (
+            <button
+              type="button"
+              onClick={onRefreshLive}
+              style={{
+                background: '#FFFFFF',
+                border: '1.2px solid #CBD5E1',
+                borderRadius: 8,
+                padding: '5px 10px',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#0B4F9C',
+                cursor: 'pointer',
+              }}
+            >
+              ↻ Refresh
+            </button>
+          )}
+        </div>
+
+        <div className="card pad" style={{ textAlign: 'center', padding: '44px 20px', maxWidth: 640, margin: '24px auto', background: '#FFFFFF', borderRadius: 20, border: '1.5px solid #E2E8F0' }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#071D3A', marginBottom: 8 }}>
+            No Active Live Shopping Session Right Now
+          </div>
+          <p style={{ margin: '0 0 20px', fontSize: 13.5, color: '#64748B', lineHeight: 1.5 }}>
+            When your scheduled shopping slot starts and your personal shopper enters the store, live options and approvals will appear here automatically. Completed and packed orders are tracked in Orders.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onBackToOrders}
+              style={{ borderRadius: 10, padding: '10px 18px', fontSize: 13.5, fontWeight: 700 }}
+            >
+              View Orders &amp; Tracking →
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => onNavigate('bookslot')}
+              style={{ borderRadius: 10, padding: '10px 18px', fontSize: 13.5, fontWeight: 700 }}
+            >
+              Book New Slot
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="screen active" data-screen="live-shopping">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
@@ -63,78 +149,61 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
           Back to Orders
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="live-pulsing-badge">
-            <span className="live-pulsing-dot" />
-            LIVE IN-STORE SHOPPER ACTIVE
+          <span
+            className="live-pulsing-badge"
+            style={
+              isSessionFinished
+                ? { background: '#ECFDF5', borderColor: '#A7F3D0', color: '#047857' }
+                : undefined
+            }
+          >
+            {!isSessionFinished && <span className="live-pulsing-dot" />}
+            {isSessionFinished ? '✓ SHOPPING COMPLETED · PACKED' : 'LIVE IN-STORE SHOPPER ACTIVE'}
           </span>
-          {(() => {
-            const selectableOrders = orders.filter(
-              (o) => !['delivered', 'cancelled'].includes(o.status) && o.orderType !== 'online'
-            );
-            const sortedOrders = [...selectableOrders].sort((a, b) => {
-              const rank = (o: Order) => {
-                const hasOpts = o.items?.some((it) => (it.options?.length || 0) > 0 || it.status !== 'waiting');
-                const isLiveOrder =
+          {sortedOrders.length > 1 ? (
+            <select
+              className="inp"
+              style={{ padding: '6px 12px', fontSize: 12.5, height: 'auto', width: 'auto', background: '#fff', border: '1.2px solid #CBD5E1', borderRadius: 8, fontWeight: 700, color: '#071D3A' }}
+              value={liveSessionSlot || sortedOrders[0]?.slotKey || ''}
+              onChange={(e) => setLiveSessionSlot(e.target.value)}
+            >
+              {sortedOrders.map((o) => {
+                const isLiveTag =
                   o.liveSession?.status === 'live' ||
                   o.status === 'shopping' ||
                   o.trackingStage === 'shopping' ||
-                  Boolean(o.liveSession?.onlineStartedAt);
-                return (hasOpts ? 2 : 0) + (isLiveOrder ? 1 : 0);
-              };
-              return rank(b) - rank(a);
-            });
-            const currentOrder =
-              sortedOrders.find((o) => o.slotKey === liveSessionSlot) || sortedOrders[0] || orders[0];
-
-            return (
-              <>
-                {sortedOrders.length > 1 ? (
-                  <select
-                    className="inp"
-                    style={{ padding: '6px 12px', fontSize: 12.5, height: 'auto', width: 'auto', background: '#fff', border: '1.2px solid #CBD5E1', borderRadius: 8, fontWeight: 700, color: '#071D3A' }}
-                    value={liveSessionSlot || sortedOrders[0]?.slotKey || ''}
-                    onChange={(e) => setLiveSessionSlot(e.target.value)}
-                  >
-                    {sortedOrders.map((o) => {
-                      const isLiveTag =
-                        o.liveSession?.status === 'live' ||
-                        o.status === 'shopping' ||
-                        o.trackingStage === 'shopping' ||
-                        Boolean(o.items?.some((it) => (it.options?.length || 0) > 0));
-                      return (
-                        <option key={o.slotKey} value={o.slotKey}>
-                          {isLiveTag ? '🟢 ' : ''}
-                          {o.orderNumber} ({o.slotLabel || 'Live Shopping'})
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : currentOrder ? (
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#071D3A', background: '#FFFFFF', border: '1.2px solid #E2E8F0', padding: '5px 12px', borderRadius: 8 }}>
-                    {currentOrder.orderNumber} · {currentOrder.slotLabel || 'Live Sourcing'}
-                  </span>
-                ) : null}
-                {onRefreshLive && (
-                  <button
-                    type="button"
-                    onClick={onRefreshLive}
-                    style={{
-                      background: '#FFFFFF',
-                      border: '1.2px solid #CBD5E1',
-                      borderRadius: 8,
-                      padding: '5px 10px',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: '#0B4F9C',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ↻ Refresh
-                  </button>
-                )}
-              </>
-            );
-          })()}
+                  Boolean(o.items?.some((it) => (it.options?.length || 0) > 0));
+                return (
+                  <option key={o.slotKey} value={o.slotKey}>
+                    {isLiveTag ? '🟢 ' : ''}
+                    {o.orderNumber} ({o.slotLabel || 'Live Shopping'})
+                  </option>
+                );
+              })}
+            </select>
+          ) : currentOrder ? (
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#071D3A', background: '#FFFFFF', border: '1.2px solid #E2E8F0', padding: '5px 12px', borderRadius: 8 }}>
+              {currentOrder.orderNumber} · {currentOrder.slotLabel || 'Live Sourcing'}
+            </span>
+          ) : null}
+          {onRefreshLive && (
+            <button
+              type="button"
+              onClick={onRefreshLive}
+              style={{
+                background: '#FFFFFF',
+                border: '1.2px solid #CBD5E1',
+                borderRadius: 8,
+                padding: '5px 10px',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#0B4F9C',
+                cursor: 'pointer',
+              }}
+            >
+              ↻ Refresh
+            </button>
+          )}
         </div>
       </div>
 
@@ -604,11 +673,15 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
               className="btn btn-primary"
               style={{ width: '100%', marginTop: 16, justifyContent: 'center', padding: '12px 18px', fontSize: 14, fontWeight: 800 }}
               onClick={() => {
-                onNavigate('cart');
-                showToast('Approved items transferred to checkout cart');
+                if (isSessionFinished) {
+                  onBackToOrders();
+                } else {
+                  onNavigate('cart');
+                  showToast('Approved items transferred to checkout cart');
+                }
               }}
             >
-              Proceed to Secure Checkout →
+              {isSessionFinished ? 'View Order & Tracking →' : 'Proceed to Secure Checkout →'}
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, fontSize: 11.5, color: 'var(--text-dim)' }}>

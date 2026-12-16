@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Order } from '@/types/customer';
+import { isOrderShoppingDone } from '@/lib/orderStatus';
 
 interface OrdersTabProps {
   orders: Order[];
@@ -57,15 +58,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const isCompletedOrder = (o: Order) =>
     o.status === 'delivered' || o.status === 'shipped' || o.status === 'cancelled' || o.trackingStage === 'out_for_delivery';
 
-  // Live Orders: ONLY orders currently shopping/packing OR assigned today within 2 hours before start
+  // Live Orders: ONLY orders currently shopping/awaiting check-in (excludes already packed/shipped/delivered/completed)
   const isInProgressOrder = (o: Order) => {
-    if (isCompletedOrder(o)) return false;
+    if (isCompletedOrder(o) || isOrderShoppingDone(o)) return false;
     const isActivelyLive =
       Boolean(o.liveSession?.onlineStartedAt) ||
       o.status === 'shopping' ||
       o.trackingStage === 'shopping' ||
       o.trackingStage === 'purchased' ||
-      o.trackingStage === 'packed' ||
       ['shopping', 'heading_to_store', 'purchased'].includes(o.liveSession?.stage || '');
 
     if (isActivelyLive) return true;
@@ -367,8 +367,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 o.trackingStage === 'shopping' ||
                 Boolean(o.liveSession?.onlineStartedAt) ||
                 ['shopping', 'heading_to_store'].includes(o.liveSession?.stage || '');
+              const isPackedReady = o.status === 'packed' || o.trackingStage === 'packed' || o.liveSession?.stage === 'packed' || o.liveSession?.status === 'completed';
               const statusLine = isComp
                 ? (o.status === 'delivered' ? 'Delivered' : 'Dispatched with Tracking')
+                : isPackedReady
+                ? 'Packed at Dark Store · Awaiting Courier'
                 : hasPendingApproval
                 ? 'Options ready · Review & Approve'
                 : isActivelyShopping

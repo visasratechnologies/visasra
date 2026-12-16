@@ -17,6 +17,7 @@ import { ReferralsTab } from '@/components/tabs/ReferralsTab';
 import { StoreLinkTab } from '@/components/tabs/StoreLinkTab';
 import type { ReferralSummary } from '@/types/customer';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
+import { isOrderLiveEligible, isOrderShoppingDone } from '@/lib/orderStatus';
 import { OrderPlacedModal } from '@/components/modals/OrderPlacedModal';
 import { InsufficientBalanceModal } from '@/components/modals/InsufficientBalanceModal';
 import { ReferralPromptScreen } from '@/components/modals/ReferralPromptScreen';
@@ -1310,10 +1311,8 @@ export default function CustomerApp() {
   };
 
   const pickBestLiveSlot = (orderList: Order[]): string | null => {
-    const candidates = orderList.filter(
-      (o) => o && o.slotKey && !['delivered', 'cancelled'].includes(o.status) && o.orderType !== 'online'
-    );
-    if (candidates.length === 0) return orderList[0]?.slotKey || null;
+    const candidates = orderList.filter((o) => isOrderLiveEligible(o));
+    if (candidates.length === 0) return null;
 
     const scoreOrder = (o: Order): number => {
       let score = 0;
@@ -1442,11 +1441,13 @@ export default function CustomerApp() {
 
   // Auto-select the active live/sourcing order when opening or refreshing /live-shopping
   useEffect(() => {
-    if (activeTab !== 'live-shopping' || orders.length === 0) return;
-    const existsInOrders = Boolean(liveSessionSlot && orders.some((o) => o.slotKey === liveSessionSlot));
+    if (activeTab !== 'live-shopping') return;
+    const selectedOrder = liveSessionSlot ? orders.find((o) => o.slotKey === liveSessionSlot) : null;
+    const isSelectedDone = Boolean(selectedOrder && isOrderShoppingDone(selectedOrder));
     const bestSlot = pickBestLiveSlot(orders);
-    if (!existsInOrders || (!manualLiveSlotSelectedRef.current && bestSlot && bestSlot !== liveSessionSlot)) {
-      if (bestSlot) setLiveSessionSlot(bestSlot);
+
+    if (!selectedOrder || (isSelectedDone && !manualLiveSlotSelectedRef.current) || (!manualLiveSlotSelectedRef.current && bestSlot !== liveSessionSlot)) {
+      setLiveSessionSlot(bestSlot);
     }
   }, [activeTab, orders, liveSessionSlot]);
 
@@ -3040,12 +3041,9 @@ export default function CustomerApp() {
         <button
           className={`nav-btn ${activeTab === 'live-shopping' ? 'active' : ''}`}
           onClick={() => {
+            manualLiveSlotSelectedRef.current = false;
             const bestSlot = pickBestLiveSlot(orders);
-            if (!manualLiveSlotSelectedRef.current && bestSlot) {
-              setLiveSessionSlot(bestSlot);
-            } else if (!liveSessionSlot && bestSlot) {
-              setLiveSessionSlot(bestSlot);
-            }
+            setLiveSessionSlot(bestSlot);
             loadData(user, true);
             navigateToTab('live-shopping');
           }}
