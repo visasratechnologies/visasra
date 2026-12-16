@@ -830,7 +830,43 @@ export default function CustomerApp() {
   const [selectedQuickAmt, setSelectedQuickAmt] = useState<number | null>(2500);
 
   // Central Navigation & History Handler
+  const scrollContentToTop = () => {
+    if (typeof window === 'undefined') return;
+    const reset = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      document.querySelectorAll<HTMLElement>('.screen, .screens, #app').forEach((el) => {
+        if (el.scrollTop !== 0) el.scrollTop = 0;
+      });
+    };
+    reset();
+    window.requestAnimationFrame(() => {
+      reset();
+    });
+  };
+
+  const lastNavViewKeyRef = useRef<string>('');
+  useEffect(() => {
+    const viewKey = [
+      activeTab,
+      selectedSpecialForView?.slug || selectedSpecialForView?.id || '',
+      selectedCategoryForView?.id || '',
+      selectedProductForTypes?.id || '',
+    ].join('|');
+    if (lastNavViewKeyRef.current === viewKey) return;
+    lastNavViewKeyRef.current = viewKey;
+    scrollContentToTop();
+  }, [
+    activeTab,
+    selectedSpecialForView?.slug,
+    selectedSpecialForView?.id,
+    selectedCategoryForView?.id,
+    selectedProductForTypes?.id,
+  ]);
+
   const navigateToTab = (tab: typeof activeTab, pushToHistory = true) => {
+    scrollContentToTop();
     setActiveTab(tab);
     setSelectedSpecialForView(null);
     setSpecialOpenedFromHome(false);
@@ -864,6 +900,7 @@ export default function CustomerApp() {
       navigateToTab('webpick', pushToHistory);
       return;
     }
+    scrollContentToTop();
     setSelectedSpecialForView(sc);
     setSpecialOpenedFromHome(fromHome);
     setSpecialSearchQuery('');
@@ -880,6 +917,7 @@ export default function CustomerApp() {
   };
 
   const handleSelectCategory = (c: Category, pushToHistory = true, clearSpecial = true) => {
+    scrollContentToTop();
     if (clearSpecial) {
       setSelectedSpecialForView(null);
       setSpecialOpenedFromHome(false);
@@ -901,6 +939,7 @@ export default function CustomerApp() {
   };
 
   const handleSelectProductForTypes = (p: Product, pushToHistory = true) => {
+    scrollContentToTop();
     setSelectedProductForTypes(p);
     setTypeSearchQuery('');
     if (pushToHistory && typeof window !== 'undefined' && selectedCategoryForView) {
