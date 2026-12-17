@@ -1152,13 +1152,14 @@ export default function WorkerApp() {
   };
 
   // Check verification status from Admin
-  const checkKycStatus = async () => {
+  const checkKycStatus = async (silent = false) => {
     if (!worker?.id && !worker?.email && !worker?.phone) return;
-    setCheckingKyc(true);
+    if (!silent) setCheckingKyc(true);
     try {
       const query = worker?.id ? `workerId=${worker.id}` : worker?.email ? `email=${encodeURIComponent(worker.email)}` : `phone=${worker?.phone}`;
       const res = await fetch(`/api/worker/kyc?${query}`, {
         headers: getWorkerAuthHeaders(),
+        cache: 'no-store',
       });
       const data = await res.json();
       setLastKycCheck(new Date());
@@ -1168,35 +1169,48 @@ export default function WorkerApp() {
         localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(w));
         if (w.kycStatus === 'verified' || w.kycStatus === 'approved') {
           setInitialJobsLoaded(false);
-          showToast('Congratulations! Admin has approved your application.');
+          if (!silent) showToast('Congratulations! Admin has approved your application.');
           setScreen('home');
           setActiveTab('home');
           await fetchJobs(w.id);
         } else if (w.kycStatus === 'rejected') {
-          showToast('Application not approved. Please see feedback and resubmit.');
+          if (!silent) showToast(w.kycReason ? 'Loaded latest feedback from Admin.' : 'Application requires updates. Please see note.');
           setScreen('kycrej');
         } else {
-          showToast('Verification in progress. Admin is reviewing your submitted documents.');
+          if (!silent) showToast('Verification in progress. Admin is reviewing your submitted documents.');
         }
-      } else {
+      } else if (!silent) {
         showToast('Could not fetch updated status. Try again.');
       }
     } catch {
-      showToast('Network error checking status. Please try again.');
+      if (!silent) showToast('Network error checking status. Please try again.');
     } finally {
-      setCheckingKyc(false);
+      if (!silent) setCheckingKyc(false);
     }
   };
 
-  // Auto-poll KYC verification status while partner is on wait screen
+  // Auto-sync KYC status & rejection reason on wait/rejected screens + window focus
   useEffect(() => {
-    if (screen === 'kycwait' && (worker?.id || worker?.email || worker?.phone)) {
-      const timer = setInterval(() => {
-        checkKycStatus();
-      }, 25000);
-      return () => clearInterval(timer);
+    if (!['kycwait', 'kycrej'].includes(screen) || (!worker?.id && !worker?.email && !worker?.phone)) {
+      return;
     }
-  }, [screen, worker?.id, worker?.email, worker?.phone]);
+    const onFocusOrVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        checkKycStatus(true);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const timer =
+      screen === 'kycwait' || (screen === 'kycrej' && !worker?.kycReason)
+        ? setInterval(() => checkKycStatus(true), 20000)
+        : null;
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      if (timer) clearInterval(timer);
+    };
+  }, [screen, worker?.id, worker?.email, worker?.phone, worker?.kycReason]);
 
   // Sign out helper
   const handleSignOut = () => {
@@ -2025,6 +2039,16 @@ export default function WorkerApp() {
             </div>
 
             <div className="body has-bar" style={{ padding: '14px 16px' }}>
+              {worker?.kycStatus === 'rejected' && worker?.kycReason && (
+                <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 10, padding: '12px', marginBottom: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: '#991B1B', marginBottom: 3 }}>
+                    Admin Verification Note
+                  </div>
+                  <div style={{ fontSize: 13, color: '#7F1D1D', lineHeight: 1.45 }}>
+                    {worker.kycReason}
+                  </div>
+                </div>
+              )}
               <div className="note" style={{ background: '#EAF2FC', border: '1px solid #CFE0F3', borderRadius: 10, padding: '12px', marginBottom: 16 }}>
                 <b>Verification Required for Portal Access</b><br />
                 <span style={{ fontSize: 13, color: '#4C6180' }}>
@@ -2628,7 +2652,7 @@ export default function WorkerApp() {
                   type="button"
                   className="kyc-refresh-btn"
                   disabled={checkingKyc}
-                  onClick={checkKycStatus}
+                  onClick={() => checkKycStatus(false)}
                 >
                   <svg
                     className={checkingKyc ? 'spin' : ''}
@@ -2726,7 +2750,9 @@ export default function WorkerApp() {
                 <div className="kyc-rej-reason-box">
                   <div className="kyc-rej-reason-label">Admin Verification Note:</div>
                   <div className="kyc-rej-reason-text">
-                    {worker?.kycReason || 'One or more submitted document photos were blurry, expired, or had mismatched information. Please re-check and upload clear copies.'}
+                    {worker?.kycReason?.trim()
+                      ? worker.kycReason
+                      : 'Your application requires updated verification details before activation. Please review your details and resubmit below, or tap Refresh Status to check for an updated note.'}
                   </div>
                 </div>
 
@@ -2757,13 +2783,25 @@ export default function WorkerApp() {
                 </a>
               </div>
 
-              <button
-                type="button"
-                className="kyc-signout-bottom-btn"
-                onClick={handleSignOut}
-              >
-                Sign out
-              </button>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  type="button"
+                  className="kyc-signout-bottom-btn"
+                  style={{ flex: 1, color: '#0B4F9C', borderColor: '#BFDBFE', background: '#EFF6FF' }}
+                  disabled={checkingKyc}
+                  onClick={() => checkKycStatus(false)}
+                >
+                  {checkingKyc ? 'Checking...' : 'Refresh Status & Note'}
+                </button>
+                <button
+                  type="button"
+                  className="kyc-signout-bottom-btn"
+                  style={{ flex: 1 }}
+                  onClick={handleSignOut}
+                >
+                  Sign out
+                </button>
+              </div>
             </div>
           </div>
         )}

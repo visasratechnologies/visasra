@@ -32,6 +32,7 @@ interface Worker {
   rating: number;
   ordersDone: number;
   kycStatus: string; // 'none' | 'pending' | 'verified' | 'rejected'
+  kycReason?: string | null;
   walletBalance: number;
   aadhaarNumber?: string | null;
   aadhaarFront?: string | null;
@@ -285,7 +286,7 @@ export default function AdminCockpit() {
 
   const openKycModal = (w: Worker) => {
     setKycModalWorker(w);
-    setKycRejectReason('');
+    setKycRejectReason(w.kycReason || '');
     setKycModalError('');
   };
 
@@ -1590,15 +1591,38 @@ export default function AdminCockpit() {
                             <span
                               className="pill"
                               style={{
-                                background: isKycVerified ? '#DCFCE7' : isKycPending ? '#FEF3C7' : '#FEE2E2',
-                                color: isKycVerified ? '#166534' : isKycPending ? '#92400E' : '#B91C1C',
+                                background: isKycVerified
+                                  ? '#DCFCE7'
+                                  : isKycPending
+                                    ? '#FEF3C7'
+                                    : w.kycStatus === 'rejected'
+                                      ? '#FEE2E2'
+                                      : '#F1F5F9',
+                                color: isKycVerified
+                                  ? '#166534'
+                                  : isKycPending
+                                    ? '#92400E'
+                                    : w.kycStatus === 'rejected'
+                                      ? '#B91C1C'
+                                      : '#475569',
                                 fontWeight: 700,
                                 fontSize: 11.5,
                               }}
                             >
-                              {isKycVerified ? 'Verified' : isKycPending ? 'Review Pending' : 'Incomplete / Rejected'}
+                              {isKycVerified
+                                ? 'Verified'
+                                : isKycPending
+                                  ? 'Review Pending'
+                                  : w.kycStatus === 'rejected'
+                                    ? 'Rejected'
+                                    : 'Incomplete'}
                             </span>
                           </div>
+                          {w.kycStatus === 'rejected' && w.kycReason && (
+                            <div style={{ fontSize: 11, color: '#B91C1C', fontWeight: 600, marginTop: 4, maxWidth: 220, lineHeight: 1.35 }}>
+                              Note: {w.kycReason}
+                            </div>
+                          )}
                           {w.aadhaarNumber && <div style={{ fontSize: 11, color: '#4C6180', marginTop: 3 }}>Aadhaar: {w.aadhaarNumber}</div>}
                           {w.panNumber && <div style={{ fontSize: 11, color: '#4C6180' }}>PAN: {w.panNumber}</div>}
                         </td>
@@ -1652,7 +1676,7 @@ export default function AdminCockpit() {
                               className="btn o"
                               style={{ padding: '6px 10px', fontSize: 11.5 }}
                             >
-                              Verify KYC
+                              {w.kycStatus === 'rejected' ? 'Review / Edit Note' : 'Verify KYC'}
                             </button>
 
                             {hasEarnings && (
@@ -2990,13 +3014,13 @@ export default function AdminCockpit() {
             {/* Rejection Reason Input */}
             <div style={{ marginBottom: 18 }}>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#092B55', marginBottom: 4 }}>
-                Reason for Rejection (if rejecting):
+                Reason for Rejection (shown directly to the partner):
               </label>
               <input
                 type="text"
                 value={kycRejectReason}
                 onChange={(e) => setKycRejectReason(e.target.value)}
-                placeholder="e.g. Aadhaar name does not match bank account"
+                placeholder="e.g. Minimum age requirement not met / Aadhaar unclear"
                 style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #CBDBEE', fontSize: 13 }}
               />
             </div>
@@ -3019,7 +3043,11 @@ export default function AdminCockpit() {
                   opacity: kycSubmitting ? 0.65 : 1,
                 }}
               >
-                {kycSubmitting ? 'Updating...' : 'Reject Documents'}
+                {kycSubmitting
+                  ? 'Updating...'
+                  : kycModalWorker.kycStatus === 'rejected'
+                    ? 'Save Rejection Note'
+                    : 'Reject Documents'}
               </button>
               <button
                 type="button"
