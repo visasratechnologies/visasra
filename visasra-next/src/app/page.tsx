@@ -524,6 +524,7 @@ export default function CustomerApp() {
       } catch { }
 
       const pathToTab: Record<string, string> = {
+        'uploads': 'bookslot',
         'book-slot': 'bookslot',
         'bookslot': 'bookslot',
         'orders': 'orders',
@@ -538,10 +539,17 @@ export default function CustomerApp() {
         'live-shopping': 'live-shopping',
       };
 
+      const stepParam = urlParams?.get('step');
       const savedTab = typeof window !== 'undefined' ? sessionStorage.getItem('visasra_customer_active_tab') : null;
-      const resolvedTab = (tabParam && pathToTab[tabParam]) || pathToTab[path] || savedTab;
+      let resolvedTab = (tabParam && pathToTab[tabParam]) || pathToTab[path] || savedTab;
+      if ((path === 'book-slot' || path === 'bookslot') && (stepParam === '2' || stepParam === '3')) {
+        resolvedTab = 'cart';
+      }
       if (resolvedTab && ['home', 'categories', 'webpick', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
+        if (resolvedTab === 'cart' && (stepParam === '2' || stepParam === '3')) {
+          setBookingStep(stepParam === '3' ? 3 : 2);
+        }
       }
 
       // 4. Hydrate catalog instantaneously from localStorage cache (0ms on refresh/return)
@@ -715,20 +723,26 @@ export default function CustomerApp() {
     label: 'Home',
   });
 
-  // Booking Flow State (3 Steps: Sourcing Basket -> Delivery & Contact -> Slot & Timing)
+  // Checkout Step State inside Cart (1: Review Cart -> 2: Delivery & Contact -> 3: Slot & Pay)
   const [bookingStep, setBookingStep] = useState<1 | 2 | 3>(1);
 
   const goToBookingStep = (step: 1 | 2 | 3, pushToHistory = true) => {
+    scrollContentToTop();
+    if (step === 2 && savedAddresses.length === 0) {
+      setIsAddingAddress(true);
+    }
     setBookingStep(step);
+    if (step > 1 && activeTab !== 'cart') {
+      setActiveTab('cart');
+    }
     if (pushToHistory && typeof window !== 'undefined') {
       window.history.pushState(
-        { tab: 'bookslot', bookingStep: step, catId: null, prodId: null },
+        { tab: 'cart', bookingStep: step, catId: null, prodId: null },
         '',
-        step === 1 ? '/book-slot' : `/book-slot?step=${step}`
+        step === 1 ? '/cart' : `/cart?step=${step}`
       );
     }
   };
-  const [sourcingSourceTab, setSourcingSourceTab] = useState<'catalog' | 'mind'>('catalog');
   const [slotDuration, setSlotDuration] = useState<2 | 3 | 5>(3);
   const getTomorrowDateStr = (): string => {
     const d = new Date();
@@ -850,6 +864,7 @@ export default function CustomerApp() {
   useEffect(() => {
     const viewKey = [
       activeTab,
+      activeTab === 'cart' ? String(bookingStep) : '',
       selectedSpecialForView?.slug || selectedSpecialForView?.id || '',
       selectedCategoryForView?.id || '',
       selectedProductForTypes?.id || '',
@@ -859,6 +874,7 @@ export default function CustomerApp() {
     scrollContentToTop();
   }, [
     activeTab,
+    bookingStep,
     selectedSpecialForView?.slug,
     selectedSpecialForView?.id,
     selectedCategoryForView?.id,
@@ -868,6 +884,9 @@ export default function CustomerApp() {
   const navigateToTab = (tab: typeof activeTab, pushToHistory = true) => {
     scrollContentToTop();
     setActiveTab(tab);
+    if (tab === 'cart') {
+      setBookingStep(1);
+    }
     setSelectedSpecialForView(null);
     setSpecialOpenedFromHome(false);
     setSpecialSearchQuery('');
@@ -878,7 +897,7 @@ export default function CustomerApp() {
         home: '/',
         categories: '/categories',
         webpick: '/store-link',
-        bookslot: '/book-slot',
+        bookslot: '/uploads',
         orders: '/orders',
         cart: '/cart',
         wallet: '/wallet',
@@ -888,7 +907,11 @@ export default function CustomerApp() {
         'live-shopping': '/live-shopping',
       };
       const targetPath = tabToPath[tab] || '/';
-      window.history.pushState({ tab, specialSlug: null, fromHome: false, catId: null, prodId: null }, '', targetPath);
+      window.history.pushState(
+        { tab, bookingStep: tab === 'cart' ? 1 : undefined, specialSlug: null, fromHome: false, catId: null, prodId: null },
+        '',
+        targetPath
+      );
     }
   };
 
@@ -1021,12 +1044,17 @@ export default function CustomerApp() {
             setSelectedCategoryForView(null);
             setSelectedProductForTypes(null);
           }
-        } else if (state.tab === 'bookslot') {
+        } else if (state.tab === 'cart') {
           setSelectedSpecialForView(null);
           setSpecialOpenedFromHome(false);
           setSelectedCategoryForView(null);
           setSelectedProductForTypes(null);
           setBookingStep((state.bookingStep as 1 | 2 | 3) || 1);
+        } else if (state.tab === 'bookslot') {
+          setSelectedSpecialForView(null);
+          setSpecialOpenedFromHome(false);
+          setSelectedCategoryForView(null);
+          setSelectedProductForTypes(null);
         } else {
           setSelectedSpecialForView(null);
           setSpecialOpenedFromHome(false);
@@ -1047,8 +1075,8 @@ export default function CustomerApp() {
           setSpecialOpenedFromHome(false);
           setSpecialSearchQuery('');
           if (wasFromHome) setActiveTab('home');
-        } else if (activeTab === 'bookslot' && bookingStep > 1) {
-          setBookingStep(1);
+        } else if (activeTab === 'cart' && bookingStep > 1) {
+          setBookingStep(prev => (prev === 3 ? 2 : 1));
         } else if (activeTab !== 'home') {
           setActiveTab('home');
         }
@@ -1125,9 +1153,6 @@ export default function CustomerApp() {
   const [isAddingBasket, setIsAddingBasket] = useState(false);
   const [customAddedFeedback, setCustomAddedFeedback] = useState(false);
   const [onlineAddedFeedback, setOnlineAddedFeedback] = useState(false);
-  const [catalogFilterSlug, setCatalogFilterSlug] = useState<string>('all');
-  const [catPillsWrapped, setCatPillsWrapped] = useState(false);
-  const catScrollRef = useRef<HTMLDivElement>(null);
 
   // Worker Review & Rating Modal
   const [ratingModalOrder, setRatingModalOrder] = useState<Order | null>(null);
@@ -2417,7 +2442,6 @@ export default function CustomerApp() {
             onClick={() => {
               setCustomTitle(searchQuery);
               navigateToTab('bookslot');
-              setSourcingSourceTab('mind');
               setSearchQuery('');
               setSearchFocused(false);
               if (isMobile) setMobileSearchOpen(false);
@@ -2659,7 +2683,7 @@ export default function CustomerApp() {
   const handleConfirmBooking = async () => {
     if (cart.length === 0) {
       showToast('You must add at least one item before booking a slot');
-      setBookingStep(1);
+      goToBookingStep(1);
       return;
     }
 
@@ -2668,14 +2692,14 @@ export default function CustomerApp() {
 
     if (!contactPhone) {
       showToast('Please enter your WhatsApp / mobile number in Step 2');
-      setBookingStep(2);
+      goToBookingStep(2);
       return;
     }
 
     if (!activeAddress) {
       showToast('Please add and select your delivery destination in Step 2');
       setIsAddingAddress(true);
-      setBookingStep(2);
+      goToBookingStep(2);
       return;
     }
 
@@ -3488,14 +3512,12 @@ export default function CustomerApp() {
                       onClick={() => {
                         setCustomTitle(`Custom ${selectedProductForTypes.name}`);
                         navigateToTab('bookslot');
-                        setSourcingSourceTab('mind');
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           setCustomTitle(`Custom ${selectedProductForTypes.name}`);
                           navigateToTab('bookslot');
-                          setSourcingSourceTab('mind');
                         }
                       }}
                     >
@@ -3675,14 +3697,12 @@ export default function CustomerApp() {
                       onClick={() => {
                         setCustomTitle(`Custom item from ${selectedCategoryForView.name}`);
                         navigateToTab('bookslot');
-                        setSourcingSourceTab('mind');
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           setCustomTitle(`Custom item from ${selectedCategoryForView.name}`);
                           navigateToTab('bookslot');
-                          setSourcingSourceTab('mind');
                         }
                       }}
                     >
@@ -3720,1002 +3740,216 @@ export default function CustomerApp() {
               onSubmitOnlineItem={handleAddOnlineItem}
               onRemoveItem={handleRemoveCartItem}
               onProceedToBookSlot={() => {
-                setBookingStep(1);
-                navigateToTab('bookslot');
+                navigateToTab('cart');
               }}
               onBack={handleGoBack}
               renderMultiImageUploadBox={renderMultiImageUploadBox}
             />
           )}
 
-          {/* ================= SCREEN 3: REDESIGNED BOOKING FLOW ================= */}
+          {/* ================= SCREEN 3: UPLOADS (CUSTOM PRODUCT REQUESTS ONLY) ================= */}
           {activeTab === 'bookslot' && (
-            <section className="screen active" data-screen="bookslot">
+            <section className="screen active" data-screen="bookslot" style={{ maxWidth: 880, margin: '0 auto', paddingBottom: 60 }}>
               <button type="button" className="back-row" onClick={handleGoBack} aria-label="Back">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
                 <span>Back</span>
               </button>
 
-              <h1 className="bookslot-title" style={{ marginTop: 12, marginBottom: 16 }}>
-                {bookingStep === 1 ? 'What should your shopper buy?' : bookingStep === 2 ? 'Where should we courier your purchases?' : 'Select your shopping slot'}
-              </h1>
-
-              {/* Minimal Connected Stepper (1) --- (2) --- (3) matching official mockup */}
-              <div className="bookslot-stepper-minimal">
-                <button
-                  type="button"
-                  onClick={() => goToBookingStep(1)}
-                  className={`bookslot-step-num ${bookingStep >= 1 ? 'active' : ''}`}
-                  style={{ border: 'none', cursor: 'pointer' }}
-                >
-                  1
-                </button>
-                <div className="bookslot-step-line" style={{ background: bookingStep > 1 ? '#0B4F9C' : '#CBD5E1' }} />
-                <button
-                  type="button"
-                  onClick={() => cart.length > 0 && goToBookingStep(2)}
-                  disabled={cart.length === 0}
-                  className={`bookslot-step-num ${bookingStep >= 2 ? 'active' : ''}`}
-                  style={{ border: 'none', cursor: cart.length > 0 ? 'pointer' : 'not-allowed' }}
-                >
-                  2
-                </button>
-                <div className="bookslot-step-line" style={{ background: bookingStep > 2 ? '#0B4F9C' : '#CBD5E1' }} />
-                <button
-                  type="button"
-                  onClick={() => cart.length > 0 && goToBookingStep(3)}
-                  disabled={cart.length === 0}
-                  className={`bookslot-step-num ${bookingStep >= 3 ? 'active' : ''}`}
-                  style={{ border: 'none', cursor: cart.length > 0 ? 'pointer' : 'not-allowed' }}
-                >
-                  3
-                </button>
+              <div style={{ marginTop: 12, marginBottom: 18 }}>
+                <h1 className="bookslot-title" style={{ margin: '0 0 4px', textAlign: 'left' }}>
+                  Upload Custom Item
+                </h1>
+                <div style={{ fontSize: 13.5, color: '#64748B', lineHeight: 1.5 }}>
+                  Tell your personal shopper what to craft or source, share an optional Google Maps store location, and add reference photos to your Cart.
+                </div>
               </div>
 
-              <div className="booking-wizard">
+              {/* Customize Product Form (What's On Your Mind) */}
+              <form onSubmit={handleAddCustomItem} style={{ background: '#FAF5FF', border: '1.5px solid #E9D8FD', borderRadius: 16, padding: 18, marginBottom: 22 }}>
+                <div style={{ fontWeight: 800, fontSize: 15, color: '#6B21A8', marginBottom: 3 }}>
+                  What&apos;s On Your Mind? Customize Any Product:
+                </div>
+                <div style={{ fontSize: 12, color: '#7E22CE', marginBottom: 14 }}>
+                  You can customize any product, specify design requirements, share a preferred store link on Maps, and upload up to 4 reference pictures.
+                </div>
 
-                {/* ================= STEP 1: SOURCING BASKET (MANDATORY ITEMS) ================= */}
-                {bookingStep === 1 && (
-                  <div className="bookslot-step1-wrap" style={{ paddingBottom: 160 }}>
-                    {/* Two Source Pill Buttons: Catalog, Photo */}
-                    <div className="bookslot-sources-row">
-                      <button
-                        type="button"
-                        className={`bookslot-source-btn ${sourcingSourceTab === 'catalog' ? 'active' : ''}`}
-                        onClick={() => setSourcingSourceTab('catalog')}
+                <label style={{ display: 'block', marginBottom: 10 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Item Name / Title *</span>
+                  <input
+                    type="text"
+                    className="inp"
+                    placeholder="What's on your mind? e.g. Traditional Matte Finish Kemp Temple Jewellery Set"
+                    value={customTitle}
+                    onChange={e => setCustomTitle(e.target.value)}
+                    required
+                  />
+                </label>
+
+                <label style={{ display: 'block', marginBottom: 10 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Detailed Specifications / Design Preference</span>
+                  <textarea
+                    className="inp"
+                    rows={5}
+                    style={{ minHeight: 120, resize: 'vertical', lineHeight: 1.5, padding: '10px 14px' }}
+                    placeholder="e.g. Peacock motif, ruby red stones, antique matte gold finish, approx 22-inch necklace with matching jhumkas"
+                    value={customDesc}
+                    onChange={e => setCustomDesc(e.target.value)}
+                  />
+                </label>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
+                  <label>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Min Budget (₹)</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="inp"
+                      placeholder="0"
+                      value={customMin}
+                      onChange={e => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        setCustomMin(val.replace(/^0+(?=\d)/, ''));
+                      }}
+                    />
+                  </label>
+                  <label>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Max Budget (₹)</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="inp"
+                      placeholder="0"
+                      value={customMax}
+                      onChange={e => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        setCustomMax(val.replace(/^0+(?=\d)/, ''));
+                      }}
+                    />
+                  </label>
+                  <label>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Quantity</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="inp"
+                      placeholder="1"
+                      value={customQty}
+                      onChange={e => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        setCustomQty(val.replace(/^0+(?=\d)/, ''));
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: 'block', marginBottom: 4 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                      Preferred Store Location (Optional — Google Maps Link or Store Name)
+                    </span>
+                    <input
+                      type="text"
+                      className="inp"
+                      placeholder="Paste Google Maps share link (maps.app.goo.gl) or store name & area"
+                      value={customStoreLocation}
+                      onChange={e => setCustomStoreLocation(e.target.value)}
+                    />
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11, color: '#64748B' }}>
+                      Tip: In Google Maps, tap Share → Copy Link on your preferred store and paste it here.
+                    </span>
+                    {/^https?:\/\/[^\s]+/.test(customStoreLocation.trim()) && (
+                      <a
+                        href={customStoreLocation.trim().match(/https?:\/\/[^\s]+/)?.[0]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: 11.5, fontWeight: 700, color: '#0B4F9C', textDecoration: 'underline' }}
                       >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 20, height: 20 }}><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
-                        <span>Catalog</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`bookslot-source-btn ${sourcingSourceTab === 'mind' ? 'active' : ''}`}
-                        onClick={() => setSourcingSourceTab('mind')}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 20, height: 20 }}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
-                        <span>Photo</span>
-                      </button>
-                    </div>
-
-                    {/* Source Tab 1: Catalog -> Complete Catalog Browser */}
-                    {sourcingSourceTab === 'catalog' && (() => {
-                        const standardBookslotCats = categories.filter(c => !c.group || c.group === 'general');
-                        return (
-                          <div>
-                            {/* Luxury Category Filter Bar */}
-                            <div className="bookslot-cat-nav-wrap">
-                              <div className="bookslot-cat-header-row">
-                                <div className="bookslot-cat-title-group">
-                                  <span className="bookslot-cat-title">Browse Categories &amp; Products</span>
-                                  <span className="bookslot-cat-badge">
-                                    {catalogFilterSlug === 'all'
-                                      ? `${standardBookslotCats.length} Categories Available`
-                                      : standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.name || 'Filtered'}
-                                  </span>
-                                </div>
-                                <div className="bookslot-cat-actions">
-                                  <button
-                                    type="button"
-                                    className="bookslot-cat-view-all-btn"
-                                    onClick={() => setCatPillsWrapped(prev => !prev)}
-                                    title={catPillsWrapped ? 'Show single scrollable row' : 'Show all categories'}
-                                  >
-                                    {catPillsWrapped ? 'Single Row ◂' : `View All (${standardBookslotCats.length}) ▾`}
-                                  </button>
-                                  {!catPillsWrapped && (
-                                    <div className="bookslot-cat-arrows">
-                                      <button
-                                        type="button"
-                                        className="bookslot-cat-arrow-btn"
-                                        onClick={() => catScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
-                                        aria-label="Scroll left"
-                                        title="Scroll left"
-                                      >
-                                        ‹
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bookslot-cat-arrow-btn"
-                                        onClick={() => catScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
-                                        aria-label="Scroll right"
-                                        title="Scroll right"
-                                      >
-                                        ›
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div
-                                ref={catScrollRef}
-                                className={`bookslot-cat-scroll ${catPillsWrapped ? 'wrapped' : ''}`}
-                              >
-                                <button
-                                  type="button"
-                                  className={`bookslot-cat-pill ${catalogFilterSlug === 'all' ? 'active' : ''}`}
-                                  onClick={() => setCatalogFilterSlug('all')}
-                                >
-                                  <span className="bookslot-cat-pill-icon">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                                      <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                                    </svg>
-                                  </span>
-                                  <span>All Categories</span>
-                                </button>
-                                {standardBookslotCats.map(c => {
-                                  const isSelected = catalogFilterSlug === c.slug;
-                                  const prodCount = (c.products || []).length;
-                                  return (
-                                    <button
-                                      key={c.id}
-                                      type="button"
-                                      className={`bookslot-cat-pill ${isSelected ? 'active' : ''}`}
-                                      onClick={() => setCatalogFilterSlug(c.slug)}
-                                    >
-                                      {c.image && (
-                                        <img
-                                          src={c.image}
-                                          alt=""
-                                          className="bookslot-cat-pill-thumb"
-                                          onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-                                        />
-                                      )}
-                                      <span>{c.name}</span>
-                                      {prodCount > 0 && (
-                                        <span className="bookslot-cat-pill-count">
-                                          {prodCount}
-                                        </span>
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Full Products & Subproducts Grid (Normal Catalog Only) */}
-                            <div className="bookslot-catalog-grid">
-                              {(catalogFilterSlug === 'all'
-                                ? standardBookslotCats
-                                    .flatMap(c => (c.products || []).map(p => ({ ...p, catSlug: c.slug, catName: c.name })))
-                                    .filter((p, idx, arr) => arr.findIndex(x => (x.id && p.id ? x.id === p.id : x.name === p.name)) === idx)
-                                    .slice(0, 16)
-                                : (standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.products || []).map(p => ({
-                                    ...p,
-                                    catSlug: catalogFilterSlug,
-                                    catName: standardBookslotCats.find(c => c.slug === catalogFilterSlug)?.name || '',
-                                  }))
-                              ).map((p, pIdx) => {
-                            const pKey = String(p.id || `${p.catSlug}-${productSlug(p.name)}`);
-                            const pImg = p.image || getProductImg(p.catSlug, p.name);
-                            return (
-                              <div key={`${p.catSlug}-${p.name}-${pIdx}`} className="bookslot-pick-card">
-                                <div className="bookslot-pick-img-box">
-                                  <img
-                                    src={pImg}
-                                    alt={p.name}
-                                    onError={(e) => { (e.target as HTMLImageElement).src = '/images/placeholders/placeholder-item.svg'; }}
-                                  />
-                                  {p.types && p.types.length > 0 && (
-                                    <span className="bookslot-variety-pill">
-                                      {p.types.length} Varieties
-                                    </span>
-                                  )}
-                                </div>
-                                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0B4F9C', textTransform: 'uppercase', marginBottom: 2 }}>
-                                  {p.catName}
-                                </div>
-                                <div className="bookslot-pick-name" title={p.name}>{p.name}</div>
-                                <div className="bookslot-pick-price">
-                                  Est. ₹{(p.estMin || 1000).toLocaleString('en-IN')} – ₹{(p.estMax || 3000).toLocaleString('en-IN')}
-                                </div>
-                                <button
-                                  type="button"
-                                  className="bookslot-pick-add-btn"
-                                  onClick={() => {
-                                    const itemToAdd: CartItem = {
-                                      id: pKey,
-                                      productId: pKey,
-                                      name: p.name,
-                                      qty: 1,
-                                      priceMin: p.estMin || 1000,
-                                      priceMax: p.estMax || 3000,
-                                      image: pImg,
-                                      categoryName: p.catName,
-                                      sourceType: 'catalog',
-                                    };
-                                    addToCart({
-                                      id: pKey,
-                                      name: p.name,
-                                      price: p.estMin || 1000,
-                                      estMin: p.estMin || 1000,
-                                      estMax: p.estMax || 3000,
-                                      image: pImg,
-                                      categoryName: p.catName,
-                                    });
-                                    // Automatically open instructions & reference photo modal
-                                    handleStartEditCartItem(itemToAdd);
-                                  }}
-                                >
-                                  {addedFeedbackId === pKey ? (
-                                    <>✓ Added to Cart</>
-                                  ) : (
-                                    <>
-                                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                                        <circle cx="9" cy="21" r="1" />
-                                        <circle cx="20" cy="21" r="1" />
-                                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-                                      </svg>
-                                      <span>Add to Cart</span>
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                            );
-                          })}
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                    {/* Source Tab 2: Customize Product (What's On Your Mind) */}
-                    {sourcingSourceTab === 'mind' && (
-                      <form onSubmit={handleAddCustomItem} style={{ background: '#FAF5FF', border: '1.5px solid #E9D8FD', borderRadius: 16, padding: 18 }}>
-                        <div style={{ fontWeight: 800, fontSize: 15, color: '#6B21A8', marginBottom: 3 }}>
-                          What&apos;s On Your Mind? Customize Any Product:
-                        </div>
-                        <div style={{ fontSize: 12, color: '#7E22CE', marginBottom: 14 }}>
-                          Tell us what&apos;s on your mind. You can customize any product, specify design requirements, and upload up to 4 reference pictures.
-                        </div>
-
-                        <label style={{ display: 'block', marginBottom: 10 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Item Name / Title *</span>
-                          <input
-                            type="text"
-                            className="inp"
-                            placeholder="What's on your mind? e.g. Traditional Matte Finish Kemp Temple Jewellery Set"
-                            value={customTitle}
-                            onChange={e => setCustomTitle(e.target.value)}
-                            required
-                          />
-                        </label>
-
-                        <label style={{ display: 'block', marginBottom: 10 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Detailed Specifications / Design Preference</span>
-                          <textarea
-                            className="inp"
-                            rows={5}
-                            style={{ minHeight: 120, resize: 'vertical', lineHeight: 1.5, padding: '10px 14px' }}
-                            placeholder="e.g. Peacock motif, ruby red stones, antique matte gold finish, approx 22-inch necklace with matching jhumkas"
-                            value={customDesc}
-                            onChange={e => setCustomDesc(e.target.value)}
-                          />
-                        </label>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
-                          <label>
-                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Min Budget (₹)</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="inp"
-                              placeholder="0"
-                              value={customMin}
-                              onChange={e => {
-                                const val = e.target.value.replace(/\D/g, '');
-                                setCustomMin(val.replace(/^0+(?=\d)/, ''));
-                              }}
-                            />
-                          </label>
-                          <label>
-                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Max Budget (₹)</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="inp"
-                              placeholder="0"
-                              value={customMax}
-                              onChange={e => {
-                                const val = e.target.value.replace(/\D/g, '');
-                                setCustomMax(val.replace(/^0+(?=\d)/, ''));
-                              }}
-                            />
-                          </label>
-                          <label>
-                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Quantity</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="inp"
-                              placeholder="1"
-                              value={customQty}
-                              onChange={e => {
-                                const val = e.target.value.replace(/\D/g, '');
-                                setCustomQty(val.replace(/^0+(?=\d)/, ''));
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        <div style={{ marginBottom: 14 }}>
-                          <label style={{ display: 'block', marginBottom: 4 }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
-                              Preferred Store Location (Optional — Google Maps Link or Store Name)
-                            </span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="Paste Google Maps share link (maps.app.goo.gl) or store name & area"
-                              value={customStoreLocation}
-                              onChange={e => setCustomStoreLocation(e.target.value)}
-                            />
-                          </label>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 11, color: '#64748B' }}>
-                              Tip: In Google Maps, tap Share → Copy Link on your preferred store and paste it here.
-                            </span>
-                            {/^https?:\/\/[^\s]+/.test(customStoreLocation.trim()) && (
-                              <a
-                                href={customStoreLocation.trim().match(/https?:\/\/[^\s]+/)?.[0]}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{ fontSize: 11.5, fontWeight: 700, color: '#0B4F9C', textDecoration: 'underline' }}
-                              >
-                                Preview in Maps ↗
-                              </a>
-                            )}
-                          </div>
-                        </div>
-
-                        {renderMultiImageUploadBox(
-                          customImgs,
-                          setCustomImgs,
-                          'Upload Reference Photos / Sketches (Up to 4 Pics)',
-                          'Add up to 4 photos to help your personal shopper find the exact product'
-                        )}
-
-                        <button
-                          type="submit"
-                          className="btn-concierge-primary"
-                          style={{
-                            width: '100%',
-                            justifyContent: 'center',
-                            transition: 'all 0.2s ease',
-                            ...(customAddedFeedback ? { background: '#0B4F9C', borderColor: '#071D3A', color: '#fff', transform: 'scale(0.99)', boxShadow: '0 2px 10px rgba(11, 79, 156, 0.35)' } : {})
-                          }}
-                        >
-                          {customAddedFeedback ? '✓ Added to Cart!' : '+ Add to Cart'}
-                        </button>
-                      </form>
+                        Preview in Maps ↗
+                      </a>
                     )}
-
-                    {/* Basket Status: Empty Bag Card vs Items List (Positioned Below Uploads / Catalog Input) */}
-                    <div style={{ marginTop: 28, marginBottom: 20 }}>
-                      {cart.length === 0 ? (
-                        <div className="bookslot-empty-card">
-                          <div className="bookslot-empty-icon">
-                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                              <line x1="3" y1="6" x2="21" y2="6" />
-                              <path d="M16 10a4 4 0 0 1-8 0" />
-                            </svg>
-                          </div>
-                          <div>
-                            <div className="bookslot-empty-title">Your basket is currently empty</div>
-                            <div className="bookslot-empty-sub">Select products from the catalog above or customize an item with reference photos.</div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ background: '#FFFFFF', borderRadius: 16, border: '1.5px solid #CBD5E1', padding: 18, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)' }}>
-                          <div style={{ fontWeight: 800, fontSize: 14, color: '#071D3A', marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B4F9C" strokeWidth="2.2">
-                                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                                <line x1="3" y1="6" x2="21" y2="6" />
-                                <path d="M16 10a4 4 0 0 1-8 0" />
-                              </svg>
-                              Your Sourcing Basket ({cart.length} item{cart.length > 1 ? 's' : ''})
-                            </span>
-                            <span style={{ color: '#0B4F9C', fontWeight: 800, fontSize: 13.5 }}>
-                              Est. ₹{cart.reduce((s, i) => s + (i.priceMin || 0) * i.qty, 0).toLocaleString('en-IN')}+
-                            </span>
-                          </div>
-                          {cart.map(item => (
-                            <div key={item.id} className="basket-item-row" style={{ padding: '10px 0', borderBottom: '1px solid #F1F5F9' }}>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
-                                <img
-                                  src={resolveItemImage(item.image, item.sourceType)}
-                                  alt=""
-                                  className="basket-item-thumb"
-                                  onError={(e) => {
-                                    (e.target as HTMLImageElement).src = '/images/placeholders/placeholder-item.svg';
-                                  }}
-                                />
-                              </div>
-                              <div className="basket-item-info">
-                                <span className={`basket-source-tag ${item.sourceType === 'online' ? 'tag-online' : item.sourceType === 'mind' ? 'tag-mind' : 'tag-catalog'}`}>
-                                  {item.sourceType === 'online' ? 'Online Store' : item.sourceType === 'mind' ? 'Customized Product' : 'Catalog'}
-                                </span>
-                                <div className="basket-item-title">{item.name}</div>
-                                <div className="basket-item-meta">
-                                  Est. ₹{item.priceMin.toLocaleString('en-IN')} – ₹{item.priceMax.toLocaleString('en-IN')} · Qty: {item.qty}
-                                </div>
-                              </div>
-                              <div className="basket-actions-col">
-                                <button
-                                  type="button"
-                                  className="basket-edit-btn"
-                                  onClick={() => handleStartEditCartItem(item)}
-                                  title="Edit item details"
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className="basket-del-btn"
-                                  onClick={() => handleRemoveCartItem(item.id)}
-                                  title="Remove item"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* High-Contrast Floating Sticky Footer */}
-                    <div className="bookslot-sticky-footer">
-                      <div className="bookslot-sticky-hint">
-                        {cart.length === 0 ? (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#94A3B8' }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                            Add at least 1 item to proceed
-                          </span>
-                        ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                            <span className="bookslot-count-badge">
-                              {cart.length} {cart.length === 1 ? 'ITEM' : 'ITEMS'}
-                            </span>
-                            <div className="bookslot-footer-text-meta">
-                              <div className="bookslot-footer-est">
-                                Est. ₹{cart.reduce((s, i) => s + (i.priceMin || 0) * i.qty, 0).toLocaleString('en-IN')}
-                              </div>
-                              <div className="bookslot-footer-next">
-                                Next: Delivery Details
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className={`bookslot-continue-btn ${cart.length > 0 ? 'active' : 'disabled'}`}
-                        disabled={cart.length === 0}
-                        onClick={() => {
-                          if (cart.length === 0) {
-                            showToast('Please add at least one item first');
-                            return;
-                          }
-                          if (savedAddresses.length === 0) {
-                            setIsAddingAddress(true);
-                          }
-                          goToBookingStep(2);
-                        }}
-                      >
-                        <span>Continue</span>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-                      </button>
-                    </div>
                   </div>
+                </div>
+
+                {renderMultiImageUploadBox(
+                  customImgs,
+                  setCustomImgs,
+                  'Upload Reference Photos / Sketches (Up to 4 Pics)',
+                  'Add up to 4 photos to help your personal shopper find the exact product'
                 )}
 
-                {/* ================= STEP 2: DELIVERY DETAILS & CONTACT ================= */}
-                {bookingStep === 2 && (
-                  <div className="luxury-step-card">
-                    <div className="luxury-step-header">
-                      <div className="luxury-step-title">
-                        <span>2. Delivery &amp; Contact Details</span>
-                      </div>
-                      <div className="luxury-step-subtitle">
-                        Where should we courier your purchases? Enter your contact mobile and destination address.
-                      </div>
-                    </div>
+                <button
+                  type="submit"
+                  className="btn-concierge-primary"
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    transition: 'all 0.2s ease',
+                    ...(customAddedFeedback ? { background: '#0B4F9C', borderColor: '#071D3A', color: '#fff', transform: 'scale(0.99)', boxShadow: '0 2px 10px rgba(11, 79, 156, 0.35)' } : {})
+                  }}
+                >
+                  {customAddedFeedback ? '✓ Added to Cart!' : '+ Add to Cart'}
+                </button>
+              </form>
 
-                    {/* Contact Mobile */}
-                    <div style={{ marginBottom: 20, background: '#F8FAFD', border: '1.5px solid #E2E8F0', borderRadius: 16, padding: 18 }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: '#081E3B', marginBottom: 6 }}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                          <line x1="12" y1="18" x2="12.01" y2="18" />
-                        </svg>
-                        <span>WhatsApp &amp; Mobile Notification Number *</span>
-                      </label>
-                      <input
-                        type="tel"
-                        className="inp"
-                        placeholder="e.g. +91 98765 43210 or +1 415 555 0199"
-                        value={customerPhone}
-                        onChange={e => setCustomerPhone(e.target.value)}
-                      />
-                      <div style={{ fontSize: 12, color: '#64748B', marginTop: 6, lineHeight: 1.45 }}>
-                        Real-time shopping updates, store photo approvals, and dispatch alerts are sent to this number.
+              {/* Current Cart Summary + Direct Link to Cart & Slot Booking */}
+              {cart.length > 0 && (
+                <div style={{ background: '#FFFFFF', borderRadius: 16, border: '1.5px solid #CBD5E1', padding: 18, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: '#071D3A', marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span>Your Cart ({cart.length} item{cart.length > 1 ? 's' : ''})</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => navigateToTab('cart')}
+                      style={{ borderRadius: 999, padding: '7px 14px', fontSize: 12.5, fontWeight: 700 }}
+                    >
+                      View Cart &amp; Book Slot →
+                    </button>
+                  </div>
+                  {cart.map(item => (
+                    <div key={item.id} className="basket-item-row" style={{ padding: '10px 0', borderBottom: '1px solid #F1F5F9' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
+                        <img
+                          src={resolveItemImage(item.image, item.sourceType)}
+                          alt=""
+                          className="basket-item-thumb"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = '/images/placeholders/placeholder-item.svg';
+                          }}
+                        />
                       </div>
-                    </div>
-
-                    {/* Address Selection */}
-                    <div style={{ fontSize: 14, fontWeight: 800, color: '#081E3B', marginBottom: 10 }}>
-                      International Shipping Destination:
-                    </div>
-
-                    {savedAddresses.length === 0 && !isAddingAddress && (
-                      <div style={{ background: '#F8FAFD', border: '1.5px dashed #CBD5E1', borderRadius: 14, padding: '20px 16px', textAlign: 'center', marginBottom: 14 }}>
-                        <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#EFF6FF', color: '#1D4ED8', display: 'grid', placeItems: 'center', margin: '0 auto 8px' }}>
-                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                            <circle cx="12" cy="10" r="3" />
-                          </svg>
+                      <div className="basket-item-info">
+                        <span className={`basket-source-tag ${item.sourceType === 'online' ? 'tag-online' : item.sourceType === 'mind' ? 'tag-mind' : 'tag-catalog'}`}>
+                          {item.sourceType === 'online' ? 'Online Store' : item.sourceType === 'mind' ? 'Customized Product' : 'Catalog'}
+                        </span>
+                        <div className="basket-item-title">{item.name}</div>
+                        <div className="basket-item-meta">
+                          Est. ₹{item.priceMin.toLocaleString('en-IN')} – ₹{item.priceMax.toLocaleString('en-IN')} · Qty: {item.qty}
                         </div>
-                        <div style={{ fontWeight: 700, fontSize: 14, color: '#0F172A', marginBottom: 4 }}>No delivery address added yet</div>
-                        <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 14 }}>
-                          Please add your delivery address so your personal shopper knows where to courier your purchases.
-                        </div>
+                      </div>
+                      <div className="basket-actions-col">
                         <button
                           type="button"
-                          className="btn-concierge-primary"
-                          onClick={() => setIsAddingAddress(true)}
-                          style={{ margin: '0 auto', maxWidth: 260 }}
+                          className="basket-edit-btn"
+                          onClick={() => handleStartEditCartItem(item)}
+                          title="Edit item details"
                         >
-                          + Add Delivery Address
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="basket-del-btn"
+                          onClick={() => handleRemoveCartItem(item.id)}
+                          title="Remove item"
+                        >
+                          ✕
                         </button>
                       </div>
-                    )}
-
-                    {savedAddresses.length > 0 && (
-                      <div style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
-                        {savedAddresses.map(addr => (
-                          <div
-                            key={addr.id}
-                            className={`addr-card selectable ${selectedAddressId === addr.id ? 'selected' : ''}`}
-                            onClick={() => setSelectedAddressId(addr.id)}
-                            style={{ cursor: 'pointer' }}
-                          >
-                            <span className="addr-radio" />
-                            <div className="addr-body">
-                              <div className="addr-name">
-                                {addr.name} <span className="addr-tag">{addr.label}</span>
-                              </div>
-                              <div className="addr-lines">
-                                {[addr.line1, addr.line2, addr.city, addr.region, addr.zip, addr.country].filter(Boolean).join(', ')}
-                              </div>
-                              <div className="addr-phone">{addr.phone}</div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {savedAddresses.length > 0 && !isAddingAddress && (
-                      <button
-                        type="button"
-                        className="dl-add"
-                        onClick={() => setIsAddingAddress(true)}
-                        style={{ width: '100%', marginBottom: 16 }}
-                      >
-                        + Add another international address
-                      </button>
-                    )}
-
-                    {isAddingAddress && (
-                      <div className="af" style={{ background: '#F8FAFD', border: '1.5px solid #E2E8F0', borderRadius: 16, padding: 18, marginBottom: 16 }}>
-                        <div className="af-head">
-                          <div className="af-title">New Delivery Address</div>
-                          {savedAddresses.length > 0 && (
-                            <button type="button" className="af-del" onClick={() => setIsAddingAddress(false)}>Close</button>
-                          )}
-                        </div>
-                        <div className="af-sec">Contact Details</div>
-                        <div className="af-grid">
-                          <label className="af-f">
-                            <span>Full name</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="Recipient Name"
-                              value={addressForm.name}
-                              onChange={e => setAddressForm({ ...addressForm, name: e.target.value })}
-                            />
-                          </label>
-                          <label className="af-f">
-                            <span>Phone</span>
-                            <input
-                              type="tel"
-                              className="inp"
-                              placeholder="Recipient Phone (e.g. +91 98765 43210)"
-                              value={addressForm.phone}
-                              onChange={e => setAddressForm({ ...addressForm, phone: e.target.value })}
-                            />
-                          </label>
-                        </div>
-                        <div className="af-sec" style={{ marginTop: 12 }}>Street &amp; Location</div>
-                        <div className="af-grid">
-                          <label className="af-f af-full">
-                            <span>Street address</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="Flat / House no, Street, Area"
-                              value={addressForm.line1}
-                              onChange={e => setAddressForm({ ...addressForm, line1: e.target.value })}
-                            />
-                          </label>
-                          <label className="af-f">
-                            <span>City</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="City"
-                              value={addressForm.city}
-                              onChange={e => setAddressForm({ ...addressForm, city: e.target.value })}
-                            />
-                          </label>
-                          <label className="af-f">
-                            <span>State / Region</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="State / Province"
-                              value={addressForm.region}
-                              onChange={e => setAddressForm({ ...addressForm, region: e.target.value })}
-                            />
-                          </label>
-                          <label className="af-f">
-                            <span>Postal / Zip</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="Postal / Zip code"
-                              value={addressForm.zip}
-                              onChange={e => setAddressForm({ ...addressForm, zip: e.target.value })}
-                            />
-                          </label>
-                          <label className="af-f">
-                            <span>Country</span>
-                            <input
-                              type="text"
-                              className="inp"
-                              placeholder="e.g. United States, India, UK, UAE"
-                              value={addressForm.country}
-                              onChange={e => setAddressForm({ ...addressForm, country: e.target.value })}
-                            />
-                          </label>
-                        </div>
-                        <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-                          {savedAddresses.length > 0 && (
-                            <button type="button" className="btn btn-secondary" onClick={() => setIsAddingAddress(false)} style={{ flex: 1 }}>Cancel</button>
-                          )}
-                          <button type="button" className="btn btn-primary" onClick={() => handleSaveNewAddress()} style={{ flex: 2 }}>Save Address</button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="wizard-actions">
-                      <button
-                        type="button"
-                        className="btn-concierge-secondary"
-                        onClick={() => goToBookingStep(1)}
-                      >
-                        ← Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-concierge-primary"
-                        onClick={() => {
-                          const userPhoneTrimmed = user.phone ? user.phone.trim() : '';
-                          const trimmedPhone = customerPhone.trim() || userPhoneTrimmed;
-                          if (!trimmedPhone) {
-                            showToast('Please enter your WhatsApp / mobile number for shopping updates');
-                            return;
-                          }
-                          if (!customerPhone.trim() && userPhoneTrimmed) {
-                            setCustomerPhone(userPhoneTrimmed);
-                          }
-                          const hasSelected = selectedAddressId && savedAddresses.some(a => a.id === selectedAddressId);
-                          if (!hasSelected) {
-                            if (savedAddresses.length > 0) {
-                              setSelectedAddressId(savedAddresses[0].id);
-                              goToBookingStep(3);
-                              return;
-                            }
-                            setIsAddingAddress(true);
-                            showToast('Please add and save your delivery address to continue');
-                            return;
-                          }
-                          goToBookingStep(3);
-                        }}
-                      >
-                        <span>Continue to Slot &amp; Timing</span>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 16, height: 16 }}><polyline points="9 18 15 12 9 6" /></svg>
-                      </button>
                     </div>
-                  </div>
-                )}
-
-                {/* ================= STEP 3: SLOT & TIMING (MOCKUP DESIGN) ================= */}
-                {bookingStep === 3 && (
-                  <div className="slot-mockup-container">
-                    <div className="slot-mockup-header">
-                      <div>
-                        <h2 className="slot-mockup-title">Choose your shopping time</h2>
-                        <div className="slot-mockup-operating-hours">Open 11:00 AM – 9:00 PM IST · Book at least 1 day ahead</div>
-                      </div>
-                    </div>
-
-                    {/* Date Selection (Modern Calendar Strip + Custom Date Picker) */}
-                    <div className="slot-mockup-date-block">
-                      <div className="slot-mockup-date-head">
-                        <span className="slot-mockup-section-label" style={{ margin: 0 }}>SHOPPING DATE</span>
-                        <label
-                          className="slot-custom-date-picker"
-                          onClick={() => {
-                            const el = customDateInputRef.current;
-                            if (!el) return;
-                            try {
-                              if (typeof (el as HTMLInputElement & { showPicker?: () => void }).showPicker === 'function') {
-                                (el as HTMLInputElement & { showPicker?: () => void }).showPicker!();
-                              }
-                            } catch { /* native click handles mobile */ }
-                          }}
-                        >
-                          <span>Other date</span>
-                          <input
-                            ref={customDateInputRef}
-                            type="date"
-                            aria-label="Choose custom shopping date"
-                            className="slot-custom-date-input"
-                            value={selectedDate}
-                            min={availableDates[0]?.date || getTomorrowDateStr()}
-                            onClick={e => {
-                              try {
-                                const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
-                                if (typeof el.showPicker === 'function') {
-                                  el.showPicker();
-                                }
-                              } catch { /* native fallback */ }
-                            }}
-                            onChange={e => {
-                              const val = e.target.value;
-                              const minDate = availableDates[0]?.date || getTomorrowDateStr();
-                              if (!val) return;
-                              if (val >= minDate) {
-                                setSelectedDate(val);
-                              } else {
-                                showToast('Please select tomorrow or a future date');
-                              }
-                            }}
-                          />
-                        </label>
-                      </div>
-
-                      <div className="slot-mockup-date-grid">
-                        {availableDates.map(d => {
-                          const isSelected = selectedDate === d.date;
-                          const isTomorrow = d.label === 'Tomorrow';
-                          const shortSub = isTomorrow ? 'Tomorrow' : d.label;
-                          return (
-                            <button
-                              key={d.date}
-                              type="button"
-                              onClick={() => setSelectedDate(d.date)}
-                              className={`slot-mockup-date-card ${isSelected ? 'selected' : ''}`}
-                            >
-                              <span className="slot-date-day">{d.day}</span>
-                              <span className="slot-date-label">{shortSub}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {!availableDates.some(d => d.date === selectedDate) && selectedDate && (
-                        <div className="slot-custom-date-badge">
-                          ✓ Custom date selected:{' '}
-                          <strong>
-                            {(() => {
-                              try {
-                                return new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', {
-                                  weekday: 'short',
-                                  day: 'numeric',
-                                  month: 'short',
-                                  year: 'numeric',
-                                });
-                              } catch {
-                                return selectedDate;
-                              }
-                            })()}
-                          </strong>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* DURATION Section */}
-                    <div className="slot-mockup-section-label">DURATION</div>
-                    <div className="slot-mockup-dur-grid">
-                      <div
-                        className={`slot-mockup-dur-pill ${slotDuration === 2 ? 'selected' : ''}`}
-                        onClick={() => {
-                          const newDuration = 2;
-                          const maxStart = 21 - newDuration;
-                          const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                          setSlotDuration(newDuration);
-                          setSelectedStartHour(nextStart);
-                          setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                        }}
-                      >
-                        <div className="slot-mockup-dur-hours">2 hours</div>
-                        <div className="slot-mockup-dur-sub">9 start times</div>
-                      </div>
-
-                      <div
-                        className={`slot-mockup-dur-pill ${slotDuration === 3 ? 'selected' : ''}`}
-                        onClick={() => {
-                          const newDuration = 3;
-                          const maxStart = 21 - newDuration;
-                          const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                          setSlotDuration(newDuration);
-                          setSelectedStartHour(nextStart);
-                          setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                        }}
-                      >
-                        <div className="slot-mockup-dur-hours">3 hours</div>
-                        <div className="slot-mockup-dur-sub">8 start times</div>
-                      </div>
-
-                      <div
-                        className={`slot-mockup-dur-pill ${slotDuration === 5 ? 'selected' : ''}`}
-                        onClick={() => {
-                          const newDuration = 5;
-                          const maxStart = 21 - newDuration;
-                          const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                          setSlotDuration(newDuration);
-                          setSelectedStartHour(nextStart);
-                          setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                        }}
-                      >
-                        <div className="slot-mockup-dur-hours">5 hours</div>
-                        <div className="slot-mockup-dur-sub">6 start times</div>
-                      </div>
-                    </div>
-
-                    {/* START TIME Section */}
-                    <div className="slot-mockup-section-label">START TIME</div>
-                    <div className="slot-mockup-times-grid">
-                      {[11, 12, 13, 14, 15, 16, 17, 18, 19].map((h) => {
-                        const maxStart = 21 - slotDuration;
-                        const isDisabled = h > maxStart;
-                        const isSelected = selectedStartHour === h;
-
-                        return (
-                          <button
-                            key={h}
-                            type="button"
-                            className={`slot-mockup-time-btn ${isSelected ? 'selected' : ''}`}
-                            disabled={isDisabled}
-                            onClick={() => {
-                              if (!isDisabled) {
-                                setSelectedStartHour(h);
-                                setSelectedSlotWindow(calculateSlotWindow(h, slotDuration));
-                              }
-                            }}
-                          >
-                            {formatHourShort(h)}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Your window Solid Navy Card */}
-                    <div className="slot-mockup-window-banner">
-                      <div className="slot-mockup-window-left">
-                        <span className="slot-mockup-window-sub">Your window</span>
-                        <span className="slot-mockup-window-time">
-                          {formatHourShort(selectedStartHour)} – {formatHourShort(selectedStartHour + slotDuration)} IST
-                        </span>
-                        <span className="slot-mockup-window-date">
-                          {(() => {
-                            try {
-                              const d = new Date(`${selectedDate}T12:00:00`);
-                              const dStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                              return `${dStr} · ${slotDuration} hours`;
-                            } catch {
-                              return `${selectedDate} · ${slotDuration} hours`;
-                            }
-                          })()}
-                        </span>
-                      </div>
-                      <span className="slot-mockup-window-badge">
-                        Ends before 9 PM
-                      </span>
-                    </div>
-
-                    {/* Fee & Confirm Bar */}
-                    {(() => {
-                      const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
-                      const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
-                      const totalDepositRequired = merchandiseBudget + currentSlotFee;
-                      const walletBalanceNum = Number(user.walletBalance || 0);
-                      const walletShortfall = Math.max(0, totalDepositRequired - walletBalanceNum);
-
-                      return (
-                        <div className="slot-mockup-bottom-bar">
-                          <div className="slot-mockup-fee-note">
-                            <div>Slot fee ₹{currentSlotFee} · Product budget held in wallet</div>
-                            {walletShortfall > 0 ? (
-                              <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
-                                Wallet balance: ₹{walletBalanceNum.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
-                              </div>
-                            ) : (
-                              <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 3 }}>
-                                Visasra Wallet: ₹{walletBalanceNum.toLocaleString('en-IN')} (Sufficient Balance)
-                              </div>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                            <button
-                              type="button"
-                              className="btn-concierge-secondary"
-                              style={{ padding: '10px 18px', borderRadius: 999, fontSize: 13 }}
-                              onClick={() => {
-                                setIsBooking(false);
-                                goToBookingStep(2);
-                              }}
-                            >
-                              ← Back
-                            </button>
-                            <button
-                              type="button"
-                              className="slot-mockup-confirm-btn"
-                              disabled={isBooking}
-                              onClick={handleConfirmBooking}
-                            >
-                              {isBooking ? (
-                                'Confirming...'
-                              ) : walletShortfall > 0 ? (
-                                `Pay ₹${walletShortfall.toLocaleString('en-IN')} & Book`
-                              ) : (
-                                'Confirm slot'
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -4738,16 +3972,504 @@ export default function CustomerApp() {
             />
           )}
 
-          {/* ================= SCREEN 5: CART ================= */}
+          {/* ================= SCREEN 5: CART & UNIFIED SLOT CHECKOUT (OPTION A) ================= */}
           {activeTab === 'cart' && (
             <CartTab
               cart={cart}
               onRemoveItem={handleRemoveCartItem}
+              onEditItem={handleStartEditCartItem}
+              checkoutStep={bookingStep}
+              onStepChange={goToBookingStep}
               onNavigate={(tab) => {
                 navigateToTab(tab);
                 if (tab === 'orders') loadData(user);
               }}
               onBack={handleGoBack}
+              checkoutBody={
+                <>
+                  {/* ================= STEP 2: DELIVERY DETAILS & CONTACT ================= */}
+                  {bookingStep === 2 && (
+                    <div className="luxury-step-card">
+                      <div className="luxury-step-header">
+                        <div className="luxury-step-title">
+                          <span>2. Delivery &amp; Contact Details</span>
+                        </div>
+                        <div className="luxury-step-subtitle">
+                          Where should we courier your purchases? Enter your contact mobile and destination address.
+                        </div>
+                      </div>
+
+                      {/* Contact Mobile */}
+                      <div style={{ marginBottom: 20, background: '#F8FAFD', border: '1.5px solid #E2E8F0', borderRadius: 16, padding: 18 }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: '#081E3B', marginBottom: 6 }}>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                            <line x1="12" y1="18" x2="12.01" y2="18" />
+                          </svg>
+                          <span>WhatsApp &amp; Mobile Notification Number *</span>
+                        </label>
+                        <input
+                          type="tel"
+                          className="inp"
+                          placeholder="e.g. +91 98765 43210 or +1 415 555 0199"
+                          value={customerPhone}
+                          onChange={e => setCustomerPhone(e.target.value)}
+                        />
+                        <div style={{ fontSize: 12, color: '#64748B', marginTop: 6, lineHeight: 1.45 }}>
+                          Real-time shopping updates, store photo approvals, and dispatch alerts are sent to this number.
+                        </div>
+                      </div>
+
+                      {/* Address Selection */}
+                      <div style={{ fontSize: 14, fontWeight: 800, color: '#081E3B', marginBottom: 10 }}>
+                        International Shipping Destination:
+                      </div>
+
+                      {savedAddresses.length === 0 && !isAddingAddress && (
+                        <div style={{ background: '#F8FAFD', border: '1.5px dashed #CBD5E1', borderRadius: 14, padding: '20px 16px', textAlign: 'center', marginBottom: 14 }}>
+                          <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#EFF6FF', color: '#1D4ED8', display: 'grid', placeItems: 'center', margin: '0 auto 8px' }}>
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                              <circle cx="12" cy="10" r="3" />
+                            </svg>
+                          </div>
+                          <div style={{ fontWeight: 700, fontSize: 14, color: '#0F172A', marginBottom: 4 }}>No delivery address added yet</div>
+                          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 14 }}>
+                            Please add your delivery address so your personal shopper knows where to courier your purchases.
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-concierge-primary"
+                            onClick={() => setIsAddingAddress(true)}
+                            style={{ margin: '0 auto', maxWidth: 260 }}
+                          >
+                            + Add Delivery Address
+                          </button>
+                        </div>
+                      )}
+
+                      {savedAddresses.length > 0 && (
+                        <div style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
+                          {savedAddresses.map(addr => (
+                            <div
+                              key={addr.id}
+                              className={`addr-card selectable ${selectedAddressId === addr.id ? 'selected' : ''}`}
+                              onClick={() => setSelectedAddressId(addr.id)}
+                              style={{ cursor: 'pointer' }}
+                            >
+                              <span className="addr-radio" />
+                              <div className="addr-body">
+                                <div className="addr-name">
+                                  {addr.name} <span className="addr-tag">{addr.label}</span>
+                                </div>
+                                <div className="addr-lines">
+                                  {[addr.line1, addr.line2, addr.city, addr.region, addr.zip, addr.country].filter(Boolean).join(', ')}
+                                </div>
+                                <div className="addr-phone">{addr.phone}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {savedAddresses.length > 0 && !isAddingAddress && (
+                        <button
+                          type="button"
+                          className="dl-add"
+                          onClick={() => setIsAddingAddress(true)}
+                          style={{ width: '100%', marginBottom: 16 }}
+                        >
+                          + Add another international address
+                        </button>
+                      )}
+
+                      {isAddingAddress && (
+                        <div className="af" style={{ background: '#F8FAFD', border: '1.5px solid #E2E8F0', borderRadius: 16, padding: 18, marginBottom: 16 }}>
+                          <div className="af-head">
+                            <div className="af-title">New Delivery Address</div>
+                            {savedAddresses.length > 0 && (
+                              <button type="button" className="af-del" onClick={() => setIsAddingAddress(false)}>Close</button>
+                            )}
+                          </div>
+                          <div className="af-sec">Contact Details</div>
+                          <div className="af-grid">
+                            <label className="af-f">
+                              <span>Full name</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="Recipient Name"
+                                value={addressForm.name}
+                                onChange={e => setAddressForm({ ...addressForm, name: e.target.value })}
+                              />
+                            </label>
+                            <label className="af-f">
+                              <span>Phone</span>
+                              <input
+                                type="tel"
+                                className="inp"
+                                placeholder="Recipient Phone (e.g. +91 98765 43210)"
+                                value={addressForm.phone}
+                                onChange={e => setAddressForm({ ...addressForm, phone: e.target.value })}
+                              />
+                            </label>
+                          </div>
+                          <div className="af-sec" style={{ marginTop: 12 }}>Street &amp; Location</div>
+                          <div className="af-grid">
+                            <label className="af-f af-full">
+                              <span>Street address</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="Flat / House no, Street, Area"
+                                value={addressForm.line1}
+                                onChange={e => setAddressForm({ ...addressForm, line1: e.target.value })}
+                              />
+                            </label>
+                            <label className="af-f">
+                              <span>City</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="City"
+                                value={addressForm.city}
+                                onChange={e => setAddressForm({ ...addressForm, city: e.target.value })}
+                              />
+                            </label>
+                            <label className="af-f">
+                              <span>State / Region</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="State / Province"
+                                value={addressForm.region}
+                                onChange={e => setAddressForm({ ...addressForm, region: e.target.value })}
+                              />
+                            </label>
+                            <label className="af-f">
+                              <span>Postal / Zip</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="Postal / Zip code"
+                                value={addressForm.zip}
+                                onChange={e => setAddressForm({ ...addressForm, zip: e.target.value })}
+                              />
+                            </label>
+                            <label className="af-f">
+                              <span>Country</span>
+                              <input
+                                type="text"
+                                className="inp"
+                                placeholder="e.g. United States, India, UK, UAE"
+                                value={addressForm.country}
+                                onChange={e => setAddressForm({ ...addressForm, country: e.target.value })}
+                              />
+                            </label>
+                          </div>
+                          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+                            {savedAddresses.length > 0 && (
+                              <button type="button" className="btn btn-secondary" onClick={() => setIsAddingAddress(false)} style={{ flex: 1 }}>Cancel</button>
+                            )}
+                            <button type="button" className="btn btn-primary" onClick={() => handleSaveNewAddress()} style={{ flex: 2 }}>Save Address</button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="wizard-actions">
+                        <button
+                          type="button"
+                          className="btn-concierge-secondary"
+                          onClick={() => goToBookingStep(1)}
+                        >
+                          ← Back to Cart
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-concierge-primary"
+                          onClick={() => {
+                            const userPhoneTrimmed = user.phone ? user.phone.trim() : '';
+                            const trimmedPhone = customerPhone.trim() || userPhoneTrimmed;
+                            if (!trimmedPhone) {
+                              showToast('Please enter your WhatsApp / mobile number for shopping updates');
+                              return;
+                            }
+                            if (!customerPhone.trim() && userPhoneTrimmed) {
+                              setCustomerPhone(userPhoneTrimmed);
+                            }
+                            const hasSelected = selectedAddressId && savedAddresses.some(a => a.id === selectedAddressId);
+                            if (!hasSelected) {
+                              if (savedAddresses.length > 0) {
+                                setSelectedAddressId(savedAddresses[0].id);
+                                goToBookingStep(3);
+                                return;
+                              }
+                              setIsAddingAddress(true);
+                              showToast('Please add and save your delivery address to continue');
+                              return;
+                            }
+                            goToBookingStep(3);
+                          }}
+                        >
+                          <span>Continue to Slot &amp; Timing</span>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 16, height: 16 }}><polyline points="9 18 15 12 9 6" /></svg>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ================= STEP 3: SLOT & TIMING (MOCKUP DESIGN) ================= */}
+                  {bookingStep === 3 && (
+                    <div className="slot-mockup-container">
+                      <div className="slot-mockup-header">
+                        <div>
+                          <h2 className="slot-mockup-title">Choose your shopping time</h2>
+                          <div className="slot-mockup-operating-hours">Open 11:00 AM – 9:00 PM IST · Book at least 1 day ahead</div>
+                        </div>
+                      </div>
+
+                      {/* Date Selection (Modern Calendar Strip + Custom Date Picker) */}
+                      <div className="slot-mockup-date-block">
+                        <div className="slot-mockup-date-head">
+                          <span className="slot-mockup-section-label" style={{ margin: 0 }}>SHOPPING DATE</span>
+                          <label
+                            className="slot-custom-date-picker"
+                            onClick={() => {
+                              const el = customDateInputRef.current;
+                              if (!el) return;
+                              try {
+                                if (typeof (el as HTMLInputElement & { showPicker?: () => void }).showPicker === 'function') {
+                                  (el as HTMLInputElement & { showPicker?: () => void }).showPicker!();
+                                }
+                              } catch { /* native click handles mobile */ }
+                            }}
+                          >
+                            <span>Other date</span>
+                            <input
+                              ref={customDateInputRef}
+                              type="date"
+                              aria-label="Choose custom shopping date"
+                              className="slot-custom-date-input"
+                              value={selectedDate}
+                              min={availableDates[0]?.date || getTomorrowDateStr()}
+                              onClick={e => {
+                                try {
+                                  const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                                  if (typeof el.showPicker === 'function') {
+                                    el.showPicker();
+                                  }
+                                } catch { /* native fallback */ }
+                              }}
+                              onChange={e => {
+                                const val = e.target.value;
+                                const minDate = availableDates[0]?.date || getTomorrowDateStr();
+                                if (!val) return;
+                                if (val >= minDate) {
+                                  setSelectedDate(val);
+                                } else {
+                                  showToast('Please select tomorrow or a future date');
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="slot-mockup-date-grid">
+                          {availableDates.map(d => {
+                            const isSelected = selectedDate === d.date;
+                            const isTomorrow = d.label === 'Tomorrow';
+                            const shortSub = isTomorrow ? 'Tomorrow' : d.label;
+                            return (
+                              <button
+                                key={d.date}
+                                type="button"
+                                onClick={() => setSelectedDate(d.date)}
+                                className={`slot-mockup-date-card ${isSelected ? 'selected' : ''}`}
+                              >
+                                <span className="slot-date-day">{d.day}</span>
+                                <span className="slot-date-label">{shortSub}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {!availableDates.some(d => d.date === selectedDate) && selectedDate && (
+                          <div className="slot-custom-date-badge">
+                            ✓ Custom date selected:{' '}
+                            <strong>
+                              {(() => {
+                                try {
+                                  return new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', {
+                                    weekday: 'short',
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  });
+                                } catch {
+                                  return selectedDate;
+                                }
+                              })()}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* DURATION Section */}
+                      <div className="slot-mockup-section-label">DURATION</div>
+                      <div className="slot-mockup-dur-grid">
+                        <div
+                          className={`slot-mockup-dur-pill ${slotDuration === 2 ? 'selected' : ''}`}
+                          onClick={() => {
+                            const newDuration = 2;
+                            const maxStart = 21 - newDuration;
+                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
+                            setSlotDuration(newDuration);
+                            setSelectedStartHour(nextStart);
+                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
+                          }}
+                        >
+                          <div className="slot-mockup-dur-hours">2 hours</div>
+                          <div className="slot-mockup-dur-sub">9 start times</div>
+                        </div>
+
+                        <div
+                          className={`slot-mockup-dur-pill ${slotDuration === 3 ? 'selected' : ''}`}
+                          onClick={() => {
+                            const newDuration = 3;
+                            const maxStart = 21 - newDuration;
+                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
+                            setSlotDuration(newDuration);
+                            setSelectedStartHour(nextStart);
+                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
+                          }}
+                        >
+                          <div className="slot-mockup-dur-hours">3 hours</div>
+                          <div className="slot-mockup-dur-sub">8 start times</div>
+                        </div>
+
+                        <div
+                          className={`slot-mockup-dur-pill ${slotDuration === 5 ? 'selected' : ''}`}
+                          onClick={() => {
+                            const newDuration = 5;
+                            const maxStart = 21 - newDuration;
+                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
+                            setSlotDuration(newDuration);
+                            setSelectedStartHour(nextStart);
+                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
+                          }}
+                        >
+                          <div className="slot-mockup-dur-hours">5 hours</div>
+                          <div className="slot-mockup-dur-sub">6 start times</div>
+                        </div>
+                      </div>
+
+                      {/* START TIME Section */}
+                      <div className="slot-mockup-section-label">START TIME</div>
+                      <div className="slot-mockup-times-grid">
+                        {[11, 12, 13, 14, 15, 16, 17, 18, 19].map((h) => {
+                          const maxStart = 21 - slotDuration;
+                          const isDisabled = h > maxStart;
+                          const isSelected = selectedStartHour === h;
+
+                          return (
+                            <button
+                              key={h}
+                              type="button"
+                              className={`slot-mockup-time-btn ${isSelected ? 'selected' : ''}`}
+                              disabled={isDisabled}
+                              onClick={() => {
+                                if (!isDisabled) {
+                                  setSelectedStartHour(h);
+                                  setSelectedSlotWindow(calculateSlotWindow(h, slotDuration));
+                                }
+                              }}
+                            >
+                              {formatHourShort(h)}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Your window Solid Navy Card */}
+                      <div className="slot-mockup-window-banner">
+                        <div className="slot-mockup-window-left">
+                          <span className="slot-mockup-window-sub">Your window</span>
+                          <span className="slot-mockup-window-time">
+                            {formatHourShort(selectedStartHour)} – {formatHourShort(selectedStartHour + slotDuration)} IST
+                          </span>
+                          <span className="slot-mockup-window-date">
+                            {(() => {
+                              try {
+                                const d = new Date(`${selectedDate}T12:00:00`);
+                                const dStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                                return `${dStr} · ${slotDuration} hours`;
+                              } catch {
+                                return `${selectedDate} · ${slotDuration} hours`;
+                              }
+                            })()}
+                          </span>
+                        </div>
+                        <span className="slot-mockup-window-badge">
+                          Ends before 9 PM
+                        </span>
+                      </div>
+
+                      {/* Fee & Confirm Bar */}
+                      {(() => {
+                        const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
+                        const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
+                        const totalDepositRequired = merchandiseBudget + currentSlotFee;
+                        const walletBalanceNum = Number(user.walletBalance || 0);
+                        const walletShortfall = Math.max(0, totalDepositRequired - walletBalanceNum);
+
+                        return (
+                          <div className="slot-mockup-bottom-bar">
+                            <div className="slot-mockup-fee-note">
+                              <div>Slot fee ₹{currentSlotFee} · Product budget held in wallet</div>
+                              {walletShortfall > 0 ? (
+                                <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
+                                  Wallet balance: ₹{walletBalanceNum.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 3 }}>
+                                  Visasra Wallet: ₹{walletBalanceNum.toLocaleString('en-IN')} (Sufficient Balance)
+                                </div>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                              <button
+                                type="button"
+                                className="btn-concierge-secondary"
+                                style={{ padding: '10px 18px', borderRadius: 999, fontSize: 13 }}
+                                onClick={() => {
+                                  setIsBooking(false);
+                                  goToBookingStep(2);
+                                }}
+                              >
+                                ← Back
+                              </button>
+                              <button
+                                type="button"
+                                className="slot-mockup-confirm-btn"
+                                disabled={isBooking}
+                                onClick={handleConfirmBooking}
+                              >
+                                {isBooking ? (
+                                  'Confirming...'
+                                ) : walletShortfall > 0 ? (
+                                  `Pay ₹${walletShortfall.toLocaleString('en-IN')} & Book`
+                                ) : (
+                                  'Confirm slot'
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </>
+              }
             />
           )}
 

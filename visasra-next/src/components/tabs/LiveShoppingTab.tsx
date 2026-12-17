@@ -128,10 +128,10 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
             <button
               type="button"
               className="btn btn-outline"
-              onClick={() => onNavigate('bookslot')}
+              onClick={() => onNavigate('categories')}
               style={{ borderRadius: 10, padding: '10px 18px', fontSize: 13.5, fontWeight: 700 }}
             >
-              Book New Slot
+              Browse &amp; Book Slot
             </button>
           </div>
         </div>

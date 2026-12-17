@@ -176,7 +176,7 @@ export function StoreLinkTab({
               onClick={onProceedToBookSlot}
               style={{ borderRadius: 999, padding: '7px 14px', fontSize: 12.5, fontWeight: 700 }}
             >
-              Book Slot &amp; Checkout →
+              View Cart &amp; Book Slot →
             </button>
           </div>
           {cart.map((item) => (

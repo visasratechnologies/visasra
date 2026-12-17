@@ -7,13 +7,58 @@ import { resolveItemImage } from '@/lib/placeholders';
 interface CartTabProps {
   cart: CartItem[];
   onRemoveItem: (id: string) => void;
+  onEditItem?: (item: CartItem) => void;
   onNavigate: (tab: CustomerTab) => void;
   onBack?: () => void;
+  checkoutStep?: 1 | 2 | 3;
+  onStepChange?: (step: 1 | 2 | 3) => void;
+  checkoutBody?: React.ReactNode;
 }
 
-export function CartTab({ cart, onRemoveItem, onNavigate, onBack }: CartTabProps) {
+export function CartTab({
+  cart,
+  onRemoveItem,
+  onEditItem,
+  onNavigate,
+  onBack,
+  checkoutStep = 1,
+  onStepChange,
+  checkoutBody,
+}: CartTabProps) {
+  const activeStep: 1 | 2 | 3 = cart.length === 0 ? 1 : checkoutStep;
   const totalMin = cart.reduce((acc, item) => acc + (item.priceMin || 0) * (item.qty || 1), 0);
   const totalMax = cart.reduce((acc, item) => acc + (item.priceMax || item.priceMin || 0) * (item.qty || 1), 0);
+
+  const handleBackClick = () => {
+    if (activeStep === 3 && onStepChange) {
+      onStepChange(2);
+      return;
+    }
+    if (activeStep === 2 && onStepChange) {
+      onStepChange(1);
+      return;
+    }
+    if (onBack) {
+      onBack();
+    } else {
+      onNavigate('home');
+    }
+  };
+
+  const stepMeta = {
+    1: {
+      title: 'Shopping Cart',
+      subtitle: 'Review your items from Categories, Uploads, and Store Links before booking your shopping slot.',
+    },
+    2: {
+      title: 'Where should we courier your purchases?',
+      subtitle: 'Enter your contact mobile and select or add your international shipping address.',
+    },
+    3: {
+      title: 'Select your shopping slot',
+      subtitle: 'Pick your date, duration, and live personal shopping window.',
+    },
+  }[activeStep];
 
   return (
     <section className="screen active" data-screen="cart" style={{ maxWidth: 1160, margin: '0 auto', paddingBottom: 60 }}>
@@ -22,44 +67,99 @@ export function CartTab({ cart, onRemoveItem, onNavigate, onBack }: CartTabProps
         <button
           type="button"
           className="back-row"
-          onClick={() => (onBack ? onBack() : onNavigate('home'))}
+          onClick={handleBackClick}
           aria-label="Back"
           style={{ margin: 0, fontWeight: 700, fontSize: 13.5 }}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
             <path d="M15 18l-6-6 6-6" />
           </svg>
-          Back
+          {activeStep === 3 ? 'Back to Address' : activeStep === 2 ? 'Back to Cart' : 'Back'}
         </button>
 
-        {cart.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            onClick={() => onNavigate('categories')}
-            style={{ fontSize: 13, fontWeight: 700, color: '#0B4F9C', display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <span>+ Add More Items</span>
-          </button>
+        {cart.length > 0 && activeStep === 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => onNavigate('bookslot')}
+              style={{ fontSize: 12.5, fontWeight: 700, color: '#6D28D9', display: 'flex', alignItems: 'center', gap: 5 }}
+            >
+              <span>+ Upload Custom</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => onNavigate('categories')}
+              style={{ fontSize: 13, fontWeight: 700, color: '#0B4F9C', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <span>+ Add More Items</span>
+            </button>
+          </div>
         )}
       </div>
 
-      <div style={{ marginBottom: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h1 className="page-title" style={{ margin: 0 }}>Shopping Cart</h1>
-          {cart.length > 0 && (
+      <div style={{ marginBottom: cart.length > 0 ? 18 : 22 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h1 className="page-title" style={{ margin: 0 }}>{stepMeta.title}</h1>
+          {cart.length > 0 && activeStep === 1 && (
             <span style={{ background: '#0A3A6B', color: '#fff', fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 999 }}>
               {cart.length} item{cart.length > 1 ? 's' : ''}
             </span>
           )}
         </div>
         <div className="page-sub" style={{ marginTop: 4 }}>
-          Items reserved in your active sourcing list. Confirm your slot to dispatch your personal shopper.
+          {stepMeta.subtitle}
         </div>
       </div>
 
+      {cart.length > 0 && onStepChange && (
+        <div style={{ marginBottom: 24 }}>
+          <div className="bookslot-stepper-minimal" style={{ marginBottom: 8 }}>
+            <button
+              type="button"
+              onClick={() => onStepChange(1)}
+              className={`bookslot-step-num ${activeStep >= 1 ? 'active' : ''}`}
+              style={{ border: 'none', cursor: 'pointer' }}
+              title="1. Cart Review"
+            >
+              1
+            </button>
+            <div className="bookslot-step-line" style={{ background: activeStep > 1 ? '#0B4F9C' : '#CBD5E1' }} />
+            <button
+              type="button"
+              onClick={() => onStepChange(2)}
+              className={`bookslot-step-num ${activeStep >= 2 ? 'active' : ''}`}
+              style={{ border: 'none', cursor: 'pointer' }}
+              title="2. Delivery Address"
+            >
+              2
+            </button>
+            <div className="bookslot-step-line" style={{ background: activeStep > 2 ? '#0B4F9C' : '#CBD5E1' }} />
+            <button
+              type="button"
+              onClick={() => onStepChange(3)}
+              className={`bookslot-step-num ${activeStep >= 3 ? 'active' : ''}`}
+              style={{ border: 'none', cursor: 'pointer' }}
+              title="3. Slot & Pay"
+            >
+              3
+            </button>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 28, fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>
+            <span style={{ color: activeStep === 1 ? '#0B4F9C' : '#64748B' }}>1. Review Cart</span>
+            <span style={{ color: activeStep === 2 ? '#0B4F9C' : '#64748B' }}>2. Delivery Address</span>
+            <span style={{ color: activeStep === 3 ? '#0B4F9C' : '#64748B' }}>3. Slot &amp; Pay</span>
+          </div>
+        </div>
+      )}
+
       <div id="cartBody">
-        {cart.length > 0 ? (
+        {cart.length > 0 && activeStep > 1 && checkoutBody ? (
+          <div className="booking-wizard" style={{ maxWidth: 820, margin: '0 auto' }}>
+            {checkoutBody}
+          </div>
+        ) : cart.length > 0 ? (
           <div
             style={{
               display: 'grid',
@@ -176,40 +276,60 @@ export function CartTab({ cart, onRemoveItem, onNavigate, onBack }: CartTabProps
                     )}
                   </div>
 
-                  {/* Remove Button */}
-                  <button
-                    type="button"
-                    onClick={() => onRemoveItem(item.id)}
-                    aria-label={`Remove ${item.name}`}
-                    style={{
-                      background: 'transparent',
-                      border: '1px solid #F1F5F9',
-                      borderRadius: 8,
-                      width: 32,
-                      height: 32,
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: '#94A3B8',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      flexShrink: 0,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = '#EF4444';
-                      e.currentTarget.style.borderColor = '#FCA5A5';
-                      e.currentTarget.style.background = '#FEF2F2';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = '#94A3B8';
-                      e.currentTarget.style.borderColor = '#F1F5F9';
-                      e.currentTarget.style.background = 'transparent';
-                    }}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </button>
+                  {/* Actions: Edit & Remove */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0, alignItems: 'flex-end' }}>
+                    {onEditItem && (
+                      <button
+                        type="button"
+                        onClick={() => onEditItem(item)}
+                        aria-label={`Edit ${item.name}`}
+                        style={{
+                          background: '#EFF6FF',
+                          border: '1px solid #BFDBFE',
+                          borderRadius: 8,
+                          padding: '5px 10px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          color: '#1D4ED8',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveItem(item.id)}
+                      aria-label={`Remove ${item.name}`}
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid #F1F5F9',
+                        borderRadius: 8,
+                        width: 32,
+                        height: 32,
+                        display: 'grid',
+                        placeItems: 'center',
+                        color: '#94A3B8',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = '#EF4444';
+                        e.currentTarget.style.borderColor = '#FCA5A5';
+                        e.currentTarget.style.background = '#FEF2F2';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = '#94A3B8';
+                        e.currentTarget.style.borderColor = '#F1F5F9';
+                        e.currentTarget.style.background = 'transparent';
+                      }}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -271,9 +391,9 @@ export function CartTab({ cart, onRemoveItem, onNavigate, onBack }: CartTabProps
                   gap: 8,
                   boxShadow: '0 4px 14px rgba(11, 79, 156, 0.28)',
                 }}
-                onClick={() => onNavigate('bookslot')}
+                onClick={() => (onStepChange ? onStepChange(2) : onNavigate('cart'))}
               >
-                <span>Proceed to Slot Booking</span>
+                <span>Proceed to Book Slot</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
