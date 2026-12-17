@@ -81,17 +81,41 @@ export function CartTab({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn btn-sm btn-ghost"
               onClick={() => onNavigate('bookslot')}
-              style={{ fontSize: 12.5, fontWeight: 700, color: '#6D28D9', display: 'flex', alignItems: 'center', gap: 5 }}
+              style={{
+                background: '#FFFFFF',
+                border: '1.2px solid #DDD6FE',
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: '#6D28D9',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                cursor: 'pointer',
+                boxShadow: '0 1px 4px rgba(15, 23, 42, 0.04)',
+              }}
             >
               <span>+ Upload Custom</span>
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-ghost"
               onClick={() => onNavigate('categories')}
-              style={{ fontSize: 13, fontWeight: 700, color: '#0B4F9C', display: 'flex', alignItems: 'center', gap: 6 }}
+              style={{
+                background: '#FFFFFF',
+                border: '1.2px solid #CBD5E1',
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: '#0B4F9C',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                cursor: 'pointer',
+                boxShadow: '0 1px 4px rgba(15, 23, 42, 0.04)',
+              }}
             >
               <span>+ Add More Items</span>
             </button>
@@ -103,7 +127,7 @@ export function CartTab({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h1 className="page-title" style={{ margin: 0 }}>{stepMeta.title}</h1>
           {cart.length > 0 && activeStep === 1 && (
-            <span style={{ background: '#0A3A6B', color: '#fff', fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 999 }}>
+            <span style={{ background: '#EFF6FF', color: '#0B4F9C', border: '1px solid #BFDBFE', fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 999 }}>
               {cart.length} item{cart.length > 1 ? 's' : ''}
             </span>
           )}
@@ -114,43 +138,80 @@ export function CartTab({
       </div>
 
       {cart.length > 0 && onStepChange && (
-        <div style={{ marginBottom: 24 }}>
-          <div className="bookslot-stepper-minimal" style={{ marginBottom: 8 }}>
-            <button
-              type="button"
-              onClick={() => onStepChange(1)}
-              className={`bookslot-step-num ${activeStep >= 1 ? 'active' : ''}`}
-              style={{ border: 'none', cursor: 'pointer' }}
-              title="1. Cart Review"
-            >
-              1
-            </button>
-            <div className="bookslot-step-line" style={{ background: activeStep > 1 ? '#0B4F9C' : '#CBD5E1' }} />
-            <button
-              type="button"
-              onClick={() => onStepChange(2)}
-              className={`bookslot-step-num ${activeStep >= 2 ? 'active' : ''}`}
-              style={{ border: 'none', cursor: 'pointer' }}
-              title="2. Delivery Address"
-            >
-              2
-            </button>
-            <div className="bookslot-step-line" style={{ background: activeStep > 2 ? '#0B4F9C' : '#CBD5E1' }} />
-            <button
-              type="button"
-              onClick={() => onStepChange(3)}
-              className={`bookslot-step-num ${activeStep >= 3 ? 'active' : ''}`}
-              style={{ border: 'none', cursor: 'pointer' }}
-              title="3. Slot & Pay"
-            >
-              3
-            </button>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 28, fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>
-            <span style={{ color: activeStep === 1 ? '#0B4F9C' : '#64748B' }}>1. Review Cart</span>
-            <span style={{ color: activeStep === 2 ? '#0B4F9C' : '#64748B' }}>2. Delivery Address</span>
-            <span style={{ color: activeStep === 3 ? '#0B4F9C' : '#64748B' }}>3. Slot &amp; Pay</span>
-          </div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            maxWidth: 420,
+            margin: '0 auto 24px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => onStepChange(1)}
+            style={{
+              flex: '0 0 auto',
+              width: 96,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+            }}
+          >
+            <span className={`bookslot-step-num ${activeStep >= 1 ? 'active' : ''}`}>1</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: activeStep === 1 ? '#0B4F9C' : '#64748B', whiteSpace: 'nowrap' }}>
+              Review Cart
+            </span>
+          </button>
+          <div style={{ flex: 1, height: 1.5, background: activeStep > 1 ? '#0B4F9C' : '#CBD5E1', marginTop: 13 }} />
+          <button
+            type="button"
+            onClick={() => onStepChange(2)}
+            style={{
+              flex: '0 0 auto',
+              width: 110,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+            }}
+          >
+            <span className={`bookslot-step-num ${activeStep >= 2 ? 'active' : ''}`}>2</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: activeStep === 2 ? '#0B4F9C' : '#64748B', whiteSpace: 'nowrap' }}>
+              Delivery Address
+            </span>
+          </button>
+          <div style={{ flex: 1, height: 1.5, background: activeStep > 2 ? '#0B4F9C' : '#CBD5E1', marginTop: 13 }} />
+          <button
+            type="button"
+            onClick={() => onStepChange(3)}
+            style={{
+              flex: '0 0 auto',
+              width: 96,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+            }}
+          >
+            <span className={`bookslot-step-num ${activeStep >= 3 ? 'active' : ''}`}>3</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: activeStep === 3 ? '#0B4F9C' : '#64748B', whiteSpace: 'nowrap' }}>
+              Slot &amp; Pay
+            </span>
+          </button>
         </div>
       )}
 
