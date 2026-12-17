@@ -9,6 +9,7 @@ interface Banner {
   id: string;
   title: string;
   desktopImage: string;
+  tabletImage?: string | null;
   mobileImage?: string | null;
   linkUrl?: string | null;
   isActive: boolean;
@@ -110,6 +111,7 @@ export default function DevPortalPage() {
   const [bannerForm, setBannerForm] = useState({
     title: '',
     desktopImage: '',
+    tabletImage: '',
     mobileImage: '',
     linkUrl: '',
     isActive: true,
@@ -216,6 +218,7 @@ export default function DevPortalPage() {
 
   type UploadTarget =
     | 'banner_desktop'
+    | 'banner_tablet'
     | 'banner_mobile'
     | 'special_desktop'
     | 'special_mobile'
@@ -378,6 +381,9 @@ export default function DevPortalPage() {
     if (target === 'banner_desktop' || target === 'category_banner' || target === 'special_banner') {
       return CROP_SPECS.banner_desktop;
     }
+    if (target === 'banner_tablet') {
+      return CROP_SPECS.banner_tablet;
+    }
     if (target === 'banner_mobile' || target === 'category_banner_mobile' || target === 'special_banner_mobile') {
       return CROP_SPECS.banner_mobile;
     }
@@ -387,6 +393,8 @@ export default function DevPortalPage() {
   const applyUploadedUrl = (target: UploadTarget, uploadedUrl: string, vIdx?: number | null) => {
     if (target === 'banner_desktop') {
       setBannerForm(prev => ({ ...prev, desktopImage: uploadedUrl }));
+    } else if (target === 'banner_tablet') {
+      setBannerForm(prev => ({ ...prev, tabletImage: uploadedUrl }));
     } else if (target === 'banner_mobile') {
       setBannerForm(prev => ({ ...prev, mobileImage: uploadedUrl }));
     } else if (target === 'special_desktop') {
@@ -1070,19 +1078,38 @@ export default function DevPortalPage() {
                   Homepage Banners &amp; Visual Promos
                 </h2>
                 <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>
-                  Manage widescreen laptop and vertical mobile hero displays with instant toggling.
+                  Configure Laptop, Tablet, and Mobile crops separately so nothing clips across screen sizes.
                 </p>
               </div>
               <button
                 onClick={() => {
                   setEditingBanner(null);
-                  setBannerForm({ title: '', desktopImage: '', mobileImage: '', linkUrl: '', isActive: true, sortOrder: banners.length, tag: '' });
+                  setBannerForm({ title: '', desktopImage: '', tabletImage: '', mobileImage: '', linkUrl: '', isActive: true, sortOrder: banners.length, tag: '' });
                   setBannerModalOpen(true);
                 }}
                 style={{ padding: '10px 18px', borderRadius: 10, background: '#0284C7', color: '#FFFFFF', border: 'none', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
                 + Add New Banner
               </button>
+            </div>
+
+            {/* Quick Reference Banner Ratios & Dimensions Bar */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 20 }}>
+              <div style={{ background: '#0E1B33', border: '1px solid #1E3A66', borderRadius: 12, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase' }}>💻 Laptop / Desktop (≥ 1280px)</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF', marginTop: 3 }}>16:5 Ratio · 1600 × 500 px</div>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>Rendered height: 290px (widescreen hero)</div>
+              </div>
+              <div style={{ background: '#0E1B33', border: '1px solid #1E3A66', borderRadius: 12, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#FBBF24', textTransform: 'uppercase' }}>📱 Tablet / iPad (720px – 1279px)</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF', marginTop: 3 }}>13:5 (2.6:1) Ratio · 1200 × 460 px</div>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>Rendered height: 275px on tablet layout</div>
+              </div>
+              <div style={{ background: '#0E1B33', border: '1px solid #1E3A66', borderRadius: 12, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#34D399', textTransform: 'uppercase' }}>📲 Mobile Phone (≤ 719px)</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF', marginTop: 3 }}>2:1 Ratio · 900 × 450 px</div>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>Rendered height: 255–270px on phones</div>
+              </div>
             </div>
 
             {banners.length === 0 ? (
@@ -1104,8 +1131,20 @@ export default function DevPortalPage() {
                         alt={b.title}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
-                      <div style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6 }}>
-                        💻 Laptop View (21:9)
+                      <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)', color: '#38BDF8', fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6 }}>
+                          💻 16:5 Laptop
+                        </span>
+                        {b.tabletImage && (
+                          <span style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)', color: '#FBBF24', fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6 }}>
+                            ✓ Tablet 13:5
+                          </span>
+                        )}
+                        {b.mobileImage && (
+                          <span style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)', color: '#34D399', fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6 }}>
+                            ✓ Mobile 2:1
+                          </span>
+                        )}
                       </div>
                       <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 6 }}>
                         {b.tag && (
@@ -1164,6 +1203,7 @@ export default function DevPortalPage() {
                               setBannerForm({
                                 title: b.title,
                                 desktopImage: b.desktopImage,
+                                tabletImage: b.tabletImage || '',
                                 mobileImage: b.mobileImage || '',
                                 linkUrl: b.linkUrl || '',
                                 isActive: b.isActive,
@@ -2085,11 +2125,54 @@ export default function DevPortalPage() {
                   )}
                 </div>
 
+                {/* Tablet Image Upload & URL */}
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: '#FBBF24', textTransform: 'uppercase' }}>
+                      📱 2. Tablet / iPad Image (Optional for 720–1279px)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {bannerForm.tabletImage && (
+                        <button
+                          type="button"
+                          onClick={() => openCropForExistingUrl('banner_tablet', bannerForm.tabletImage)}
+                          style={{ background: '#1E3A66', color: '#FBBF24', border: '1px solid #D97706', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ✂️ Crop / Drag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => triggerUploadFor('banner_tablet')}
+                        disabled={uploadingImage}
+                        style={{ background: '#0284C7', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Upload File
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={bannerForm.tabletImage}
+                    onChange={(e) => setBannerForm({ ...bannerForm, tabletImage: e.target.value })}
+                    placeholder="Defaults to desktop image if left empty"
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
+                  />
+                  <div style={{ fontSize: 11, color: '#FBBF24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(251,191,36,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
+                    📐 Ratio: 13:5 (2.6:1) · Recommended Size: 1200 × 460 px
+                  </div>
+                  {bannerForm.tabletImage && (
+                    <div style={{ marginTop: 8, height: 64, width: 166, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
+                      <img src={bannerForm.tabletImage} alt="Tablet preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    </div>
+                  )}
+                </div>
+
                 {/* Mobile Image Upload & URL */}
                 <div style={{ marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                     <label style={{ fontSize: 11, fontWeight: 700, color: '#34D399', textTransform: 'uppercase' }}>
-                      📱 2. Mobile Crop Image (Optional for Phones)
+                      📲 3. Mobile Crop Image (Optional for Phones ≤719px)
                     </label>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {bannerForm.mobileImage && (
@@ -2276,11 +2359,11 @@ export default function DevPortalPage() {
                   {modalPreviewDevice === 'tablet' && (
                     <div style={{ width: 380, background: '#000', borderRadius: 16, overflow: 'hidden', border: '2px solid #334155', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' }}>
                       <div style={{ height: 14, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad · Tablet (~2.6:1)</span>
+                        <span style={{ fontSize: 8.5, color: '#94A3B8' }}>iPad · Tablet (13:5 / 2.6:1)</span>
                       </div>
                       <div style={{ position: 'relative', width: '100%', aspectRatio: '2.6 / 1', background: '#070F1E', overflow: 'hidden' }}>
                         <img
-                          src={bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
+                          src={bannerForm.tabletImage || bannerForm.desktopImage || '/images/banner/home-banner.jpg'}
                           alt="Banner preview"
                           style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
@@ -2295,6 +2378,9 @@ export default function DevPortalPage() {
                             Shop Now →
                           </button>
                         </div>
+                      </div>
+                      <div style={{ fontSize: 9.5, color: '#FBBF24', textAlign: 'center', padding: '4px 0 2px', background: '#070F1E' }}>
+                        {bannerForm.tabletImage ? '✓ Tablet 13:5 Crop active' : '○ Falling back to Desktop Banner'}
                       </div>
                     </div>
                   )}
@@ -4489,7 +4575,7 @@ export default function DevPortalPage() {
                       </div>
                       <div style={{ position: 'relative', width: '100%', aspectRatio: '2.6 / 1', background: '#070F1E', overflow: 'hidden' }}>
                         <img
-                          src={theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
+                          src={theaterModal.data.tabletImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
                           alt={theaterModal.data.title}
                           style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '82% center', display: 'block' }}
                         />
@@ -4504,6 +4590,9 @@ export default function DevPortalPage() {
                             Shop Now →
                           </button>
                         </div>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#FBBF24', textAlign: 'center', padding: '6px 0', background: '#070F1E' }}>
+                        {theaterModal.data.tabletImage ? '✓ Tablet 13:5 Image Active' : '○ Fallback to Desktop Image'}
                       </div>
                     </div>
                   )}

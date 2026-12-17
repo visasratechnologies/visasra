@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { title, desktopImage, mobileImage, linkUrl, isActive, sortOrder, tag } = body;
+    const { title, desktopImage, tabletImage, mobileImage, linkUrl, isActive, sortOrder, tag } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Banner title is required' }, { status: 400 });
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
       data: {
         title: title.trim(),
         desktopImage: desktopImage.trim(),
+        tabletImage: tabletImage ? tabletImage.trim() : null,
         mobileImage: mobileImage ? mobileImage.trim() : desktopImage.trim(),
         linkUrl: linkUrl ? linkUrl.trim() : null,
         isActive: isActive !== false,
@@ -77,7 +78,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { id, title, desktopImage, mobileImage, linkUrl, isActive, sortOrder, tag } = body;
+    const { id, title, desktopImage, tabletImage, mobileImage, linkUrl, isActive, sortOrder, tag } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Banner ID is required' }, { status: 400 });
@@ -88,6 +89,7 @@ export async function PUT(req: Request) {
       data: {
         ...(title !== undefined ? { title: title.trim() } : {}),
         ...(desktopImage !== undefined ? { desktopImage: desktopImage.trim() } : {}),
+        ...(tabletImage !== undefined ? { tabletImage: tabletImage ? tabletImage.trim() : null } : {}),
         ...(mobileImage !== undefined ? { mobileImage: mobileImage ? mobileImage.trim() : null } : {}),
         ...(linkUrl !== undefined ? { linkUrl: linkUrl ? linkUrl.trim() : null } : {}),
         ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),

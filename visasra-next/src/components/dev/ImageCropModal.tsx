@@ -42,6 +42,15 @@ export const CROP_SPECS: Record<string, CropSpec> = {
     outputHeight: 500,
     pxLabel: '1600 × 500 px',
   },
+  banner_tablet: {
+    key: 'banner_tablet',
+    label: 'Tablet Hero Banner (iPad / Tab)',
+    ratioLabel: '13:5 (2.6:1)',
+    ratio: 2.6,
+    outputWidth: 1200,
+    outputHeight: 460,
+    pxLabel: '1200 × 460 px',
+  },
   banner_mobile: {
     key: 'banner_mobile',
     label: 'Mobile Header Banner',

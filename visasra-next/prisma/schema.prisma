@@ -413,6 +413,7 @@ model SiteBanner {
   id           String   @id @default(uuid())
   title        String
   desktopImage String
+  tabletImage  String?
   mobileImage  String?
   linkUrl      String?
   isActive     Boolean  @default(true)

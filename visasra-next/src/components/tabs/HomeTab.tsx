@@ -117,12 +117,14 @@ export function HomeTab({
     id: string;
     title: string;
     desktopImage: string;
+    tabletImage?: string | null;
     mobileImage?: string | null;
     linkUrl?: string | null;
   }>>(() => readBannersCache<{
     id: string;
     title: string;
     desktopImage: string;
+    tabletImage?: string | null;
     mobileImage?: string | null;
     linkUrl?: string | null;
   }>()?.banners || []);
@@ -160,6 +162,7 @@ export function HomeTab({
         id: string;
         title: string;
         desktopImage: string;
+        tabletImage?: string | null;
         mobileImage?: string | null;
         linkUrl?: string | null;
       }>();
@@ -169,7 +172,7 @@ export function HomeTab({
 
       if (cachedBanners && serverVersion && cachedBanners.version === serverVersion) {
         preloadCatalogImages(
-          cachedBanners.banners.flatMap(b => [b.desktopImage, b.mobileImage])
+          cachedBanners.banners.flatMap(b => [b.desktopImage, b.tabletImage, b.mobileImage])
         );
         return;
       }
@@ -183,7 +186,11 @@ export function HomeTab({
             setActiveBanners(d.banners);
             if (d.banners.length > 0) {
               preloadCatalogImages(
-                d.banners.flatMap((b: { desktopImage: string; mobileImage?: string | null }) => [b.desktopImage, b.mobileImage])
+                d.banners.flatMap((b: { desktopImage: string; tabletImage?: string | null; mobileImage?: string | null }) => [
+                  b.desktopImage,
+                  b.tabletImage,
+                  b.mobileImage,
+                ])
               );
             }
           }
@@ -228,7 +235,10 @@ export function HomeTab({
           {activeBanners.length > 0 ? (
             <picture>
               {activeBanners[0].mobileImage && (
-                <source media="(max-width: 640px)" srcSet={activeBanners[0].mobileImage} />
+                <source media="(max-width: 719px)" srcSet={activeBanners[0].mobileImage} />
+              )}
+              {activeBanners[0].tabletImage && (
+                <source media="(min-width: 720px) and (max-width: 1279px)" srcSet={activeBanners[0].tabletImage} />
               )}
               <img
                 className="hero-banner"
