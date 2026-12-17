@@ -9,6 +9,7 @@ import '@/styles/live.css';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { HomeTab } from '@/components/tabs/HomeTab';
 import { CartTab } from '@/components/tabs/CartTab';
+import { SlotReviewSummary } from '@/components/tabs/SlotReviewSummary';
 import { WalletTab } from '@/components/tabs/WalletTab';
 import { ProfileTab } from '@/components/tabs/ProfileTab';
 import { OrdersTab } from '@/components/tabs/OrdersTab';
@@ -4414,56 +4415,77 @@ export default function CustomerApp() {
                         </span>
                       </div>
 
-                      {/* Fee & Confirm Bar */}
+                      {/* Review & Fee Breakdown + Confirm Bar */}
                       {(() => {
                         const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
                         const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
                         const totalDepositRequired = merchandiseBudget + currentSlotFee;
                         const walletBalanceNum = Number(user.walletBalance || 0);
                         const walletShortfall = Math.max(0, totalDepositRequired - walletBalanceNum);
+                        const activeAddress = savedAddresses.find(a => a.id === selectedAddressId) || savedAddresses[0];
+                        const contactPhone = customerPhone.trim() || activeAddress?.phone || user.phone || '';
 
                         return (
-                          <div className="slot-mockup-bottom-bar">
-                            <div className="slot-mockup-fee-note">
-                              <div>Slot fee ₹{currentSlotFee} · Product budget held in wallet</div>
-                              {walletShortfall > 0 ? (
-                                <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
-                                  Wallet balance: ₹{walletBalanceNum.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
+                          <>
+                            <SlotReviewSummary
+                              cart={cart}
+                              activeAddress={activeAddress}
+                              contactPhone={contactPhone}
+                              slotDuration={slotDuration}
+                              slotFee={currentSlotFee}
+                              merchandiseBudgetMax={merchandiseBudget}
+                              walletBalance={walletBalanceNum}
+                              walletShortfall={walletShortfall}
+                              onEditCart={() => goToBookingStep(1)}
+                              onEditAddress={() => goToBookingStep(2)}
+                            />
+
+                            <div className="slot-mockup-bottom-bar">
+                              <div className="slot-mockup-fee-note">
+                                <div>
+                                  {walletShortfall > 0
+                                    ? `Top up ₹${walletShortfall.toLocaleString('en-IN')} now · ₹${currentSlotFee} slot fee charged at booking`
+                                    : `Charged right now: ₹${currentSlotFee} slot fee · Shipping weighed after purchase`}
                                 </div>
-                              ) : (
-                                <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 3 }}>
-                                  Visasra Wallet: ₹{walletBalanceNum.toLocaleString('en-IN')} (Sufficient Balance)
-                                </div>
-                              )}
-                            </div>
-                            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                              <button
-                                type="button"
-                                className="btn-concierge-secondary"
-                                style={{ padding: '10px 18px', borderRadius: 999, fontSize: 13 }}
-                                onClick={() => {
-                                  setIsBooking(false);
-                                  goToBookingStep(2);
-                                }}
-                              >
-                                ← Back
-                              </button>
-                              <button
-                                type="button"
-                                className="slot-mockup-confirm-btn"
-                                disabled={isBooking}
-                                onClick={handleConfirmBooking}
-                              >
-                                {isBooking ? (
-                                  'Confirming...'
-                                ) : walletShortfall > 0 ? (
-                                  `Pay ₹${walletShortfall.toLocaleString('en-IN')} & Book`
+                                {walletShortfall > 0 ? (
+                                  <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
+                                    Wallet balance: ₹{walletBalanceNum.toLocaleString('en-IN')} (Deposit ₹{walletShortfall.toLocaleString('en-IN')} needed)
+                                  </div>
                                 ) : (
-                                  'Confirm slot'
+                                  <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 3 }}>
+                                    Visasra Wallet: ₹{walletBalanceNum.toLocaleString('en-IN')} (Sufficient Balance)
+                                  </div>
                                 )}
-                              </button>
+                              </div>
+                              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                <button
+                                  type="button"
+                                  className="btn-concierge-secondary"
+                                  style={{ padding: '10px 18px', borderRadius: 999, fontSize: 13 }}
+                                  onClick={() => {
+                                    setIsBooking(false);
+                                    goToBookingStep(2);
+                                  }}
+                                >
+                                  ← Back
+                                </button>
+                                <button
+                                  type="button"
+                                  className="slot-mockup-confirm-btn"
+                                  disabled={isBooking}
+                                  onClick={handleConfirmBooking}
+                                >
+                                  {isBooking ? (
+                                    'Confirming...'
+                                  ) : walletShortfall > 0 ? (
+                                    `Pay ₹${walletShortfall.toLocaleString('en-IN')} & Book`
+                                  ) : (
+                                    'Confirm slot'
+                                  )}
+                                </button>
+                              </div>
                             </div>
-                          </div>
+                          </>
                         );
                       })()}
                     </div>
