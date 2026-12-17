@@ -127,10 +127,12 @@ export async function POST(req: Request) {
       }
 
       const isApprove = body.decision === 'approve';
+      const cleanedReason = reason ? String(reason).trim() : '';
       await prisma.worker.update({
         where: { id: targetWorker.id },
         data: {
           kycStatus: isApprove ? 'verified' : 'rejected',
+          kycReason: isApprove ? null : (cleanedReason || null),
           status: isApprove ? 'active' : targetWorker.status,
         },
       });

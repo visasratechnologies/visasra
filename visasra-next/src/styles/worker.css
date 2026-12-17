@@ -1143,19 +1143,12 @@ dl.kv dd {
   place-items: center;
   background: #DCEAFB;
   color: var(--blue);
-  animation: pulse 2s ease-in-out infinite;
+  flex-shrink: 0;
 }
 
 .kwait.rej .hg {
   background: #FDE8E8;
   color: var(--danger);
-  animation: none;
-}
-
-@keyframes pulse {
-  50% {
-    transform: scale(1.07);
-  }
 }
 
 .kths {
@@ -1519,7 +1512,7 @@ nextjs-portal:hover,
 
 /* Wide Container for Onboarding / Verification */
 .worker-viewport.viewport-kyc-mode {
-  background: radial-gradient(ellipse at 50% 12%, #E8F2FD 0%, #D0E3F8 60%, #BBD5F3 100%) !important;
+  background: #EAEFF5 !important;
   overflow-y: auto !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1532,10 +1525,10 @@ nextjs-portal:hover,
   width: 100% !important;
   height: auto !important;
   max-height: min(92dvh, 880px) !important;
-  background: #F8FAFD !important;
-  border-radius: 24px !important;
-  border: 1px solid rgba(18, 97, 181, 0.16) !important;
-  box-shadow: 0 24px 60px -15px rgba(9, 43, 85, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.8) inset !important;
+  background: #F6F7FA !important;
+  border-radius: 20px !important;
+  border: 1px solid #D5DEEE !important;
+  box-shadow: 0 12px 32px rgba(20, 33, 61, 0.08) !important;
   margin: auto !important;
   display: flex !important;
   flex-direction: column !important;
@@ -1560,7 +1553,7 @@ nextjs-portal:hover,
 
 /* Top Header */
 .kyc-header {
-  background: linear-gradient(135deg, #092B55 0%, #123A69 60%, #174C88 100%);
+  background: #0F3567;
   color: #fff;
   padding: 16px 20px;
   display: flex;
@@ -1568,7 +1561,6 @@ nextjs-portal:hover,
   justify-content: space-between;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   flex: none;
-  box-shadow: 0 4px 16px rgba(9, 43, 85, 0.15);
 }
 
 .kyc-header-brand {
@@ -1624,22 +1616,7 @@ nextjs-portal:hover,
   border-radius: 50%;
   background: #34D399;
   display: inline-block;
-  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35);
-  animation: pulseDot 2s infinite ease-in-out;
-}
-
-@keyframes pulseDot {
-
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-
-  50% {
-    transform: scale(1.3);
-    opacity: 0.7;
-  }
+  flex-shrink: 0;
 }
 
 .kyc-header-actions {
@@ -1688,27 +1665,33 @@ nextjs-portal:hover,
 /* Scrollable Body in KYC */
 .kyc-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 20px 20px 32px;
+  padding: 20px 18px 36px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   -webkit-overflow-scrolling: touch;
 }
 
+.kyc-body > * {
+  flex-shrink: 0;
+}
+
 /* Hero Status Banner */
 .kyc-hero-card {
   background: #FFFFFF;
-  border-radius: 20px;
-  padding: 24px 22px;
-  border: 1px solid #DCEAFB;
-  box-shadow: 0 10px 26px -12px rgba(9, 43, 85, 0.08);
+  border-radius: 18px;
+  padding: 24px 20px;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   position: relative;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .kyc-hero-card::before {
@@ -1718,54 +1701,30 @@ nextjs-portal:hover,
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #FF8A00 0%, #F59E0B 50%, #1261B5 100%);
+  background: #D97706;
 }
 
 .kyc-hero-icon-wrap {
   position: relative;
-  width: 76px;
-  height: 76px;
+  width: 66px;
+  height: 66px;
   margin: 4px auto 14px;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 .kyc-icon-badge {
-  width: 66px;
-  height: 66px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
   background: #FFF7ED;
   color: #D97706;
-  border: 2px solid #FED7AA;
+  border: 1.5px solid #FED7AA;
   display: grid;
   place-items: center;
-  box-shadow: 0 8px 20px -6px rgba(217, 119, 6, 0.3);
   position: relative;
-  z-index: 2;
-}
-
-.kyc-pulse-ring {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 2px solid rgba(245, 158, 11, 0.35);
-  animation: pulseRing 2.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-}
-
-.kyc-pulse-ring.delay {
-  animation-delay: 1.2s;
-}
-
-@keyframes pulseRing {
-  0% {
-    transform: scale(0.85);
-    opacity: 0.9;
-  }
-
-  100% {
-    transform: scale(1.35);
-    opacity: 0;
-  }
+  flex-shrink: 0;
 }
 
 .kyc-status-pill {
@@ -1787,24 +1746,9 @@ nextjs-portal:hover,
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #F59E0B;
+  background: #D97706;
   display: inline-block;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
-  animation: pulseBeacon 1.8s infinite;
-}
-
-@keyframes pulseBeacon {
-
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-
-  50% {
-    transform: scale(1.25);
-    opacity: 0.6;
-  }
+  flex-shrink: 0;
 }
 
 .kyc-hero-title {
@@ -1900,26 +1844,11 @@ nextjs-portal:hover,
 .kyc-step.completed .kyc-step-marker {
   background: #10B981;
   color: #FFFFFF;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
 }
 
 .kyc-step.current .kyc-step-marker {
-  background: #F59E0B;
+  background: #D97706;
   color: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);
-  animation: stepGlow 2s infinite ease-in-out;
-}
-
-@keyframes stepGlow {
-
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4);
-  }
-
-  50% {
-    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.15);
-  }
 }
 
 .kyc-step-line {
@@ -1930,7 +1859,7 @@ nextjs-portal:hover,
 }
 
 .kyc-step-line.active {
-  background: linear-gradient(90deg, #10B981 0%, #F59E0B 100%);
+  background: #10B981;
 }
 
 .kyc-step-heading {
@@ -2137,25 +2066,23 @@ nextjs-portal:hover,
 }
 
 .kyc-refresh-btn {
-  background: linear-gradient(180deg, #1261B5 0%, #0E4E94 100%);
+  background: #0C4DA2;
   color: #FFFFFF;
   border: 0;
-  border-radius: 14px;
-  padding: 14px 20px;
+  border-radius: 12px;
+  padding: 13px 20px;
   font-size: 14.5px;
-  font-weight: 800;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
   cursor: pointer;
-  box-shadow: 0 8px 20px -6px rgba(18, 97, 181, 0.45);
-  transition: all 0.15s ease;
+  transition: background 0.15s ease;
 }
 
 .kyc-refresh-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 24px -6px rgba(18, 97, 181, 0.55);
+  background: #093D82;
 }
 
 .kyc-refresh-btn:active {
@@ -2221,7 +2148,7 @@ nextjs-portal:hover,
 }
 
 .kyc-support-btn {
-  background: #25D366;
+  background: #16A34A;
   color: #FFFFFF;
   text-decoration: none;
   font-size: 12px;
@@ -2233,12 +2160,11 @@ nextjs-portal:hover,
   justify-content: center;
   gap: 6px;
   flex: none;
-  transition: all 0.15s ease;
-  box-shadow: 0 4px 12px rgba(37, 211, 102, 0.25);
+  transition: background 0.15s ease;
 }
 
 .kyc-support-btn:hover {
-  background: #20BA5A;
+  background: #15803D;
   color: #FFFFFF;
 }
 
@@ -2264,16 +2190,17 @@ nextjs-portal:hover,
 /* Rejected Screen UI */
 .kyc-rej-card {
   background: #FFFFFF;
-  border-radius: 20px;
-  padding: 24px 22px;
-  border: 1px solid #FED7AA;
-  box-shadow: 0 10px 26px -12px rgba(229, 29, 42, 0.08);
+  border-radius: 18px;
+  padding: 24px 20px;
+  border: 1px solid #FECACA;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   position: relative;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .kyc-rej-card::before {
@@ -2283,20 +2210,20 @@ nextjs-portal:hover,
   left: 0;
   right: 0;
   height: 4px;
-  background: #E51D2A;
+  background: #DC2626;
 }
 
 .kyc-rej-icon-badge {
-  width: 66px;
-  height: 66px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  background: #FCE7E8;
-  color: #E51D2A;
-  border: 2px solid #FCA5A5;
+  background: #FEE2E2;
+  color: #DC2626;
+  border: 1.5px solid #FCA5A5;
   display: grid;
   place-items: center;
-  box-shadow: 0 8px 20px -6px rgba(229, 29, 42, 0.25);
   margin: 4px auto 14px;
+  flex-shrink: 0;
 }
 
 .kyc-rej-reason-box {

@@ -79,6 +79,7 @@ export async function POST(req: Request) {
       where: { id: worker.id },
       data: {
         kycStatus: 'pending',
+        kycReason: null,
         aadhaarNumber: aadhaarNumber.replace(/\D/g, ''),
         aadhaarFront: aadhaarFront || null,
         aadhaarBack: aadhaarBack || null,
@@ -160,6 +161,7 @@ export async function GET(req: Request) {
       success: true,
       worker: maskedWorker,
       kycStatus: worker.kycStatus,
+      kycReason: worker.kycReason || null,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Error fetching KYC status';

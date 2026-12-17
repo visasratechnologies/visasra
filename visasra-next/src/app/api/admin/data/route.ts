@@ -131,6 +131,7 @@ export async function GET(req: Request) {
           photo: true,
           status: true,
           kycStatus: true,
+          kycReason: true,
           aadhaarNumber: true,
           aadhaarFront: true,
           aadhaarBack: true,

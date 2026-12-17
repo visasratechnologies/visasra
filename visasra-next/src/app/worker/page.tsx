@@ -488,6 +488,20 @@ export default function WorkerApp() {
         }
         if (data.worker) {
           setWorker(data.worker);
+          try {
+            localStorage.setItem('visasra_worker_profile_v1', JSON.stringify(data.worker));
+          } catch {}
+          // Sync verification screen cleanly if admin updated kycStatus / kycReason
+          setScreen(prev => {
+            if (['login', 'otp', 'forgot'].includes(prev)) return prev;
+            if (data.worker.kycStatus === 'rejected') return 'kycrej';
+            if (data.worker.kycStatus === 'pending' && prev !== 'kycform') return 'kycwait';
+            if ((data.worker.kycStatus === 'verified' || data.worker.kycStatus === 'approved') && ['kycwait', 'kycrej', 'kycform'].includes(prev)) {
+              setActiveTab('home');
+              return 'home';
+            }
+            return prev;
+          });
         }
         if (data.nextPayoutLabel) {
           setNextPayoutLabel(data.nextPayoutLabel);
@@ -1143,7 +1157,9 @@ export default function WorkerApp() {
     setCheckingKyc(true);
     try {
       const query = worker?.id ? `workerId=${worker.id}` : worker?.email ? `email=${encodeURIComponent(worker.email)}` : `phone=${worker?.phone}`;
-      const res = await fetch(`/api/worker/kyc?${query}`);
+      const res = await fetch(`/api/worker/kyc?${query}`, {
+        headers: getWorkerAuthHeaders(),
+      });
       const data = await res.json();
       setLastKycCheck(new Date());
       if (res.ok && data.worker) {
@@ -2446,10 +2462,8 @@ export default function WorkerApp() {
               {/* Hero Status Card */}
               <div className="kyc-hero-card">
                 <div className="kyc-hero-icon-wrap">
-                  <div className="kyc-pulse-ring" />
-                  <div className="kyc-pulse-ring delay" />
                   <div className="kyc-icon-badge">
-                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M6 2h12M6 22h12M7 2v3.5c0 2 2.2 3.5 5 6.5-2.8 3-5 4.5-5 6.5V22M17 2v3.5c0 2-2.2 3.5-5 6.5 2.8 3 5 4.5 5 6.5V22" />
                     </svg>
                   </div>
@@ -2719,7 +2733,7 @@ export default function WorkerApp() {
                 <button
                   type="button"
                   className="kyc-refresh-btn"
-                  style={{ width: '100%', background: 'linear-gradient(180deg, #1261B5 0%, #0E4E94 100%)' }}
+                  style={{ width: '100%' }}
                   onClick={() => setScreen('kycform')}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">

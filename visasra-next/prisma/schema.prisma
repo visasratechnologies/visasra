@@ -76,6 +76,7 @@ model Worker {
   photo                String?
   status               String        @default("offline") // 'active' | 'offline' | 'busy'
   kycStatus            String        @default("none") // 'none' | 'pending' | 'verified' | 'rejected'
+  kycReason            String?
   aadhaarNumber        String?
   aadhaarFront         String?
   aadhaarBack          String?

@@ -84,6 +84,7 @@ export async function GET(req: Request) {
           ordersDone: true,
           status: true,
           kycStatus: true,
+          kycReason: true,
           walletBalance: true,
           aadhaarNumber: true,
           panNumber: true,
@@ -237,6 +238,7 @@ export async function POST(req: Request) {
         where: { id: effectiveWorkerId },
         data: {
           kycStatus: 'pending',
+          kycReason: null,
           aadhaarNumber: kycData.aadhaarNumber,
           aadhaarFront: kycData.docs?.af || kycData.aadhaarFront,
           aadhaarBack: kycData.docs?.ab || kycData.aadhaarBack,
