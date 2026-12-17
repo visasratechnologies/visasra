@@ -4434,8 +4434,6 @@ export default function CustomerApp() {
                               slotDuration={slotDuration}
                               slotFee={currentSlotFee}
                               merchandiseBudgetMax={merchandiseBudget}
-                              walletBalance={walletBalanceNum}
-                              walletShortfall={walletShortfall}
                               onEditCart={() => goToBookingStep(1)}
                               onEditAddress={() => goToBookingStep(2)}
                             />
@@ -4444,8 +4442,8 @@ export default function CustomerApp() {
                               <div className="slot-mockup-fee-note">
                                 <div>
                                   {walletShortfall > 0
-                                    ? `Top up ₹${walletShortfall.toLocaleString('en-IN')} now · ₹${currentSlotFee} slot fee charged at booking`
-                                    : `Charged right now: ₹${currentSlotFee} slot fee · Shipping weighed after purchase`}
+                                    ? `Top up ₹${walletShortfall.toLocaleString('en-IN')} now (covers ₹${currentSlotFee} slot fee + budget)`
+                                    : `Due now: ₹${currentSlotFee.toLocaleString('en-IN')} slot fee`}
                                 </div>
                                 {walletShortfall > 0 ? (
                                   <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginTop: 3 }}>
