@@ -16,7 +16,7 @@ const ACCEPT_LEAD_MS = 4 * 3600000; // 4 hours lead time
 
 const SLOT_START: Record<string, number> = (() => {
   const m: Record<string, number> = { t1: 9, t2: 11, t3: 14, t4: 16 };
-  [2, 3, 5].forEach((dur) => {
+  [1, 2, 3, 5].forEach((dur) => {
     for (let h = 11, n = 1; h + dur <= 21; h += dur, n++) m['h' + dur + '-' + n] = h;
   });
   return m;
@@ -24,7 +24,7 @@ const SLOT_START: Record<string, number> = (() => {
 
 const SLOT_END: Record<string, number> = (() => {
   const m: Record<string, number> = { t1: 11, t2: 13, t3: 16, t4: 18 };
-  [2, 3, 5].forEach((dur) => {
+  [1, 2, 3, 5].forEach((dur) => {
     for (let h = 11, n = 1; h + dur <= 21; h += dur, n++) m['h' + dur + '-' + n] = h + dur;
   });
   return m;

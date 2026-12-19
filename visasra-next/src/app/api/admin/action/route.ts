@@ -391,12 +391,118 @@ export async function POST(req: Request) {
       });
     }
 
-    // 11. Mark Order Shipped with Airway Bill / Tracking Carrier
+    // 10b. Weigh Parcel & Send Shipping Bill to Customer (or Save Delivery Details)
+    if (action === 'request_shipping_payment' && orderId) {
+      const existingOrder = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!existingOrder) {
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      }
+      const weightNum =
+        body.parcelWeightKg !== undefined && body.parcelWeightKg !== '' && body.parcelWeightKg !== null
+          ? Number(body.parcelWeightKg)
+          : null;
+      const shippingNum = Math.max(0, Number(body.shippingFee || 0));
+      const customsNum = Math.max(0, Number(body.customsFee || 0));
+      if (isNaN(shippingNum) || isNaN(customsNum) || (weightNum !== null && (isNaN(weightNum) || weightNum < 0))) {
+        return NextResponse.json({ error: 'Invalid weight or fee value' }, { status: 400 });
+      }
+      const totalDue = shippingNum + customsNum;
+      const dimensionsStr = body.parcelDimensions ? String(body.parcelDimensions).trim() : null;
+      const parcelPhotoStr = body.parcelPhoto ? String(body.parcelPhoto).trim() : existingOrder.parcelPhoto;
+      const shippingNoteStr = body.shippingNote ? String(body.shippingNote).trim() : null;
+      const carrierName = body.carrier ? String(body.carrier).trim() : existingOrder.carrier;
+
+      const updatedOrder = await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          parcelWeightKg: weightNum,
+          parcelDimensions: dimensionsStr,
+          parcelPhoto: parcelPhotoStr,
+          shippingFee: shippingNum,
+          customsFee: customsNum,
+          shippingNote: shippingNoteStr,
+          ...(carrierName ? { carrier: carrierName } : {}),
+          status: ['shipped', 'delivered'].includes(existingOrder.status) ? existingOrder.status : 'packed',
+          trackingStage: ['shipped', 'out_for_delivery'].includes(existingOrder.trackingStage)
+            ? existingOrder.trackingStage
+            : 'packed',
+          shippingPaymentStatus: totalDue === 0 ? 'paid' : 'requested',
+          shippingRequestedAt: new Date(),
+          shippingPaidAt: totalDue === 0 ? new Date() : null,
+        },
+      });
+
+      const weightText = weightNum ? `${weightNum} kg` : 'Packed';
+      await prisma.orderTrackingStage.updateMany({
+        where: { orderId, stageKey: 'packed' },
+        data: {
+          status: 'done',
+          note:
+            totalDue === 0
+              ? `Parcel ${weightText} · Ready for dispatch`
+              : `Parcel weighed (${weightText}) · Shipping bill ₹${totalDue.toLocaleString('en-IN')} sent to customer`,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message:
+          totalDue === 0
+            ? `Parcel details saved (${weightText}). Marked ready for dispatch.`
+            : `Shipping bill of ₹${totalDue.toLocaleString('en-IN')} sent to customer for #${updatedOrder.orderNumber}!`,
+        order: updatedOrder,
+      });
+    }
+
+    // 10c. Update Delivery Details / Carrier / Note without altering payment status
+    if (action === 'save_delivery_details' && orderId) {
+      const existingOrder = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!existingOrder) {
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      }
+      const weightNum =
+        body.parcelWeightKg !== undefined && body.parcelWeightKg !== '' && body.parcelWeightKg !== null
+          ? Number(body.parcelWeightKg)
+          : existingOrder.parcelWeightKg;
+
+      const updatedOrder = await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          ...(body.carrier !== undefined ? { carrier: body.carrier ? String(body.carrier).trim() : null } : {}),
+          ...(body.trackingUrl !== undefined ? { trackingUrl: body.trackingUrl ? String(body.trackingUrl).trim() : null } : {}),
+          ...(body.trackingNumber !== undefined ? { trackingNumber: body.trackingNumber ? String(body.trackingNumber).trim() : null } : {}),
+          ...(body.shippingNote !== undefined ? { shippingNote: body.shippingNote ? String(body.shippingNote).trim() : null } : {}),
+          ...(body.parcelDimensions !== undefined ? { parcelDimensions: body.parcelDimensions ? String(body.parcelDimensions).trim() : null } : {}),
+          ...(body.parcelPhoto !== undefined ? { parcelPhoto: body.parcelPhoto ? String(body.parcelPhoto).trim() : null } : {}),
+          parcelWeightKg: weightNum,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Delivery details updated for #${updatedOrder.orderNumber}`,
+        order: updatedOrder,
+      });
+    }
+
+    // 11. Mark Order Shipped with Airway Bill / Tracking Carrier (Strictly Gated Behind Paid Shipping)
     if (action === 'mark_shipped' && orderId) {
-      const { carrier, trackingNumber, trackingUrl, note } = body;
-      const carrierName = carrier ? String(carrier).trim() : 'DHL Express';
+      const existingOrder = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!existingOrder) {
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      }
+      if (existingOrder.shippingPaymentStatus !== 'paid') {
+        return NextResponse.json(
+          { error: 'Cannot dispatch yet: parcel weight & shipping charges must be billed and paid by the customer first.' },
+          { status: 400 }
+        );
+      }
+
+      const { carrier, trackingNumber, trackingUrl, note, shippingNote } = body;
+      const carrierName = carrier ? String(carrier).trim() : existingOrder.carrier || 'DHL Express';
       const awb = trackingNumber ? String(trackingNumber).trim() : 'EXP-' + Math.floor(10000000 + Math.random() * 90000000);
-      const url = trackingUrl ? String(trackingUrl).trim() : null;
+      const url = trackingUrl !== undefined ? (trackingUrl ? String(trackingUrl).trim() : null) : existingOrder.trackingUrl;
+      const finalNote = shippingNote !== undefined ? (shippingNote ? String(shippingNote).trim() : null) : existingOrder.shippingNote;
 
       const updatedOrder = await prisma.order.update({
         where: { id: orderId },
@@ -406,6 +512,7 @@ export async function POST(req: Request) {
           carrier: carrierName,
           trackingNumber: awb,
           trackingUrl: url,
+          shippingNote: finalNote,
           shippedAt: new Date(),
         },
       });

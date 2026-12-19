@@ -2,6 +2,14 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserFromRequest, createSession } from '@/lib/session';
 import { getAdminFromRequest } from '@/lib/jwt';
+import {
+  getNowInIST,
+  getSlotFeeForDuration,
+  isStartHourValid,
+  MAX_ITEMS_FOR_1H_SLOT,
+  parseSlotStartHourFromWindow,
+  type SlotDuration,
+} from '@/lib/slotSchedule';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -269,8 +277,34 @@ export async function POST(req: Request) {
           { stageKey: 'out_for_delivery', title: 'Delivered to Doorstep', status: 'pending' },
         ];
 
-    const incomingSlotFee = Number(body.slotFee);
-    const slotFee = !isNaN(incomingSlotFee) && incomingSlotFee >= 0 ? incomingSlotFee : 400;
+    const winMatch = /^h(\d+)-/.exec(String(slotWindow || ''));
+    const rawDur = Number(body.slotDurationHours) || (winMatch ? Number(winMatch[1]) : 3) || 3;
+    const validDuration: SlotDuration =
+      rawDur === 1 || rawDur === 2 || rawDur === 3 || rawDur === 5 ? rawDur : 3;
+
+    if (validDuration === 1 && processedItems.length > MAX_ITEMS_FOR_1H_SLOT) {
+      return NextResponse.json(
+        { error: `1-hour quick slots support up to ${MAX_ITEMS_FOR_1H_SLOT} items. Please pick a 2, 3, or 5 hour slot.` },
+        { status: 400 }
+      );
+    }
+
+    const effectiveDate =
+      typeof slotDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(slotDate)
+        ? slotDate
+        : getNowInIST().dateIso;
+    const parsedStartHour = parseSlotStartHourFromWindow(slotWindow, slotLabel);
+    if (parsedStartHour !== null && !isStartHourValid(effectiveDate, parsedStartHour, validDuration)) {
+      return NextResponse.json(
+        {
+          error:
+            'This shopping time has passed or ends after 9:00 PM IST. Please pick an upcoming slot window.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const slotFee = getSlotFeeForDuration(validDuration);
     const merchandiseBudget = processedItems.reduce((acc, it) => acc + (it.estMax || it.estMin || 1000) * (it.qty || 1), 0);
 
     const customerNotes = body.customerNotes || body.itemRequirement || (shippingAddress && shippingAddress.deliveryNotes) || null;
@@ -278,8 +312,7 @@ export async function POST(req: Request) {
       ? body.preferredStore.trim()
       : null;
     const slotTier = body.slotTier === 'premium' || preferredStoreName ? 'premium' : 'local';
-    const winMatch = /^h(\d+)-/.exec(String(slotWindow || ''));
-    const slotDurationHours = Number(body.slotDurationHours) || (winMatch ? Number(winMatch[1]) : 3) || 3;
+    const slotDurationHours = validDuration;
 
     // Atomically debit slot fee from Visasra Money, log transaction, clear cart, and create order
     const [updatedUser, walletTx, , order] = await prisma.$transaction([

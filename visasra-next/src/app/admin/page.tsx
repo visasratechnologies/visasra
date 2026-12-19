@@ -110,6 +110,15 @@ interface Order {
   carrier?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  parcelWeightKg?: number | null;
+  parcelDimensions?: string | null;
+  parcelPhoto?: string | null;
+  shippingFee?: number | null;
+  customsFee?: number | null;
+  shippingPaymentStatus?: string | null;
+  shippingRequestedAt?: string | null;
+  shippingPaidAt?: string | null;
+  shippingNote?: string | null;
   shippedAt?: string;
   deliveredAt?: string;
   createdAt: string;
@@ -267,10 +276,31 @@ export default function AdminCockpit() {
     return () => clearInterval(interval);
   }, [selectedOrder?.id, selectedOrder?.slotKey, selectedOrder?.liveSession?.worker?.id, selectedOrder?.liveSession?.stage]);
 
-  // Shipping form state inside drawer
+  // Shipping & parcel billing form state inside order cockpit
   const [dispatchCarrier, setDispatchCarrier] = useState('DHL Express');
   const [dispatchAwb, setDispatchAwb] = useState('');
   const [dispatchUrl, setDispatchUrl] = useState('');
+  const [parcelWeightInput, setParcelWeightInput] = useState('');
+  const [parcelDimsInput, setParcelDimsInput] = useState('');
+  const [parcelPhotoUrl, setParcelPhotoUrl] = useState('');
+  const [uploadingParcelPhoto, setUploadingParcelPhoto] = useState(false);
+  const [shippingFeeInput, setShippingFeeInput] = useState('');
+  const [customsFeeInput, setCustomsFeeInput] = useState('');
+  const [shippingNoteInput, setShippingNoteInput] = useState('');
+  const [savingShipping, setSavingShipping] = useState(false);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    setDispatchCarrier(selectedOrder.carrier || 'DHL Express');
+    setDispatchAwb(selectedOrder.trackingNumber || '');
+    setDispatchUrl(selectedOrder.trackingUrl || '');
+    setParcelWeightInput(selectedOrder.parcelWeightKg != null ? String(selectedOrder.parcelWeightKg) : '');
+    setParcelDimsInput(selectedOrder.parcelDimensions || '');
+    setParcelPhotoUrl(selectedOrder.parcelPhoto || '');
+    setShippingFeeInput(selectedOrder.shippingFee != null ? String(selectedOrder.shippingFee) : '');
+    setCustomsFeeInput(selectedOrder.customsFee != null ? String(selectedOrder.customsFee) : '');
+    setShippingNoteInput(selectedOrder.shippingNote || '');
+  }, [selectedOrder?.id]);
 
   // Shopper Hub Filters & Modals
   const [shopperFilter, setShopperFilter] = useState<'all' | 'kyc_pending' | 'active' | 'payout_due' | 'suspended'>('all');
@@ -589,8 +619,98 @@ export default function AdminCockpit() {
     }
   };
 
+  const handleUploadParcelPhoto = async (file: File) => {
+    setUploadingParcelPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data?.url) {
+        setParcelPhotoUrl(data.url);
+        showToast('Parcel scale photo uploaded.');
+      } else {
+        showToast(data?.error || 'Failed to upload parcel photo');
+      }
+    } catch {
+      showToast('Network error uploading parcel photo');
+    } finally {
+      setUploadingParcelPhoto(false);
+    }
+  };
+
+  // Action: Send Parcel Weight & Shipping Bill to Customer
+  const handleRequestShippingBill = async (orderId: string) => {
+    const fee = Number(shippingFeeInput);
+    const customs = customsFeeInput.trim() ? Number(customsFeeInput) : 0;
+    const weight = parcelWeightInput.trim() ? Number(parcelWeightInput) : null;
+    if (isNaN(fee) || fee < 0 || !shippingFeeInput.trim()) {
+      showToast('Please enter the calculated shipping charge (₹)');
+      return;
+    }
+    if (isNaN(customs) || customs < 0) {
+      showToast('Invalid customs / handling fee amount');
+      return;
+    }
+    if (weight !== null && (isNaN(weight) || weight <= 0)) {
+      showToast('Please enter a valid parcel weight in kg');
+      return;
+    }
+    setSavingShipping(true);
+    const res = await adminActionFetch({
+      action: 'request_shipping_payment',
+      orderId,
+      parcelWeightKg: weight,
+      parcelDimensions: parcelDimsInput.trim() || null,
+      parcelPhoto: parcelPhotoUrl.trim() || null,
+      shippingFee: fee,
+      customsFee: customs,
+      shippingNote: shippingNoteInput.trim() || null,
+      carrier: dispatchCarrier,
+    });
+    setSavingShipping(false);
+    if (res.success) {
+      showToast(res.data?.message || 'Shipping bill sent to customer!');
+      fetchAdminData(true);
+    } else {
+      showToast(res.error || 'Failed to send shipping bill');
+    }
+  };
+
+  // Action: Save Delivery Details / Carrier Note without re-triggering payment
+  const handleSaveDeliveryDetails = async (orderId: string) => {
+    const weight = parcelWeightInput.trim() ? Number(parcelWeightInput) : null;
+    if (weight !== null && (isNaN(weight) || weight <= 0)) {
+      showToast('Please enter a valid parcel weight in kg');
+      return;
+    }
+    setSavingShipping(true);
+    const res = await adminActionFetch({
+      action: 'save_delivery_details',
+      orderId,
+      parcelWeightKg: weight,
+      parcelDimensions: parcelDimsInput.trim() || null,
+      parcelPhoto: parcelPhotoUrl.trim() || null,
+      shippingNote: shippingNoteInput.trim() || null,
+      carrier: dispatchCarrier,
+      trackingNumber: dispatchAwb.trim() || undefined,
+      trackingUrl: dispatchUrl.trim() || null,
+    });
+    setSavingShipping(false);
+    if (res.success) {
+      showToast(res.data?.message || 'Delivery details saved!');
+      fetchAdminData(true);
+    } else {
+      showToast(res.error || 'Failed to save delivery details');
+    }
+  };
+
   // Action: Mark Shipped & Enter Courier AWB
   const handleMarkShipped = async (orderId: string) => {
+    if (selectedOrder?.id === orderId && selectedOrder.shippingPaymentStatus !== 'paid') {
+      showToast('Cannot dispatch: customer has not paid the shipping bill yet.');
+      return;
+    }
     if (!dispatchAwb.trim()) {
       showToast('Please enter the Airway Bill (AWB) or courier tracking number');
       return;
@@ -601,6 +721,7 @@ export default function AdminCockpit() {
       carrier: dispatchCarrier,
       trackingNumber: dispatchAwb.trim(),
       trackingUrl: dispatchUrl.trim() || undefined,
+      shippingNote: shippingNoteInput.trim() || undefined,
     });
 
     if (res.success) {
@@ -1359,6 +1480,16 @@ export default function AdminCockpit() {
                           {o.trackingNumber && (
                             <div style={{ fontSize: 11, color: '#1B5AA6', fontWeight: 600, marginTop: 4 }}>
                               AWB: {o.trackingNumber}
+                            </div>
+                          )}
+                          {o.shippingPaymentStatus === 'requested' && (
+                            <div style={{ fontSize: 11, color: '#B45309', fontWeight: 700, marginTop: 3 }}>
+                              Shipping Bill: ₹{((o.shippingFee || 0) + (o.customsFee || 0)).toLocaleString('en-IN')} Due
+                            </div>
+                          )}
+                          {o.shippingPaymentStatus === 'paid' && (
+                            <div style={{ fontSize: 11, color: '#15803D', fontWeight: 700, marginTop: 3 }}>
+                              ✓ Shipping Paid{o.parcelWeightKg ? ` (${o.parcelWeightKg} kg)` : ''}
                             </div>
                           )}
                         </td>
@@ -2708,12 +2839,237 @@ export default function AdminCockpit() {
                     </div>
                   </div>
 
-                  {/* International Courier Dispatch Form */}
-                  <div className="admin-order-card">
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      International Courier Dispatch (DHL / FedEx)
+                  {/* Parcel Weighing, Shipping Bill & Delivery Details */}
+                  <div className="admin-order-card" style={{ marginBottom: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Parcel Weight, Shipping Bill &amp; Delivery Details
+                      </div>
+                      <span
+                        className="pill"
+                        style={{
+                          background:
+                            selectedOrder.shippingPaymentStatus === 'paid'
+                              ? '#DCFCE7'
+                              : selectedOrder.shippingPaymentStatus === 'requested'
+                                ? '#FEF3C7'
+                                : '#F1F5F9',
+                          color:
+                            selectedOrder.shippingPaymentStatus === 'paid'
+                              ? '#166534'
+                              : selectedOrder.shippingPaymentStatus === 'requested'
+                                ? '#92400E'
+                                : '#475569',
+                          fontSize: 11,
+                          fontWeight: 800,
+                        }}
+                      >
+                        {selectedOrder.shippingPaymentStatus === 'paid'
+                          ? `✓ Shipping Paid · ₹${((selectedOrder.shippingFee || 0) + (selectedOrder.customsFee || 0)).toLocaleString('en-IN')}`
+                          : selectedOrder.shippingPaymentStatus === 'requested'
+                            ? `⏳ Bill Sent · ₹${((selectedOrder.shippingFee || 0) + (selectedOrder.customsFee || 0)).toLocaleString('en-IN')} Due`
+                            : 'Not Billed Yet'}
+                      </span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 10 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                          Parcel Weight (kg)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={parcelWeightInput}
+                          onChange={(e) => setParcelWeightInput(e.target.value)}
+                          placeholder="e.g. 2.45"
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                          Box Dimensions (cm)
+                        </label>
+                        <input
+                          type="text"
+                          value={parcelDimsInput}
+                          onChange={(e) => setParcelDimsInput(e.target.value)}
+                          placeholder="e.g. 32 × 24 × 15 cm"
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                          Shipping Charge (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={shippingFeeInput}
+                          onChange={(e) => setShippingFeeInput(e.target.value)}
+                          placeholder="e.g. 1850"
+                          disabled={selectedOrder.shippingPaymentStatus === 'paid'}
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: '1px solid #CBD5E1',
+                            fontSize: 13,
+                            background: selectedOrder.shippingPaymentStatus === 'paid' ? '#F8FAFC' : '#fff',
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                          Customs / Packing Fee (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={customsFeeInput}
+                          onChange={(e) => setCustomsFeeInput(e.target.value)}
+                          placeholder="0 (Optional)"
+                          disabled={selectedOrder.shippingPaymentStatus === 'paid'}
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: '1px solid #CBD5E1',
+                            fontSize: 13,
+                            background: selectedOrder.shippingPaymentStatus === 'paid' ? '#F8FAFC' : '#fff',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ marginBottom: 10 }}>
+                      <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                        Delivery Details &amp; Note to Customer (Courier ETA, Customs, Box Info)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={shippingNoteInput}
+                        onChange={(e) => setShippingNoteInput(e.target.value)}
+                        placeholder="e.g. Packed in 2-layer export box, weighed on scale (2.4 kg). Ships via DHL Express (4-6 business days)."
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, resize: 'vertical' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        {parcelPhotoUrl && (
+                          <img
+                            src={parcelPhotoUrl}
+                            alt="Packed Parcel"
+                            onClick={() => setZoomImg(parcelPhotoUrl)}
+                            style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 8, border: '1px solid #CBD5E1', cursor: 'zoom-in' }}
+                          />
+                        )}
+                        <label style={{ cursor: 'pointer', display: 'inline-block' }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              background: '#F1F5F9',
+                              border: '1px solid #CBD5E1',
+                              color: '#0F172A',
+                              borderRadius: 8,
+                              padding: '7px 11px',
+                              fontSize: 12,
+                              fontWeight: 700,
+                            }}
+                          >
+                            {uploadingParcelPhoto
+                              ? 'Uploading photo...'
+                              : parcelPhotoUrl
+                                ? '✓ Parcel / Scale Photo Attached (Replace)'
+                                : '+ Attach Scale / Parcel Photo (Optional)'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={uploadingParcelPhoto}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) handleUploadParcelPhoto(f);
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {selectedOrder.shippingPaymentStatus !== 'paid' && (
+                          <button
+                            type="button"
+                            disabled={savingShipping}
+                            onClick={() => handleRequestShippingBill(selectedOrder.id)}
+                            style={{
+                              background: '#0B4F9C',
+                              color: '#fff',
+                              border: 'none',
+                              borderRadius: 8,
+                              padding: '9px 14px',
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              cursor: savingShipping ? 'not-allowed' : 'pointer',
+                              opacity: savingShipping ? 0.65 : 1,
+                            }}
+                          >
+                            {savingShipping
+                              ? 'Sending...'
+                              : selectedOrder.shippingPaymentStatus === 'requested'
+                                ? 'Update & Resend Shipping Bill'
+                                : 'Send Shipping Bill to Customer'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={savingShipping}
+                          onClick={() => handleSaveDeliveryDetails(selectedOrder.id)}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#092B55',
+                            border: '1px solid #CBD5E1',
+                            borderRadius: 8,
+                            padding: '9px 14px',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            cursor: savingShipping ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          Save Delivery Details
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Courier Dispatch Form (Strictly Gated Behind Paid Shipping) */}
+                  <div className="admin-order-card">
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#123A69', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Courier Dispatch &amp; Tracking
+                    </div>
+
+                    {selectedOrder.shippingPaymentStatus !== 'paid' && (
+                      <div
+                        style={{
+                          background: '#FFFBEB',
+                          border: '1px solid #FDE68A',
+                          color: '#92400E',
+                          borderRadius: 8,
+                          padding: '9px 12px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          marginBottom: 12,
+                        }}
+                      >
+                        Dispatch locked until the shipping bill is sent above and paid by the customer.
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 12 }}>
                       <div>
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Carrier</label>
                         <select
@@ -2723,6 +3079,8 @@ export default function AdminCockpit() {
                         >
                           <option value="DHL Express">DHL Express</option>
                           <option value="FedEx International">FedEx International</option>
+                          <option value="BlueDart">BlueDart</option>
+                          <option value="Delhivery">Delhivery</option>
                           <option value="India Post EMS">India Post EMS</option>
                           <option value="Aramex">Aramex</option>
                         </select>
@@ -2737,23 +3095,34 @@ export default function AdminCockpit() {
                           style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
                         />
                       </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Tracking Link (Optional)</label>
+                        <input
+                          type="text"
+                          value={dispatchUrl}
+                          onChange={(e) => setDispatchUrl(e.target.value)}
+                          placeholder="https://..."
+                          style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                        />
+                      </div>
                     </div>
 
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                       <button
                         type="button"
+                        disabled={selectedOrder.shippingPaymentStatus !== 'paid'}
                         onClick={() => handleMarkShipped(selectedOrder.id)}
                         style={{
                           flex: 1,
                           minWidth: 200,
-                          background: '#1B5AA6',
+                          background: selectedOrder.shippingPaymentStatus === 'paid' ? '#1B5AA6' : '#94A3B8',
                           color: '#fff',
                           border: 'none',
                           borderRadius: 8,
                           padding: '10px 14px',
                           fontSize: 12.5,
                           fontWeight: 700,
-                          cursor: 'pointer',
+                          cursor: selectedOrder.shippingPaymentStatus === 'paid' ? 'pointer' : 'not-allowed',
                         }}
                       >
                         Record Shipment &amp; Notify Customer

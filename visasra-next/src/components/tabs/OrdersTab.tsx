@@ -7,6 +7,8 @@ interface OrdersTabProps {
   onBack: () => void;
   onJoinLiveShopping: (slotKey: string) => void;
   onTrackOrder: (slotKey: string) => void;
+  onPayShippingBill?: (order: Order) => void;
+  payingShippingOrderId?: string | null;
   onRateShopper?: (order: Order) => void;
   onRefresh?: () => void;
 }
@@ -48,6 +50,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   onBack,
   onJoinLiveShopping,
   onTrackOrder,
+  onPayShippingBill,
+  payingShippingOrderId,
   onRateShopper,
   onRefresh,
 }) => {
@@ -368,8 +372,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 Boolean(o.liveSession?.onlineStartedAt) ||
                 ['shopping', 'heading_to_store'].includes(o.liveSession?.stage || '');
               const isPackedReady = o.status === 'packed' || o.trackingStage === 'packed' || o.liveSession?.stage === 'packed' || o.liveSession?.status === 'completed';
+              const totalShippingDue = Math.max(0, Number(o.shippingFee || 0) + Number(o.customsFee || 0));
+              const isShippingBillRequested = o.shippingPaymentStatus === 'requested';
+              const isShippingPaid = o.shippingPaymentStatus === 'paid';
               const statusLine = isComp
                 ? (o.status === 'delivered' ? 'Delivered' : 'Dispatched with Tracking')
+                : isShippingBillRequested
+                ? `Parcel packed${o.parcelWeightKg ? ` (${o.parcelWeightKg} kg)` : ''} · Pay ₹${totalShippingDue.toLocaleString('en-IN')} shipping`
+                : isShippingPaid
+                ? `Shipping paid${o.parcelWeightKg ? ` (${o.parcelWeightKg} kg)` : ''} · Ready for dispatch`
                 : isPackedReady
                 ? 'Packed at Dark Store · Awaiting Courier'
                 : hasPendingApproval
@@ -396,7 +407,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     )}
                   </div>
                   <div className="order-card-info">
-                    <div className="order-card-status-line" style={{ color: isComp ? '#15803D' : isInProg ? '#0B4F9C' : '#475569', fontWeight: 700 }}>
+                    <div className="order-card-status-line" style={{ color: isComp ? '#15803D' : isShippingBillRequested ? '#B45309' : isShippingPaid ? '#15803D' : isInProg ? '#0B4F9C' : '#475569', fontWeight: 700 }}>
                       {statusLine}
                     </div>
                     <div className="order-card-name">
@@ -404,9 +415,37 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     </div>
                     <div className="order-card-meta">
                       {o.orderNumber || 'VIS-ORDER'} · {total}
+                      {o.parcelWeightKg ? ` · ${o.parcelWeightKg} kg` : ''}
                     </div>
+                    {o.shippingNote && (
+                      <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, lineHeight: 1.35 }}>
+                        {o.shippingNote}
+                      </div>
+                    )}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end', flexShrink: 0 }}>
+                    {isShippingBillRequested && onPayShippingBill && (
+                      <button
+                        type="button"
+                        disabled={payingShippingOrderId === o.id}
+                        onClick={() => onPayShippingBill(o)}
+                        style={{
+                          background: '#0B4F9C',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '6px 11px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: payingShippingOrderId === o.id ? 'not-allowed' : 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {payingShippingOrderId === o.id
+                          ? 'Processing...'
+                          : `Pay ₹${totalShippingDue.toLocaleString('en-IN')} Shipping`}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="order-card-view-btn"

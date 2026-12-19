@@ -27,6 +27,20 @@ import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
 import { resolveItemImage } from '@/lib/placeholders';
 import {
+  SLOT_DURATIONS,
+  SLOT_START_HOURS,
+  SLOT_FEES,
+  MAX_ITEMS_FOR_1H_SLOT,
+  buildSlotDateStrip,
+  getAvailableStartHours,
+  getMinStartHourForDate,
+  getNowInIST,
+  getSlotFeeForDuration,
+  isDurationAllowedForDate,
+  isStartHourValid,
+  type SlotDuration,
+} from '@/lib/slotSchedule';
+import {
   readCatalogCache,
   writeCatalogCache,
   fetchServerCatalogVersion,
@@ -111,6 +125,15 @@ interface TrackingDetails {
   carrier?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  parcelWeightKg?: number | null;
+  parcelDimensions?: string | null;
+  parcelPhoto?: string | null;
+  shippingFee?: number | null;
+  customsFee?: number | null;
+  shippingPaymentStatus?: string | null;
+  shippingRequestedAt?: string | Date | null;
+  shippingPaidAt?: string | Date | null;
+  shippingNote?: string | null;
   shippedAt?: string | Date;
   deliveredAt?: string | Date;
   stages: TrackingStageItem[];
@@ -269,6 +292,15 @@ interface Order {
   carrier?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  parcelWeightKg?: number | null;
+  parcelDimensions?: string | null;
+  parcelPhoto?: string | null;
+  shippingFee?: number | null;
+  customsFee?: number | null;
+  shippingPaymentStatus?: string | null;
+  shippingRequestedAt?: string | Date | null;
+  shippingPaidAt?: string | Date | null;
+  shippingNote?: string | null;
   shippedAt?: string | Date;
   deliveredAt?: string | Date;
   items: OrderItem[];
@@ -744,36 +776,11 @@ export default function CustomerApp() {
       );
     }
   };
-  const [slotDuration, setSlotDuration] = useState<2 | 3 | 5>(3);
-  const getTomorrowDateStr = (): string => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const getAvailableDates = (): Array<{ label: string; date: string; day: string }> => {
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const list = [];
-    for (let i = 1; i <= 5; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const iso = `${year}-${month}-${day}`;
-      const dayName = dayNames[d.getDay()];
-      const label = i === 1 ? 'Tomorrow' : `${monthNames[d.getMonth()]} ${d.getDate()}`;
-      list.push({ label, date: iso, day: dayName });
-    }
-    return list;
-  };
-
-  const [availableDates, setAvailableDates] = useState<Array<{ label: string; date: string; day: string }>>(getAvailableDates);
-  const [selectedDate, setSelectedDate] = useState<string>(getTomorrowDateStr);
+  const [slotDuration, setSlotDuration] = useState<SlotDuration>(3);
+  const [slotClockMs, setSlotClockMs] = useState<number>(() => Date.now());
+  const istNow = getNowInIST(new Date(slotClockMs));
+  const availableDates = buildSlotDateStrip(cart.length, new Date(slotClockMs));
+  const [selectedDate, setSelectedDate] = useState<string>(() => buildSlotDateStrip(0)[0]?.date || getNowInIST().dateIso);
   const [selectedStartHour, setSelectedStartHour] = useState<number>(11);
   const [selectedSlotWindow, setSelectedSlotWindow] = useState('11:00 AM – 2:00 PM (IST)');
   const [itemRequirement, setItemRequirement] = useState('');
@@ -792,10 +799,58 @@ export default function CustomerApp() {
     return `${hour} ${period}`;
   };
 
-  const calculateSlotWindow = (startHour: number, duration: 2 | 3 | 5): string => {
+  const calculateSlotWindow = (startHour: number, duration: SlotDuration): string => {
     const endHour = startHour + duration;
     return `${formatHour12(startHour)} – ${formatHour12(endHour)} (IST)`;
   };
+
+  // Refresh IST clock on Step 3 & auto-adjust invalid Today durations/start times
+  useEffect(() => {
+    if (activeTab !== 'cart' || bookingStep !== 3) return;
+    setSlotClockMs(Date.now());
+    const timer = setInterval(() => setSlotClockMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [activeTab, bookingStep]);
+
+  useEffect(() => {
+    const nowDt = new Date(slotClockMs);
+    const strip = buildSlotDateStrip(cart.length, nowDt);
+    const minValidDate = strip[0]?.date || getNowInIST(nowDt).dateIso;
+
+    let effDate = selectedDate;
+    if (!effDate || effDate < minValidDate) {
+      effDate = minValidDate;
+      setSelectedDate(effDate);
+    } else if (
+      effDate === getNowInIST(nowDt).dateIso &&
+      !SLOT_DURATIONS.some((d) => isDurationAllowedForDate(effDate, d, cart.length, nowDt).allowed)
+    ) {
+      effDate = minValidDate;
+      setSelectedDate(effDate);
+    }
+
+    let effDuration = slotDuration;
+    if (!isDurationAllowedForDate(effDate, effDuration, cart.length, nowDt).allowed) {
+      const fallbackDur =
+        ([2, 3, 1, 5] as SlotDuration[]).find((d) =>
+          isDurationAllowedForDate(effDate, d, cart.length, nowDt).allowed
+        ) || 3;
+      effDuration = fallbackDur;
+      setSlotDuration(fallbackDur);
+    }
+
+    const validHours = getAvailableStartHours(effDate, effDuration, nowDt);
+    if (validHours.length > 0) {
+      const effStart = validHours.includes(selectedStartHour) ? selectedStartHour : validHours[0];
+      if (effStart !== selectedStartHour) {
+        setSelectedStartHour(effStart);
+      }
+      const nextWin = calculateSlotWindow(effStart, effDuration);
+      if (nextWin !== selectedSlotWindow) {
+        setSelectedSlotWindow(nextWin);
+      }
+    }
+  }, [slotClockMs, selectedDate, slotDuration, selectedStartHour, cart.length]);
 
   // Source Type 2: Customize Product (What's on your mind)
   const [customTitle, setCustomTitle] = useState('');
@@ -1463,6 +1518,15 @@ export default function CustomerApp() {
         carrier: existing.carrier,
         trackingNumber: existing.trackingNumber,
         trackingUrl: existing.trackingUrl,
+        parcelWeightKg: existing.parcelWeightKg,
+        parcelDimensions: existing.parcelDimensions,
+        parcelPhoto: existing.parcelPhoto,
+        shippingFee: existing.shippingFee,
+        customsFee: existing.customsFee,
+        shippingPaymentStatus: existing.shippingPaymentStatus,
+        shippingRequestedAt: existing.shippingRequestedAt,
+        shippingPaidAt: existing.shippingPaidAt,
+        shippingNote: existing.shippingNote,
         shippedAt: existing.shippedAt,
         deliveredAt: existing.deliveredAt,
         items: existing.items || [],
@@ -2705,7 +2769,7 @@ export default function CustomerApp() {
     }
 
     setIsBooking(true);
-    const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
+    const currentSlotFee = getSlotFeeForDuration(slotDuration);
     const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
     // Total deposit required = product budget held safely + slot fee for dedicated shopper
     const requiredDeposit = merchandiseBudget + currentSlotFee;
@@ -2877,6 +2941,118 @@ export default function CustomerApp() {
 
     // User already has enough balance in Visasra Money — book directly
     await finalizeOrder();
+  };
+
+  const [payingShippingOrderId, setPayingShippingOrderId] = useState<string | null>(null);
+
+  // Pay Post-Purchase Shipping & Packing Bill (Wallet + Razorpay shortfall top-up if needed)
+  const handlePayShippingBill = async (targetOrder: {
+    id: string;
+    orderNumber?: string;
+    shippingFee?: number | null;
+    customsFee?: number | null;
+    parcelWeightKg?: number | null;
+  }) => {
+    if (!targetOrder?.id) return;
+    const totalDue = Math.max(0, Number(targetOrder.shippingFee || 0) + Number(targetOrder.customsFee || 0));
+    const currentBal = Number(user.walletBalance || 0);
+    const shortfall = Math.max(0, Math.ceil(totalDue - currentBal));
+
+    const executeWalletDebit = async () => {
+      try {
+        const res = await fetch('/api/orders/shipping-pay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({
+            orderId: targetOrder.id,
+            userId: user.id,
+            email: user.email,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const parsedBal = Number(data.newWalletBalance);
+          const nextBal = Number.isFinite(parsedBal) ? parsedBal : Math.max(0, currentBal - totalDue);
+          setUser(prev => ({ ...prev, walletBalance: nextBal }));
+          try {
+            localStorage.setItem('visasra_customer_session_v1', JSON.stringify({ ...user, walletBalance: nextBal }));
+          } catch {}
+          setOrders(prev =>
+            prev.map(o =>
+              o && o.id === targetOrder.id
+                ? { ...o, shippingPaymentStatus: 'paid', shippingPaidAt: new Date().toISOString() }
+                : o
+            )
+          );
+          setTrackingData(prev =>
+            prev && (prev.orderNumber === targetOrder.orderNumber || trackOrderSlot)
+              ? { ...prev, shippingPaymentStatus: 'paid', shippingPaidAt: new Date().toISOString() }
+              : prev
+          );
+          showToast(data.message || 'Shipping fee paid! Your parcel is cleared for dispatch.');
+          loadData(user, true);
+        } else {
+          showToast(data.error || 'Shipping payment failed');
+        }
+      } catch {
+        showToast('Network error paying shipping fee');
+      } finally {
+        setPayingShippingOrderId(null);
+      }
+    };
+
+    setPayingShippingOrderId(targetOrder.id);
+    if (shortfall > 0) {
+      try {
+        await openRazorpayPayment({
+          amount: shortfall,
+          description: `Shipping Fee Top-up for #${targetOrder.orderNumber || 'Order'}`,
+          prefill: {
+            name: user.name,
+            email: user.email,
+            contact: customerPhone || user.phone,
+          },
+          onSuccess: async (paymentId: string, rzpOrderId?: string, signature?: string) => {
+            try {
+              const walletRes = await fetch('/api/wallet', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  userId: user.id,
+                  email: user.email,
+                  amount: shortfall,
+                  razorpayPaymentId: paymentId,
+                  razorpayOrderId: rzpOrderId,
+                  razorpaySignature: signature,
+                  note: `Shipping Top-up for #${targetOrder.orderNumber || 'Order'}`,
+                }),
+              });
+              const walletData = await walletRes.json();
+              if (!walletRes.ok || !walletData.success) {
+                showToast(walletData.error || 'Payment verification failed');
+                setPayingShippingOrderId(null);
+                return;
+              }
+              await executeWalletDebit();
+            } catch {
+              showToast('Failed to verify shipping payment');
+              setPayingShippingOrderId(null);
+            }
+          },
+          onError: () => {
+            showToast('Shipping payment cancelled or failed.');
+            setPayingShippingOrderId(null);
+          },
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to start payment';
+        showToast(msg);
+        setPayingShippingOrderId(null);
+      }
+      return;
+    }
+
+    await executeWalletDebit();
   };
 
   // Add Money to Wallet via Razorpay
@@ -3964,6 +4140,8 @@ export default function CustomerApp() {
                 navigateToTab('live-shopping');
               }}
               onTrackOrder={handleTrackOrder}
+              onPayShippingBill={handlePayShippingBill}
+              payingShippingOrderId={payingShippingOrderId}
               onRateShopper={(order) => {
                 setRatingModalOrder(order);
                 setReviewRating(5);
@@ -4225,7 +4403,17 @@ export default function CustomerApp() {
                       <div className="slot-mockup-header">
                         <div>
                           <h2 className="slot-mockup-title">Choose your shopping time</h2>
-                          <div className="slot-mockup-operating-hours">Open 11:00 AM – 9:00 PM IST · Book at least 1 day ahead</div>
+                          <div className="slot-mockup-operating-hours">
+                            Open 11:00 AM – 9:00 PM IST · Same-day &amp; advance booking
+                            {selectedDate === istNow.dateIso && (() => {
+                              const minH = getMinStartHourForDate(selectedDate, new Date(slotClockMs));
+                              const minLabel = minH <= 20 ? formatHourShort(minH) : 'Tomorrow';
+                              const istH = istNow.hour % 12 || 12;
+                              const istAmPm = istNow.hour >= 12 ? 'PM' : 'AM';
+                              const istMin = String(istNow.minute).padStart(2, '0');
+                              return ` · Now: ${istH}:${istMin} ${istAmPm} IST (Earliest today: ${minLabel})`;
+                            })()}
+                          </div>
                         </div>
                       </div>
 
@@ -4252,7 +4440,7 @@ export default function CustomerApp() {
                               aria-label="Choose custom shopping date"
                               className="slot-custom-date-input"
                               value={selectedDate}
-                              min={availableDates[0]?.date || getTomorrowDateStr()}
+                              min={availableDates[0]?.date || istNow.dateIso}
                               onClick={e => {
                                 try {
                                   const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
@@ -4263,12 +4451,12 @@ export default function CustomerApp() {
                               }}
                               onChange={e => {
                                 const val = e.target.value;
-                                const minDate = availableDates[0]?.date || getTomorrowDateStr();
+                                const minDate = availableDates[0]?.date || istNow.dateIso;
                                 if (!val) return;
                                 if (val >= minDate) {
                                   setSelectedDate(val);
                                 } else {
-                                  showToast('Please select tomorrow or a future date');
+                                  showToast('Please select an upcoming available date');
                                 }
                               }}
                             />
@@ -4278,8 +4466,6 @@ export default function CustomerApp() {
                         <div className="slot-mockup-date-grid">
                           {availableDates.map(d => {
                             const isSelected = selectedDate === d.date;
-                            const isTomorrow = d.label === 'Tomorrow';
-                            const shortSub = isTomorrow ? 'Tomorrow' : d.label;
                             return (
                               <button
                                 key={d.date}
@@ -4288,7 +4474,7 @@ export default function CustomerApp() {
                                 className={`slot-mockup-date-card ${isSelected ? 'selected' : ''}`}
                               >
                                 <span className="slot-date-day">{d.day}</span>
-                                <span className="slot-date-label">{shortSub}</span>
+                                <span className="slot-date-label">{d.label}</span>
                               </button>
                             );
                           })}
@@ -4318,59 +4504,50 @@ export default function CustomerApp() {
                       {/* DURATION Section */}
                       <div className="slot-mockup-section-label">DURATION</div>
                       <div className="slot-mockup-dur-grid">
-                        <div
-                          className={`slot-mockup-dur-pill ${slotDuration === 2 ? 'selected' : ''}`}
-                          onClick={() => {
-                            const newDuration = 2;
-                            const maxStart = 21 - newDuration;
-                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                            setSlotDuration(newDuration);
-                            setSelectedStartHour(nextStart);
-                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                          }}
-                        >
-                          <div className="slot-mockup-dur-hours">2 hours</div>
-                          <div className="slot-mockup-dur-sub">9 start times</div>
-                        </div>
+                        {SLOT_DURATIONS.map((dur) => {
+                          const nowDt = new Date(slotClockMs);
+                          const status = isDurationAllowedForDate(selectedDate, dur, cart.length, nowDt);
+                          const availableCount = getAvailableStartHours(selectedDate, dur, nowDt).length;
+                          const fee = SLOT_FEES[dur];
+                          const isSelected = slotDuration === dur;
+                          const label = `${dur} ${dur === 1 ? 'hour' : 'hours'}`;
+                          const subText = !status.allowed
+                            ? (status.reason || 'Unavailable')
+                            : dur === 1
+                              ? `₹${fee} · Quick (≤${MAX_ITEMS_FOR_1H_SLOT} items)`
+                              : `₹${fee} · ${availableCount} ${availableCount === 1 ? 'slot' : 'slots'}`;
 
-                        <div
-                          className={`slot-mockup-dur-pill ${slotDuration === 3 ? 'selected' : ''}`}
-                          onClick={() => {
-                            const newDuration = 3;
-                            const maxStart = 21 - newDuration;
-                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                            setSlotDuration(newDuration);
-                            setSelectedStartHour(nextStart);
-                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                          }}
-                        >
-                          <div className="slot-mockup-dur-hours">3 hours</div>
-                          <div className="slot-mockup-dur-sub">8 start times</div>
-                        </div>
-
-                        <div
-                          className={`slot-mockup-dur-pill ${slotDuration === 5 ? 'selected' : ''}`}
-                          onClick={() => {
-                            const newDuration = 5;
-                            const maxStart = 21 - newDuration;
-                            const nextStart = selectedStartHour > maxStart ? maxStart : selectedStartHour;
-                            setSlotDuration(newDuration);
-                            setSelectedStartHour(nextStart);
-                            setSelectedSlotWindow(calculateSlotWindow(nextStart, newDuration));
-                          }}
-                        >
-                          <div className="slot-mockup-dur-hours">5 hours</div>
-                          <div className="slot-mockup-dur-sub">6 start times</div>
-                        </div>
+                          return (
+                            <button
+                              key={dur}
+                              type="button"
+                              disabled={!status.allowed}
+                              onClick={() => {
+                                if (!status.allowed) return;
+                                const validHours = getAvailableStartHours(selectedDate, dur, nowDt);
+                                const nextStart = validHours.includes(selectedStartHour)
+                                  ? selectedStartHour
+                                  : (validHours[0] ?? 11);
+                                setSlotDuration(dur);
+                                setSelectedStartHour(nextStart);
+                                setSelectedSlotWindow(calculateSlotWindow(nextStart, dur));
+                              }}
+                              className={`slot-mockup-dur-pill ${isSelected ? 'selected' : ''} ${!status.allowed ? 'disabled' : ''}`}
+                              style={{ textAlign: 'left' }}
+                            >
+                              <div className="slot-mockup-dur-hours">{label}</div>
+                              <div className="slot-mockup-dur-sub">{subText}</div>
+                            </button>
+                          );
+                        })}
                       </div>
 
                       {/* START TIME Section */}
                       <div className="slot-mockup-section-label">START TIME</div>
                       <div className="slot-mockup-times-grid">
-                        {[11, 12, 13, 14, 15, 16, 17, 18, 19].map((h) => {
-                          const maxStart = 21 - slotDuration;
-                          const isDisabled = h > maxStart;
-                          const isSelected = selectedStartHour === h;
+                        {SLOT_START_HOURS.map((h) => {
+                          const isDisabled = !isStartHourValid(selectedDate, h, slotDuration, new Date(slotClockMs));
+                          const isSelected = selectedStartHour === h && !isDisabled;
 
                           return (
                             <button
@@ -4403,21 +4580,21 @@ export default function CustomerApp() {
                               try {
                                 const d = new Date(`${selectedDate}T12:00:00`);
                                 const dStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                                return `${dStr} · ${slotDuration} hours`;
+                                return `${dStr} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
                               } catch {
-                                return `${selectedDate} · ${slotDuration} hours`;
+                                return `${selectedDate} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
                               }
                             })()}
                           </span>
                         </div>
                         <span className="slot-mockup-window-badge">
-                          Ends before 9 PM
+                          Ends by {formatHourShort(selectedStartHour + slotDuration)} IST
                         </span>
                       </div>
 
                       {/* Review & Fee Breakdown + Confirm Bar */}
                       {(() => {
-                        const currentSlotFee = slotDuration === 2 ? 250 : slotDuration === 5 ? 600 : 400;
+                        const currentSlotFee = getSlotFeeForDuration(slotDuration);
                         const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
                         const totalDepositRequired = merchandiseBudget + currentSlotFee;
                         const walletBalanceNum = Number(user.walletBalance || 0);
@@ -4699,6 +4876,10 @@ export default function CustomerApp() {
       <OrderTrackingModal
         slotKey={trackOrderSlot}
         trackingData={trackingData}
+        activeOrder={orders.find(o => o && (o.slotKey === trackOrderSlot || o.orderNumber === trackOrderSlot)) || null}
+        walletBalance={Number(user.walletBalance || 0)}
+        onPayShippingBill={handlePayShippingBill}
+        payingShippingOrderId={payingShippingOrderId}
         onClose={() => setTrackOrderSlot(null)}
         onJoinLiveShopping={(slotKey) => {
           setTrackOrderSlot(null);

@@ -2,13 +2,14 @@
 
 import React from 'react';
 import type { Address, CartItem } from '@/types/customer';
+import type { SlotDuration } from '@/lib/slotSchedule';
 import { resolveItemImage } from '@/lib/placeholders';
 
 interface SlotReviewSummaryProps {
   cart: CartItem[];
   activeAddress?: Address;
   contactPhone: string;
-  slotDuration: 2 | 3 | 5;
+  slotDuration: SlotDuration;
   slotFee: number;
   merchandiseBudgetMax: number;
   onEditCart: () => void;

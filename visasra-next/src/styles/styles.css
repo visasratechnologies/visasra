@@ -14092,6 +14092,7 @@ html.logged-out body {
     padding: 10px 10px;
   }
   .slot-mockup-dur-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
     gap: 8px !important;
     margin-bottom: 20px !important;
   }
@@ -14127,8 +14128,8 @@ html.logged-out body {
 
 .slot-mockup-dur-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
   margin-bottom: 24px;
 }
 
@@ -14142,6 +14143,9 @@ html.logged-out body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  font: inherit;
+  color: inherit;
+  width: 100%;
 }
 
 .slot-mockup-dur-pill:hover {
@@ -14153,6 +14157,17 @@ html.logged-out body {
   border: 1.8px solid #0B4F9C;
   background: #EFF6FF;
   box-shadow: 0 2px 8px rgba(11, 79, 156, 0.12);
+}
+
+.slot-mockup-dur-pill.disabled {
+  opacity: 0.45;
+  background: #F8FAFC;
+  cursor: not-allowed;
+}
+
+.slot-mockup-dur-pill.disabled:hover {
+  border-color: #E2E8F0;
+  background: #F8FAFC;
 }
 
 .slot-mockup-dur-hours {
@@ -14170,7 +14185,7 @@ html.logged-out body {
 
 .slot-mockup-times-grid {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
   margin-bottom: 24px;
 }

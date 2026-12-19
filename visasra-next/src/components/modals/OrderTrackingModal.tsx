@@ -1,12 +1,16 @@
 'use client';
 
 import React from 'react';
-import { TrackingDetails } from '@/types/customer';
+import { Order, TrackingDetails } from '@/types/customer';
 import { resolveItemImage } from '@/lib/placeholders';
 
 interface OrderTrackingModalProps {
   slotKey: string | null;
   trackingData: TrackingDetails | null;
+  activeOrder?: Order | null;
+  walletBalance?: number;
+  onPayShippingBill?: (order: Order) => void;
+  payingShippingOrderId?: string | null;
   onClose: () => void;
   onJoinLiveShopping?: (slotKey: string) => void;
 }
@@ -14,6 +18,10 @@ interface OrderTrackingModalProps {
 export default function OrderTrackingModal({
   slotKey,
   trackingData,
+  activeOrder,
+  walletBalance = 0,
+  onPayShippingBill,
+  payingShippingOrderId,
   onClose,
   onJoinLiveShopping,
 }: OrderTrackingModalProps) {
@@ -409,6 +417,151 @@ export default function OrderTrackingModal({
                 {hasAssignedShopper ? '● On duty' : '● Scheduled'}
               </span>
             </div>
+
+            {/* Parcel Weight, Delivery Details & Shipping Billing Card */}
+            {(() => {
+              const weightKg = trackingData?.parcelWeightKg ?? activeOrder?.parcelWeightKg ?? null;
+              const dimensions = trackingData?.parcelDimensions ?? activeOrder?.parcelDimensions ?? null;
+              const parcelPhoto = trackingData?.parcelPhoto ?? activeOrder?.parcelPhoto ?? null;
+              const shippingFee = trackingData?.shippingFee ?? activeOrder?.shippingFee ?? null;
+              const customsFee = trackingData?.customsFee ?? activeOrder?.customsFee ?? null;
+              const shipStatus = trackingData?.shippingPaymentStatus ?? activeOrder?.shippingPaymentStatus ?? 'none';
+              const shipNote = trackingData?.shippingNote ?? activeOrder?.shippingNote ?? null;
+              const carrier = trackingData?.carrier ?? activeOrder?.carrier ?? null;
+              const awb = trackingData?.trackingNumber ?? activeOrder?.trackingNumber ?? null;
+              const totalShippingDue = Math.max(0, Number(shippingFee || 0) + Number(customsFee || 0));
+              const shortfall = Math.max(0, Math.ceil(totalShippingDue - Number(walletBalance || 0)));
+
+              const hasShippingInfo =
+                weightKg != null ||
+                Boolean(dimensions) ||
+                Boolean(parcelPhoto) ||
+                shippingFee != null ||
+                Boolean(shipNote) ||
+                shipStatus === 'requested' ||
+                shipStatus === 'paid';
+
+              if (!hasShippingInfo) return null;
+
+              return (
+                <div
+                  className="tracking-card-box"
+                  style={{
+                    padding: '16px 18px',
+                    borderColor: shipStatus === 'requested' ? '#F59E0B' : shipStatus === 'paid' ? '#86EFAC' : undefined,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#071D3A', fontFamily: 'var(--font-display, serif)' }}>
+                      Parcel &amp; Delivery Details
+                    </h3>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: shipStatus === 'paid' ? '#DCFCE7' : shipStatus === 'requested' ? '#FEF3C7' : '#F1F5F9',
+                        color: shipStatus === 'paid' ? '#166534' : shipStatus === 'requested' ? '#92400E' : '#475569',
+                      }}
+                    >
+                      {shipStatus === 'paid'
+                        ? 'Shipping Paid'
+                        : shipStatus === 'requested'
+                          ? 'Payment Due'
+                          : 'Packed Info'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 10 }}>
+                    {parcelPhoto && (
+                      <a href={parcelPhoto} target="_blank" rel="noopener noreferrer" title="View packed parcel photo">
+                        <img
+                          src={parcelPhoto}
+                          alt="Packed Parcel"
+                          style={{
+                            width: 64,
+                            height: 64,
+                            borderRadius: 10,
+                            objectFit: 'cover',
+                            border: '1px solid #CBD5E1',
+                            flexShrink: 0,
+                          }}
+                        />
+                      </a>
+                    )}
+                    <div style={{ flex: 1, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+                        {weightKg != null && (
+                          <span>Weight: <b style={{ color: '#071D3A' }}>{weightKg} kg</b></span>
+                        )}
+                        {dimensions && (
+                          <span>Size: <b style={{ color: '#071D3A' }}>{dimensions}</b></span>
+                        )}
+                        {carrier && (
+                          <span>Carrier: <b style={{ color: '#071D3A' }}>{carrier}</b></span>
+                        )}
+                        {awb && (
+                          <span>AWB: <b style={{ color: '#0B4F9C' }}>{awb}</b></span>
+                        )}
+                      </div>
+                      {shipNote && (
+                        <div style={{ marginTop: 5, fontSize: 12, color: '#475569', background: '#F8FAFC', padding: '7px 10px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                          {shipNote}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {(shippingFee != null || customsFee != null) && (
+                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5 }}>
+                      {shippingFee != null && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: '#64748B' }}>Courier &amp; Weight Charge</span>
+                          <b style={{ color: '#071D3A' }}>₹{Number(shippingFee).toLocaleString('en-IN')}</b>
+                        </div>
+                      )}
+                      {customsFee != null && Number(customsFee) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: '#64748B' }}>Customs &amp; Export Packing</span>
+                          <b style={{ color: '#071D3A' }}>₹{Number(customsFee).toLocaleString('en-IN')}</b>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#071D3A', marginTop: 2 }}>
+                        <span>Total Shipping Charge</span>
+                        <span style={{ color: '#0B4F9C' }}>₹{totalShippingDue.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {shipStatus === 'requested' && activeOrder && onPayShippingBill && (
+                    <button
+                      type="button"
+                      disabled={payingShippingOrderId === activeOrder.id}
+                      onClick={() => onPayShippingBill(activeOrder)}
+                      style={{
+                        marginTop: 12,
+                        width: '100%',
+                        background: '#0B4F9C',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: 10,
+                        padding: '11px 16px',
+                        fontSize: 13.5,
+                        fontWeight: 800,
+                        cursor: payingShippingOrderId === activeOrder.id ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {payingShippingOrderId === activeOrder.id
+                        ? 'Processing Payment...'
+                        : shortfall > 0
+                          ? `Pay ₹${shortfall.toLocaleString('en-IN')} Top-up & Clear Shipping (₹${totalShippingDue.toLocaleString('en-IN')})`
+                          : `Pay ₹${totalShippingDue.toLocaleString('en-IN')} Shipping from Wallet`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Sourced Items Card */}
             <div className="tracking-card-box" style={{ padding: '18px 20px' }}>
