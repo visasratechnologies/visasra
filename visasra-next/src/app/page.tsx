@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { openRazorpayPayment } from '@/lib/razorpay';
+import { loadRazorpayScript, openRazorpayPayment } from '@/lib/razorpay';
 import '@/styles/styles.css';
 import '@/styles/live.css';
 import { AuthScreen } from '@/components/auth/AuthScreen';
@@ -2791,6 +2791,13 @@ export default function CustomerApp() {
     setEditingCartItem(null);
   };
 
+  // Preload Razorpay checkout.js silently when entering payment-eligible views
+  useEffect(() => {
+    if ((activeTab === 'cart' && bookingStep === 3) || activeTab === 'customisation') {
+      loadRazorpayScript().catch(() => {});
+    }
+  }, [activeTab, bookingStep]);
+
   // Confirm Slot Booking with Visasra Money & Razorpay payment
   const handleConfirmBooking = async () => {
     if (cart.length === 0) {
@@ -2823,7 +2830,15 @@ export default function CustomerApp() {
     const shortfall = Math.max(0, requiredDeposit - (user.walletBalance || 0));
 
     // Finalizes the order and deducts the slot fee after wallet has sufficient funds
-    const finalizeOrder = async (confirmedBalance?: number) => {
+  const finalizeOrder = async (
+    confirmedBalance?: number,
+    razorpayTopup?: {
+      amount: number;
+      razorpayPaymentId: string;
+      razorpayOrderId?: string;
+      razorpaySignature?: string;
+    }
+  ) => {
       try {
         const slotKey = `${selectedDate}|${selectedSlotWindow}`;
         const res = await fetch('/api/orders', {
@@ -2839,6 +2854,7 @@ export default function CustomerApp() {
             slotDurationHours: slotDuration,
             slotFee: currentSlotFee,
             items: cart,
+            razorpayTopup,
             preferredStore:
               cart
                 .map((i) => i.notes?.match(/Preferred Store Location:\s*(.+)/)?.[1]?.trim() || '')
@@ -2942,32 +2958,14 @@ export default function CustomerApp() {
             contact: contactPhone,
           },
           onSuccess: async (paymentId: string, orderId?: string, signature?: string) => {
-            showToast(`Payment successful! Depositing ₹${shortfall.toLocaleString('en-IN')} to Visasra Money...`);
-            const topupRes = await fetch('/api/wallet', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: user.id,
-                email: user.email,
-                amount: shortfall,
-                razorpayPaymentId: paymentId,
-                razorpayOrderId: orderId,
-                razorpaySignature: signature,
-                note: `Sourcing Deposit & Slot Booking (${selectedDate}) · Razorpay: ${paymentId}`,
-              }),
+            showToast('Payment captured! Confirming your booking...');
+            const expectedBal = Number(user.walletBalance || 0) + shortfall;
+            await finalizeOrder(expectedBal, {
+              amount: shortfall,
+              razorpayPaymentId: paymentId,
+              razorpayOrderId: orderId,
+              razorpaySignature: signature,
             });
-            const topupData = await topupRes.json();
-            if (topupData.success) {
-              const parsedCredited = Number(topupData.balance);
-              const creditedBalance = topupData.balance !== undefined && topupData.balance !== null && Number.isFinite(parsedCredited)
-                ? parsedCredited
-                : (Number(user.walletBalance || 0) + shortfall);
-              setUser(prev => ({ ...prev, walletBalance: creditedBalance }));
-              await finalizeOrder(creditedBalance);
-            } else {
-              showToast(topupData.error || 'Failed to credit deposit to Visasra Money');
-              setIsBooking(false);
-            }
           },
           onDismiss: () => {
             showToast('Razorpay payment cancelled. No money was added to your wallet.');
@@ -4190,6 +4188,9 @@ export default function CustomerApp() {
               customOrders={customOrders}
               loadingOrders={customOrdersLoading}
               onRefreshOrders={() => fetchCustomOrders(user)}
+              onOrderUpsert={(co) => {
+                setCustomOrders((prev) => [co, ...prev.filter((x) => x.id !== co.id)]);
+              }}
               onWalletUpdated={(newBal) => {
                 setUser((prev) => {
                   const updated = { ...prev, walletBalance: newBal };

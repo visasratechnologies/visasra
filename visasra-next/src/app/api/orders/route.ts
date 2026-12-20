@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserFromRequest, createSession } from '@/lib/session';
 import { getAdminFromRequest } from '@/lib/jwt';
+import { verifyRazorpayPaymentSignature } from '@/lib/razorpayServer';
 import {
   getNowInIST,
   getSlotFeeForDuration,
@@ -141,6 +142,7 @@ export async function POST(req: Request) {
     const { userId, slotKey, slotDate, slotWindow, slotLabel, items, shippingAddress } = body;
 
     let authUser = await getUserFromRequest(req);
+    const hadSessionToken = Boolean(authUser);
     if (!authUser) {
       const headerEmail = req.headers.get('x-user-email');
       const headerUserId = req.headers.get('x-user-id');
@@ -164,12 +166,15 @@ export async function POST(req: Request) {
     }
     const targetUserId = authUser.id;
 
+    // Only mint a fresh session token if the request didn't already authenticate via session token
     let sessionToken: string | undefined = undefined;
-    try {
-      const newSession = await createSession(targetUserId, req);
-      sessionToken = newSession.token;
-    } catch (e) {
-      console.warn('Session auto-heal warning:', e);
+    if (!hadSessionToken) {
+      try {
+        const newSession = await createSession(targetUserId, req);
+        sessionToken = newSession.token;
+      } catch (e) {
+        console.warn('Session auto-heal warning:', e);
+      }
     }
 
     if (!slotKey || !items || !items.length) {
@@ -237,26 +242,17 @@ export async function POST(req: Request) {
     const hasMarket = processedItems.some((i) => i.sourceType !== 'online');
     const orderType: 'online' | 'market' | 'hybrid' = hasOnline && hasMarket ? 'hybrid' : (hasOnline ? 'online' : 'market');
 
-    // Only assign a physical gig worker if there are physical market items to shop for!
-    // Pure online orders are strictly managed by Visasra Admin ops.
-    const worker = hasMarket
-      ? await prisma.worker.findFirst({
-          where: { status: 'active', kycStatus: 'verified' },
-        })
-      : null;
-
-    // User is already verified via getUserFromRequest(req)
-    // 2. Generate a unique orderNumber
     const orderNumber = `VIS-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // 3. Ensure slotKey is unique for LiveSession (@unique constraint on slotKey)
-    let finalSlotKey = slotKey;
-    const existingSession = await prisma.liveSession.findUnique({
-      where: { slotKey: finalSlotKey },
-    });
-    if (existingSession) {
-      finalSlotKey = `${slotKey}|${orderNumber}`;
-    }
+    // Parallelize independent worker lookup & slot uniqueness check
+    const [worker, existingSession] = await Promise.all([
+      hasMarket
+        ? prisma.worker.findFirst({ where: { status: 'active', kycStatus: 'verified' } })
+        : Promise.resolve(null),
+      prisma.liveSession.findUnique({ where: { slotKey } }),
+    ]);
+
+    const finalSlotKey = existingSession ? `${slotKey}|${orderNumber}` : slotKey;
 
     const stages = orderType === 'online'
       ? [
@@ -314,14 +310,57 @@ export async function POST(req: Request) {
     const slotTier = body.slotTier === 'premium' || preferredStoreName ? 'premium' : 'local';
     const slotDurationHours = validDuration;
 
-    // Atomically debit slot fee from Visasra Money, log transaction, clear cart, and create order
-    const [updatedUser, walletTx, , order] = await prisma.$transaction([
+    // Optional atomic Razorpay shortfall top-up bundled into booking (eliminates extra roundtrip)
+    const rawTopup = body.razorpayTopup;
+    let verifiedTopup: { amount: number; paymentId: string; note: string } | null = null;
+    if (rawTopup && Number(rawTopup.amount) > 0) {
+      const topupAmount = Number(rawTopup.amount);
+      const sigCheck = verifyRazorpayPaymentSignature(rawTopup);
+      if (!sigCheck.valid || !sigCheck.paymentId) {
+        return NextResponse.json({ error: sigCheck.error || 'Invalid Razorpay signature' }, { status: 400 });
+      }
+      const replayTx = await prisma.walletTransaction.findFirst({
+        where: {
+          OR: [
+            { razorpayPaymentId: sigCheck.paymentId },
+            { note: { contains: sigCheck.paymentId } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (replayTx) {
+        return NextResponse.json({ error: 'This Razorpay payment has already been processed.' }, { status: 409 });
+      }
+      verifiedTopup = {
+        amount: topupAmount,
+        paymentId: sigCheck.paymentId,
+        note: String(rawTopup.note || `Sourcing Deposit & Slot Booking (${effectiveDate}) · Razorpay: ${sigCheck.paymentId}`),
+      };
+    }
+
+    const netBalanceDelta = (verifiedTopup ? verifiedTopup.amount : 0) - slotFee;
+
+    // Atomically apply any top-up + debit slot fee, log transaction(s), clear cart, and create order
+    const txOps = [
       prisma.user.update({
         where: { id: targetUserId },
         data: {
-          walletBalance: { decrement: slotFee },
+          walletBalance: netBalanceDelta >= 0 ? { increment: netBalanceDelta } : { decrement: Math.abs(netBalanceDelta) },
         },
       }),
+      ...(verifiedTopup
+        ? [
+            prisma.walletTransaction.create({
+              data: {
+                userId: targetUserId,
+                type: 'credit',
+                amount: verifiedTopup.amount,
+                razorpayPaymentId: verifiedTopup.paymentId,
+                note: verifiedTopup.note,
+              },
+            }),
+          ]
+        : []),
       prisma.walletTransaction.create({
         data: {
           userId: targetUserId,
@@ -389,38 +428,43 @@ export async function POST(req: Request) {
           stageHistory: true,
         },
       }),
-    ]);
+    ];
 
-    // Auto-save delivery address to UserAddress table so user never loses their saved addresses
+    const txResults = await prisma.$transaction(txOps);
+    const updatedUser = txResults[0] as { walletBalance: unknown };
+    const order = txResults[txResults.length - 1];
+
+    // Auto-save delivery address in background without delaying order confirmation response
     if (shippingAddress && shippingAddress.line1 && shippingAddress.city && shippingAddress.zip) {
-      try {
-        const existingAddr = await prisma.userAddress.findFirst({
+      prisma.userAddress
+        .findFirst({
           where: {
             userId: targetUserId,
             line1: String(shippingAddress.line1).trim(),
             zip: String(shippingAddress.zip).trim(),
           },
-        });
-        if (!existingAddr) {
-          await prisma.userAddress.create({
-            data: {
-              userId: targetUserId,
-              name: String(shippingAddress.name || 'Recipient').trim(),
-              label: String(shippingAddress.label || 'Home').trim(),
-              phone: shippingAddress.phone ? String(shippingAddress.phone).trim() : null,
-              line1: String(shippingAddress.line1).trim(),
-              line2: shippingAddress.line2 ? String(shippingAddress.line2).trim() : null,
-              city: String(shippingAddress.city).trim(),
-              region: shippingAddress.region ? String(shippingAddress.region).trim() : null,
-              zip: String(shippingAddress.zip).trim(),
-              country: String(shippingAddress.country || 'India').trim(),
-              isDefault: false,
-            },
-          });
-        }
-      } catch (e) {
-        console.warn('Address auto-save skipped:', e);
-      }
+        })
+        .then((existingAddr) => {
+          if (!existingAddr) {
+            return prisma.userAddress.create({
+              data: {
+                userId: targetUserId,
+                name: String(shippingAddress.name || 'Recipient').trim(),
+                label: String(shippingAddress.label || 'Home').trim(),
+                phone: shippingAddress.phone ? String(shippingAddress.phone).trim() : null,
+                line1: String(shippingAddress.line1).trim(),
+                line2: shippingAddress.line2 ? String(shippingAddress.line2).trim() : null,
+                city: String(shippingAddress.city).trim(),
+                region: shippingAddress.region ? String(shippingAddress.region).trim() : null,
+                zip: String(shippingAddress.zip).trim(),
+                country: String(shippingAddress.country || 'India').trim(),
+                isDefault: false,
+              },
+            });
+          }
+          return null;
+        })
+        .catch(() => {});
     }
 
     return NextResponse.json({

@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Address, CustomOrder, User } from '@/types/customer';
-import { openRazorpayPayment } from '@/lib/razorpay';
+import { loadRazorpayScript, openRazorpayPayment } from '@/lib/razorpay';
+import { compressImageClient } from '@/lib/imageCompression';
 
 interface CustomisationTabProps {
   user: User;
@@ -11,6 +12,7 @@ interface CustomisationTabProps {
   customOrders: CustomOrder[];
   loadingOrders?: boolean;
   onRefreshOrders: () => Promise<void> | void;
+  onOrderUpsert?: (order: CustomOrder) => void;
   onWalletUpdated: (newBalance: number) => void;
   onShowToast: (msg: string) => void;
   onRequireLogin: () => void;
@@ -186,6 +188,7 @@ export function CustomisationTab({
   customOrders,
   loadingOrders = false,
   onRefreshOrders,
+  onOrderUpsert,
   onWalletUpdated,
   onShowToast,
   onRequireLogin,
@@ -198,6 +201,7 @@ export function CustomisationTab({
   const [products, setProducts] = useState<DraftProductItem[]>(() => [createEmptyProduct(true)]);
   const [expandedIdx, setExpandedIdx] = useState<number>(0);
   const [uploadingFieldKey, setUploadingFieldKey] = useState<string | null>(null);
+  const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   // Delivery Information
@@ -326,9 +330,24 @@ export function CustomisationTab({
     return 1;
   }, [products, requiredDeliveryDate, deliveryAddressLine, chosenSavedAddress]);
 
-  const uploadSingleFile = async (file: File): Promise<string | null> => {
+  const fileToDataUrl = (file: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+
+  const uploadSingleFile = async (file: File): Promise<{ url: string; previewDataUrl?: string }> => {
+    const isImage = file.type.startsWith('image/');
+    const uploadTarget = isImage
+      ? await compressImageClient(file, { maxDimension: 1280, quality: 0.82 })
+      : file;
+
+    const previewDataUrl = isImage ? await fileToDataUrl(uploadTarget).catch(() => '') : undefined;
+
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', uploadTarget);
     const res = await fetch('/api/upload', {
       method: 'POST',
       body: formData,
@@ -337,7 +356,7 @@ export function CustomisationTab({
     if (!res.ok || !data?.url) {
       throw new Error(data?.error || 'Upload failed');
     }
-    return data.url as string;
+    return { url: data.url as string, previewDataUrl };
   };
 
   const handleProductFieldChange = <K extends keyof DraftProductItem>(
@@ -417,10 +436,25 @@ export function CustomisationTab({
     file?: File | null
   ) => {
     if (!file) return;
+    const prod = products[index];
+    const previewKey = prod ? `${prod.localId}-${targetField}` : `${index}-${targetField}`;
     const key = `${index}-${targetField}`;
     setUploadingFieldKey(key);
+
+    // Show instant local preview in 0ms while compressed upload runs
+    fileToDataUrl(file)
+      .then((instantDataUrl) => {
+        if (instantDataUrl) {
+          setLocalPreviews((prev) => ({ ...prev, [previewKey]: instantDataUrl }));
+        }
+      })
+      .catch(() => {});
+
     try {
-      const url = await uploadSingleFile(file);
+      const { url, previewDataUrl } = await uploadSingleFile(file);
+      if (previewDataUrl) {
+        setLocalPreviews((prev) => ({ ...prev, [previewKey]: previewDataUrl }));
+      }
       if (url) {
         handleProductFieldChange(index, targetField, url);
         onShowToast('Photo uploaded');
@@ -439,7 +473,7 @@ export function CustomisationTab({
     try {
       const uploaded: DraftDesignFile[] = [];
       for (const file of Array.from(fileList)) {
-        const url = await uploadSingleFile(file);
+        const { url } = await uploadSingleFile(file);
         if (url) {
           uploaded.push({ url, name: file.name });
         }
@@ -608,8 +642,13 @@ export function CustomisationTab({
       try {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
       } catch { }
-      await onRefreshOrders();
+      if (onOrderUpsert) {
+        onOrderUpsert(data.customOrder);
+      } else {
+        onRefreshOrders();
+      }
       setProducts([createEmptyProduct(true)]);
+      setLocalPreviews({});
       setExpandedIdx(0);
       setSelectedOrderId(data.customOrder.id);
       setSubView('requests');
@@ -621,7 +660,15 @@ export function CustomisationTab({
     }
   };
 
-  const executeWalletPay = async (orderId: string) => {
+  const executeWalletPay = async (
+    orderId: string,
+    razorpayTopup?: {
+      amount: number;
+      razorpayPaymentId: string;
+      razorpayOrderId?: string;
+      razorpaySignature?: string;
+    }
+  ) => {
     const res = await fetch(`/api/custom-orders/${encodeURIComponent(orderId)}/pay`, {
       method: 'POST',
       headers: {
@@ -631,6 +678,7 @@ export function CustomisationTab({
       body: JSON.stringify({
         userId: user.id,
         email: user.email,
+        razorpayTopup,
       }),
     });
     const data = await res.json();
@@ -640,9 +688,19 @@ export function CustomisationTab({
     if (typeof data.newWalletBalance === 'number') {
       onWalletUpdated(data.newWalletBalance);
     }
-    await onRefreshOrders();
+    if (data.customOrder && onOrderUpsert) {
+      onOrderUpsert(data.customOrder);
+    } else {
+      onRefreshOrders();
+    }
     return { ok: true as const, data };
   };
+
+  useEffect(() => {
+    if (subView === 'requests' && selectedOrder && selectedOrder.paymentStatus !== 'paid') {
+      loadRazorpayScript().catch(() => {});
+    }
+  }, [subView, selectedOrder]);
 
   const handleConfirmAndPay100 = async (order: CustomOrder) => {
     if (!isLoggedIn) {
@@ -675,35 +733,17 @@ export function CustomisationTab({
           },
           onSuccess: async (paymentId, rzpOrderId, signature) => {
             try {
-              const walletRes = await fetch('/api/wallet', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...getAuthHeaders(),
-                },
-                body: JSON.stringify({
-                  userId: user.id,
-                  email: user.email,
-                  amount: shortfall,
-                  note: `Top-up for Custom Order #${order.orderNumber}`,
-                  razorpayPaymentId: paymentId,
-                  razorpayOrderId: rzpOrderId,
-                  razorpaySignature: signature,
-                }),
+              onShowToast('Payment captured! Confirming your order...');
+              const payRes = await executeWalletPay(order.id, {
+                amount: shortfall,
+                razorpayPaymentId: paymentId,
+                razorpayOrderId: rzpOrderId,
+                razorpaySignature: signature,
               });
-              const walletData = await walletRes.json();
-              if (!walletRes.ok) {
-                onShowToast(walletData?.error || 'Wallet top-up verification failed');
-                return;
-              }
-              if (typeof walletData.balance === 'number') {
-                onWalletUpdated(walletData.balance);
-              }
-              const payRes = await executeWalletPay(order.id);
               if (payRes.ok) {
                 onShowToast(`100% Payment confirmed for #${order.orderNumber}!`);
               } else {
-                onShowToast(payRes.data?.error || 'Wallet topped up, please tap Confirm & Pay again');
+                onShowToast(payRes.data?.error || 'Could not confirm payment. Please refresh or tap Confirm again.');
               }
             } finally {
               setPayingOrderId(null);
@@ -1298,19 +1338,33 @@ export function CustomisationTab({
                               overflow: 'hidden',
                             }}
                           >
-                            {prod.referenceImage ? (
+                            {(localPreviews[`${prod.localId}-referenceImage`] || prod.referenceImage) ? (
                               <>
                                 <img
-                                  src={prod.referenceImage}
+                                  src={localPreviews[`${prod.localId}-referenceImage`] || prod.referenceImage}
                                   alt="Reference"
+                                  onError={(e) => {
+                                    const fallback = localPreviews[`${prod.localId}-referenceImage`];
+                                    if (fallback && e.currentTarget.src !== fallback) {
+                                      e.currentTarget.src = fallback;
+                                    }
+                                  }}
                                   style={{
-                                    maxWidth: '100%',
-                                    maxHeight: 165,
+                                    width: '100%',
+                                    height: 165,
+                                    display: 'block',
                                     borderRadius: 10,
                                     objectFit: 'contain',
+                                    background: '#fff',
+                                    border: '1px solid var(--border)',
                                     marginBottom: 8,
                                   }}
                                 />
+                                {uploadingFieldKey === `${idx}-referenceImage` && (
+                                  <div style={{ fontSize: 11.5, color: 'var(--gold)', fontWeight: 700, marginBottom: 4 }}>
+                                    Uploading compressed photo...
+                                  </div>
+                                )}
                                 <div style={{ display: 'flex', gap: 12 }}>
                                   <label
                                     style={{
@@ -1330,7 +1384,14 @@ export function CustomisationTab({
                                   </label>
                                   <button
                                     type="button"
-                                    onClick={() => handleProductFieldChange(idx, 'referenceImage', '')}
+                                    onClick={() => {
+                                      handleProductFieldChange(idx, 'referenceImage', '');
+                                      setLocalPreviews((prev) => {
+                                        const next = { ...prev };
+                                        delete next[`${prod.localId}-referenceImage`];
+                                        return next;
+                                      });
+                                    }}
                                     style={{
                                       border: 'none',
                                       background: 'none',
