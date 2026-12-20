@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
       { source: '/addresses', destination: '/' },
       { source: '/categories', destination: '/' },
       { source: '/store-link', destination: '/' },
+      { source: '/webpick', destination: '/' },
+      { source: '/uploads', destination: '/' },
+      { source: '/customisation', destination: '/' },
+      { source: '/customization', destination: '/' },
       { source: '/live-shopping', destination: '/' },
     ];
   },
