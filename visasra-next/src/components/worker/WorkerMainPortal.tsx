@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { LiveSession, OrderItem, WorkerNotification, WorkerProfile } from '@/types/worker';
 import { WorkerEarnTab } from '@/components/worker/WorkerEarnTab';
 import { WorkerProfileTab } from '@/components/worker/WorkerProfileTab';
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import WorkerSlotFlow, { SlotSubScreen } from '@/components/worker/WorkerSlotFlow';
 
 export type PortalTab = 'home' | 'slots' | 'earn' | 'profile';
@@ -543,30 +544,62 @@ export default function WorkerMainPortal({
                     Lasts {heroDuration} hours from your go-live time
                   </div>
 
-                  <div
-                    style={{
-                      marginTop: 14,
-                      background: 'rgba(255,255,255,.12)',
-                      borderRadius: 12,
-                      padding: 12,
-                      fontSize: 13,
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {heroTier === 'premium' && heroSlot.storeName ? (
-                      <>
-                        Preferred store: {heroSlot.storeName}
-                        <br />
-                        Be at the store before {formatSlotStartTime(heroSlot.order?.slotLabel)}
-                      </>
-                    ) : (
-                      <>
-                        Any local shop in Hyderabad
-                        <br />
-                        Be at the market before {formatSlotStartTime(heroSlot.order?.slotLabel)}
-                      </>
+                    <div
+                      style={{
+                        marginTop: 14,
+                        background: 'rgba(255,255,255,.12)',
+                        borderRadius: 12,
+                        padding: 12,
+                        fontSize: 13,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {heroTier === 'premium' && heroSlot.storeName ? (
+                        <>
+                          Preferred store: {heroSlot.storeName}
+                          <br />
+                          Be at the store before {formatSlotStartTime(heroSlot.order?.slotLabel)}
+                        </>
+                      ) : (
+                        <>
+                          Any local shop in Hyderabad
+                          <br />
+                          Be at the market before {formatSlotStartTime(heroSlot.order?.slotLabel)}
+                        </>
+                      )}
+                    </div>
+
+                    {Array.isArray(heroSlot.order?.items) && heroSlot.order.items.length > 0 && (
+                      <div style={{ display: 'flex', gap: 8, marginTop: 12, overflowX: 'auto', paddingBottom: 2 }}>
+                        {heroSlot.order.items.slice(0, 4).map((it) => (
+                          <div
+                            key={it.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              background: 'rgba(255,255,255,0.14)',
+                              borderRadius: 10,
+                              padding: '5px 8px',
+                              flexShrink: 0,
+                              maxWidth: 180,
+                            }}
+                          >
+                            {it.image && (
+                              <LoadingImage
+                                src={it.image}
+                                alt={it.name}
+                                loadingText=""
+                                style={{ width: 32, height: 32, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                              />
+                            )}
+                            <span style={{ fontSize: 12, fontWeight: 600, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {it.name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                  </div>
 
                   {!heroSlot.workerId ? (
                     <button
@@ -787,6 +820,51 @@ export default function WorkerMainPortal({
                           {city ? `, ${city}` : ''}
                         </div>
                       </div>
+
+                      {Array.isArray(s.order?.items) && s.order.items.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, marginTop: 10, overflowX: 'auto', paddingBottom: 2 }}>
+                          {s.order.items.slice(0, 4).map((it) => (
+                            <div
+                              key={it.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 7,
+                                background: '#F8FAFC',
+                                border: '1px solid #E2E8F0',
+                                borderRadius: 10,
+                                padding: '5px 8px',
+                                flexShrink: 0,
+                                maxWidth: 185,
+                              }}
+                            >
+                              {it.image ? (
+                                <LoadingImage
+                                  src={it.image}
+                                  alt={it.name}
+                                  loadingText=""
+                                  style={{ width: 34, height: 34, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                                />
+                              ) : (
+                                <div style={{ width: 34, height: 34, borderRadius: 6, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
+                                  #{it.qty}
+                                </div>
+                              )}
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: 12, fontWeight: 600, color: '#14213D', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {it.name}
+                                </div>
+                                <div style={{ fontSize: 11, color: '#5B6578' }}>Qty {it.qty}</div>
+                              </div>
+                            </div>
+                          ))}
+                          {s.order.items.length > 4 && (
+                            <span style={{ alignSelf: 'center', fontSize: 12, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
+                              +{s.order.items.length - 4} more
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <div
                         style={{

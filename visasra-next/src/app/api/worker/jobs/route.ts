@@ -452,40 +452,42 @@ export async function POST(req: Request) {
       const numLat = lat !== undefined && !isNaN(Number(lat)) ? Number(lat) : undefined;
       const numLng = lng !== undefined && !isNaN(Number(lng)) ? Number(lng) : undefined;
 
-      await prisma.worker.update({
-        where: { id: effectiveWorkerId },
-        data: {
-          status: 'active',
-          ...(numLat !== undefined && numLng !== undefined ? { currentLat: numLat, currentLng: numLng } : {}),
-        },
-      });
-
-      await prisma.liveSession.update({
-        where: { slotKey: decodedKey },
-        data: {
-          workerId: effectiveWorkerId,
-          stage: 'shopping',
-          status: 'live',
-          onlineStartedAt: session.onlineStartedAt || timing.onlineStartedAt,
-          windowEndsAt: session.windowEndsAt || timing.windowEndsAt,
-          lateMinutes: session.onlineStartedAt ? session.lateMinutes : timing.lateMinutes,
-          locationSharingEnabled: shareLoc,
-          ...(shareLoc && numLat !== undefined && numLng !== undefined
-            ? { workerLat: numLat, workerLng: numLng }
-            : {}),
-        },
-      });
-
-      if (session.orderId) {
-        await prisma.order.update({
-          where: { id: session.orderId },
-          data: { trackingStage: 'shopping', status: 'shopping' },
-        });
-        await prisma.orderTrackingStage.updateMany({
-          where: { orderId: session.orderId, stageKey: 'shopping' },
-          data: { status: 'current' },
-        });
-      }
+      await Promise.all([
+        prisma.worker.update({
+          where: { id: effectiveWorkerId },
+          data: {
+            status: 'active',
+            ...(numLat !== undefined && numLng !== undefined ? { currentLat: numLat, currentLng: numLng } : {}),
+          },
+        }),
+        prisma.liveSession.update({
+          where: { slotKey: decodedKey },
+          data: {
+            workerId: effectiveWorkerId,
+            stage: 'shopping',
+            status: 'live',
+            onlineStartedAt: session.onlineStartedAt || timing.onlineStartedAt,
+            windowEndsAt: session.windowEndsAt || timing.windowEndsAt,
+            lateMinutes: session.onlineStartedAt ? session.lateMinutes : timing.lateMinutes,
+            locationSharingEnabled: shareLoc,
+            ...(shareLoc && numLat !== undefined && numLng !== undefined
+              ? { workerLat: numLat, workerLng: numLng }
+              : {}),
+          },
+        }),
+        ...(session.orderId
+          ? [
+              prisma.order.update({
+                where: { id: session.orderId },
+                data: { trackingStage: 'shopping', status: 'shopping' },
+              }),
+              prisma.orderTrackingStage.updateMany({
+                where: { orderId: session.orderId, stageKey: 'shopping' },
+                data: { status: 'current' },
+              }),
+            ]
+          : []),
+      ]);
 
       broadcastLiveEvent(decodedKey, 'stage_changed', {
         stage: 'shopping',
@@ -576,7 +578,16 @@ export async function POST(req: Request) {
     if (action === 'upload_option' && itemId && effectiveOptionData) {
       const photos: string[] = Array.isArray(effectiveOptionData.images) && effectiveOptionData.images.length > 0
         ? effectiveOptionData.images.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
-        : [effectiveOptionData.image || '/images/placeholders/placeholder-item.svg'];
+        : (typeof effectiveOptionData.image === 'string' && effectiveOptionData.image.trim()
+            ? [effectiveOptionData.image.trim()]
+            : []);
+
+      if (photos.length === 0) {
+        return NextResponse.json(
+          { error: 'Please upload at least one product photo before sending.' },
+          { status: 400 }
+        );
+      }
 
       const colorName = typeof effectiveOptionData.colorName === 'string' && effectiveOptionData.colorName.trim()
         ? effectiveOptionData.colorName.trim()
@@ -585,30 +596,41 @@ export async function POST(req: Request) {
         ? effectiveOptionData.colorHex.trim()
         : null;
 
-      await prisma.productOption.create({
-        data: {
-          orderItemId: itemId,
-          image: photos[0] || '/images/placeholders/placeholder-item.svg',
-          images: photos,
-          colorName,
-          colorHex,
-          price: Number(effectiveOptionData.price) || 1000,
-          description: effectiveOptionData.description || (colorName ? `${colorName} · Verified in store` : 'Verified in store'),
-          status: 'pending',
-        },
-      });
-
       const targetItem = session.order?.items.find((i) => i.id === itemId);
-      const nextStatus = targetItem?.status === 'options_ready' ? 'options_ready' : 'waiting';
-      await prisma.orderItem.update({
-        where: { id: itemId },
-        data: {
-          status: nextStatus,
-          ...(typeof workerNote === 'string' ? { workerNote: workerNote.trim() || null } : {}),
-        },
-      });
+      const shouldShareNow = Boolean(body.autoShare) || targetItem?.status === 'options_ready';
+      const nextStatus = shouldShareNow ? 'options_ready' : 'waiting';
 
-      broadcastLiveEvent(decodedKey, 'option_created', { itemId, option: effectiveOptionData });
+      await Promise.all([
+        prisma.productOption.create({
+          data: {
+            orderItemId: itemId,
+            image: photos[0],
+            images: photos,
+            colorName,
+            colorHex,
+            price: Number(effectiveOptionData.price) || 1000,
+            description: effectiveOptionData.description || (colorName ? `${colorName} · Verified in store` : 'Verified in store'),
+            status: 'pending',
+          },
+        }),
+        prisma.orderItem.update({
+          where: { id: itemId },
+          data: {
+            status: nextStatus,
+            ...(typeof workerNote === 'string' ? { workerNote: workerNote.trim() || null } : {}),
+          },
+        }),
+        ...(shouldShareNow
+          ? [
+              prisma.liveSession.update({
+                where: { slotKey: decodedKey },
+                data: { status: 'live', stage: 'shopping' },
+              }),
+            ]
+          : []),
+      ]);
+
+      broadcastLiveEvent(decodedKey, 'option_created', { itemId, option: effectiveOptionData, status: nextStatus });
     }
 
     // 5b. Update an existing option (Screen 07 "Edit")

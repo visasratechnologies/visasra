@@ -43,6 +43,7 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   const [lightboxImg, setLightboxImg] = React.useState<{ src: string; images?: string[]; activeIdx?: number; title: string; price?: number } | null>(null);
   const [rejectPrompt, setRejectPrompt] = React.useState<{ itemId: string; optionId: string; itemName: string } | null>(null);
   const [rejectReasonText, setRejectReasonText] = React.useState('');
+  const [busyOptionId, setBusyOptionId] = React.useState<string | null>(null);
 
   const approvedItemsCount = liveSessionData?.products?.reduce(
     (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').length || 0),
@@ -476,20 +477,29 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                               {/* Action Buttons */}
                               {isPending && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto' }}>
-                                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                     <button
                                       type="button"
-                                      onClick={() => onApproveOption(item.itemId, opt.id, item, opt)}
+                                      disabled={busyOptionId === opt.id}
+                                      onClick={async () => {
+                                        setBusyOptionId(opt.id);
+                                        try {
+                                          await onApproveOption(item.itemId, opt.id, item, opt);
+                                        } finally {
+                                          setBusyOptionId(null);
+                                        }
+                                      }}
                                       style={{
-                                        flex: 1,
+                                        flex: 1.15,
                                         background: '#0B4F9C',
                                         color: '#FFFFFF',
                                         border: 'none',
                                         borderRadius: 8,
-                                        padding: '10px 16px',
+                                        padding: '10px 12px',
                                         fontSize: 13,
                                         fontWeight: 700,
-                                        cursor: 'pointer',
+                                        cursor: busyOptionId === opt.id ? 'not-allowed' : 'pointer',
+                                        opacity: busyOptionId === opt.id ? 0.7 : 1,
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
@@ -498,59 +508,58 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                         transition: 'background 0.15s ease',
                                       }}
                                     >
-                                      <span>Approve</span>
+                                      <span>{busyOptionId === opt.id ? 'Approving...' : 'Approve'}</span>
                                     </button>
 
                                     <button
                                       type="button"
-                                      onClick={() => setLightboxImg({
-                                        src: optPhotos[0] || '/images/placeholders/placeholder-item.svg',
-                                        images: optPhotos,
-                                        activeIdx: 0,
-                                        title: opt.description || `${item.name} · ${optionLabel}`,
-                                        price: opt.price,
-                                      })}
+                                      onClick={() => {
+                                        setRejectReasonText('Different color');
+                                        setRejectPrompt({ itemId: item.itemId, optionId: opt.id, itemName: item.name });
+                                      }}
                                       style={{
                                         flex: 1,
-                                        background: '#FFFFFF',
-                                        color: '#071D3A',
-                                        border: '1.2px solid #CBD5E1',
+                                        background: '#FFF7ED',
+                                        color: '#9A3412',
+                                        border: '1.2px solid #FED7AA',
                                         borderRadius: 8,
-                                        padding: '10px 16px',
-                                        fontSize: 13,
+                                        padding: '10px 10px',
+                                        fontSize: 12.5,
                                         fontWeight: 700,
                                         cursor: 'pointer',
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
-                                        gap: 6,
                                         whiteSpace: 'nowrap',
                                         transition: 'all 0.15s ease',
                                       }}
                                     >
-                                      <span>View photos</span>
+                                      <span>Request Change</span>
                                     </button>
                                   </div>
 
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setRejectReasonText('');
-                                      setRejectPrompt({ itemId: item.itemId, optionId: opt.id, itemName: item.name });
-                                    }}
+                                    onClick={() => setLightboxImg({
+                                      src: optPhotos[0] || '/images/placeholders/placeholder-item.svg',
+                                      images: optPhotos,
+                                      activeIdx: 0,
+                                      title: opt.description || `${item.name} · ${optionLabel}`,
+                                      price: opt.price,
+                                    })}
                                     style={{
-                                      background: 'none',
-                                      border: 'none',
-                                      color: '#64748B',
+                                      background: '#FFFFFF',
+                                      border: '1px solid #E2E8F0',
+                                      borderRadius: 8,
+                                      color: '#475569',
                                       fontSize: 12,
                                       fontWeight: 600,
                                       cursor: 'pointer',
-                                      padding: '4px 0',
+                                      padding: '6px 0',
                                       textAlign: 'center',
-                                      marginTop: 2,
                                     }}
                                   >
-                                    Request alternative design →
+                                    View full photo(s) ({optPhotos.length})
                                   </button>
                                 </div>
                               )}
@@ -862,10 +871,10 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
               {[
-                'Need larger size / weight',
-                'Want different colour / design',
-                'Over budget — find cheaper',
-                'Need original brand / packaging',
+                'Different color',
+                'Different size / weight',
+                'Lower price option',
+                'Different design / style',
               ].map((chip) => (
                 <button
                   key={chip}

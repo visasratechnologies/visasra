@@ -1591,27 +1591,30 @@ export default function AdminCockpit() {
                         <td style={{ textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             <button
+                              type="button"
                               onClick={() => setSelectedOrder(o)}
                               className="btn"
-                              style={{ padding: '6px 12px', fontSize: 12, fontWeight: 700 }}
+                              style={{ padding: '7px 14px', fontSize: 12, fontWeight: 700, borderRadius: 8 }}
                             >
-                              Inspect / Manage
+                              Open Order →
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleDeleteOrder(o.id)}
-                              title="Delete / Purge Test Order"
+                              title="Delete order"
+                              aria-label="Delete order"
                               style={{
-                                background: '#FEE2E2',
-                                border: '1px solid #FCA5A5',
-                                borderRadius: 6,
-                                padding: '6px 9px',
-                                color: '#B91C1C',
+                                background: '#FFFFFF',
+                                border: '1px solid #E2E8F0',
+                                borderRadius: 8,
+                                padding: '7px 9px',
+                                color: '#94A3B8',
                                 cursor: 'pointer',
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: 700,
                               }}
                             >
-                              Delete
+                              ✕
                             </button>
                           </div>
                         </td>
@@ -2469,7 +2472,7 @@ export default function AdminCockpit() {
                                   {selectedOrder.liveSession.handoverRequestedAt && ' · 🔔 CODE REQUESTED BY SHOPPER'}
                                 </div>
                                 <div style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
-                                  Share this 4-digit PIN only after verifying bags at 324 Lakdikapool DownTown Mall (4th Floor).
+                                  Share this 4-digit PIN only after verifying bags at 423 Lakdikapool DownTown Mall (4th Floor).
                                 </div>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2580,8 +2583,18 @@ export default function AdminCockpit() {
                       }, 0);
                       const pendingPayCount = selectedOrder.items.filter((it) => it.shopPaymentStatus !== 'paid').length;
 
+                      const slotHrs = selectedOrder.liveSession?.slotDurationHours || 3;
+                      const slotFeeDisplay = slotHrs === 1 ? 150 : slotHrs === 2 ? 250 : slotHrs === 5 ? 600 : 400;
+                      const workerPayDue = selectedOrder.liveSession?.worker ? 350 : 0;
+
                       return (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 14, padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 14, padding: '12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                          <div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Slot Fee (Platform)</div>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>
+                              ₹{slotFeeDisplay} ({slotHrs}h)
+                            </div>
+                          </div>
                           <div>
                             <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Budget</div>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>
@@ -2589,21 +2602,21 @@ export default function AdminCockpit() {
                             </div>
                           </div>
                           <div>
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Accepted</div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Accepted Product(s)</div>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: totalAccepted > 0 ? '#1D4ED8' : '#64748B', marginTop: 2 }}>
                               {totalAccepted > 0 ? `₹${totalAccepted.toLocaleString('en-IN')}` : 'Pending approval'}
                             </div>
                           </div>
                           <div>
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Paid to Store(s)</div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Paid to Shop QR</div>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: totalPaid > 0 ? '#15803D' : '#64748B', marginTop: 2 }}>
-                              ₹{totalPaid.toLocaleString('en-IN')}
+                              ₹{totalPaid.toLocaleString('en-IN')} {pendingPayCount > 0 ? `(${pendingPayCount} due)` : '✓'}
                             </div>
                           </div>
                           <div>
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Payment Status</div>
-                            <div style={{ fontSize: 12.5, fontWeight: 800, color: pendingPayCount === 0 ? '#15803D' : '#B45309', marginTop: 2 }}>
-                              {pendingPayCount === 0 ? '✓ All Paid' : `${pendingPayCount} item(s) unpaid`}
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Worker Slot Pay</div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: selectedOrder.liveSession?.handoverCompletedAt ? '#15803D' : '#475569', marginTop: 2 }}>
+                              {selectedOrder.liveSession?.handoverCompletedAt ? `Credited ₹${workerPayDue}` : `₹${workerPayDue} on handover`}
                             </div>
                           </div>
                         </div>
@@ -2742,9 +2755,10 @@ export default function AdminCockpit() {
                                         }}
                                       >
                                         {thumb && (
-                                          <img
+                                          <LoadingImage
                                             src={thumb}
                                             alt={opt.description || 'Shopper option'}
+                                            loadingText=""
                                             onClick={() => setZoomImg(thumb)}
                                             style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, cursor: 'zoom-in', flexShrink: 0, border: '1px solid #CBD5E1' }}
                                           />
@@ -2804,9 +2818,10 @@ export default function AdminCockpit() {
                               >
                                 {item.shopPaymentQr && (
                                   <div>
-                                    <img
+                                    <LoadingImage
                                       src={item.shopPaymentQr}
                                       alt="Store Counter UPI QR"
+                                      loadingText="QR..."
                                       onClick={() => setZoomImg(item.shopPaymentQr || null)}
                                       style={{ width: 140, height: 140, objectFit: 'contain', background: '#fff', padding: 4, cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
                                     />
@@ -2816,9 +2831,10 @@ export default function AdminCockpit() {
 
                                 {(shopProofUploads[item.id] || item.shopPaymentProof) && (
                                   <div>
-                                    <img
-                                      src={shopProofUploads[item.id] || item.shopPaymentProof}
+                                    <LoadingImage
+                                      src={shopProofUploads[item.id] || item.shopPaymentProof || ''}
                                       alt="Store Payment Proof"
+                                      loadingText="Proof..."
                                       onClick={() => setZoomImg(shopProofUploads[item.id] || item.shopPaymentProof || null)}
                                       style={{ width: 120, height: 140, objectFit: 'cover', cursor: 'zoom-in', borderRadius: 10, border: '1px solid #CBD5E1' }}
                                     />

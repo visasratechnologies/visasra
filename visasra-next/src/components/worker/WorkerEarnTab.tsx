@@ -124,7 +124,7 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
       )}
 
       <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
-        A slot is paid after admin confirms the handover code.
+        Slot pay (₹350/slot) credits automatically once Admin confirms your 4-digit handover PIN at Visasra Office (#423). Store counter product purchases are paid directly by Admin and do not deduct from your earnings.
       </div>
 
       {(worker?.walletBalance || 0) > 0 && (

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { broadcastLiveEvent } from '@/lib/eventBus';
-import { fetchSerializedLiveSession } from '@/lib/liveSessionHelpers';
 
 export async function POST(
   req: Request,
@@ -14,131 +13,104 @@ export async function POST(
     const { slotKey, itemId, optionId } = await params;
     decodedKey = decodeURIComponent(slotKey);
 
-    const liveSession = await prisma.liveSession.findUnique({
-      where: { slotKey: decodedKey },
-      include: {
-        user: true,
-        order: {
-          include: {
-            items: {
-              include: { options: true },
+    // Fast single-query lookup instead of loading full session tree
+    const targetOption = await prisma.productOption.findUnique({
+      where: { id: optionId },
+      select: {
+        id: true,
+        price: true,
+        status: true,
+        orderItemId: true,
+        orderItem: {
+          select: {
+            id: true,
+            name: true,
+            qty: true,
+            order: {
+              select: {
+                id: true,
+                userId: true,
+                user: { select: { walletBalance: true } },
+              },
             },
           },
         },
       },
     });
 
-    if (!liveSession || !liveSession.order) {
-      return NextResponse.json({ error: 'Live session not found' }, { status: 404 });
-    }
-
-    targetUserId = liveSession.userId;
-
-    const item = liveSession.order.items.find((i) => i.id === itemId);
-    if (!item) {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-    }
-
-    const option = item.options.find((o) => o.id === optionId);
-    if (!option) {
+    if (!targetOption || targetOption.orderItemId !== itemId) {
       return NextResponse.json({ error: 'Option not found' }, { status: 404 });
     }
 
-    // Idempotency: if already approved, return success without recharging
-    if (option.status === 'approved') {
+    const item = targetOption.orderItem;
+    targetUserId = item.order.userId;
+
+    if (targetOption.status === 'approved') {
       return NextResponse.json({
-        session: await fetchSerializedLiveSession(decodedKey),
-        wallet: {
-          balance: Number(liveSession.user.walletBalance),
-        },
+        success: true,
+        itemId,
+        optionId,
+        wallet: { balance: Number(item.order.user.walletBalance) },
       });
     }
 
-    const totalAmount = Number(option.price) * item.qty;
+    const totalAmount = Number(targetOption.price) * item.qty;
 
-    // Fast pre-check before database lock
-    if (Number(liveSession.user.walletBalance) < totalAmount) {
+    if (Number(item.order.user.walletBalance) < totalAmount) {
       return NextResponse.json(
         { error: 'Insufficient funds in wallet', code: 'INSUFFICIENT_FUNDS' },
         { status: 402 }
       );
     }
 
-    // Atomic transaction with row lock and strict conditional debit guard
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Re-verify option status inside transaction to prevent double approval race
       const freshOption = await tx.productOption.findUnique({
         where: { id: optionId },
+        select: { status: true },
       });
-      if (!freshOption) {
-        throw new Error('OPTION_NOT_FOUND');
-      }
-      if (freshOption.status === 'approved') {
-        throw new Error('ALREADY_APPROVED');
-      }
+      if (!freshOption) throw new Error('OPTION_NOT_FOUND');
+      if (freshOption.status === 'approved') throw new Error('ALREADY_APPROVED');
 
-      // 2. Atomic conditional decrement: only succeeds if balance >= totalAmount
       const debitResult = await tx.user.updateMany({
-        where: {
-          id: liveSession.userId,
-          walletBalance: { gte: totalAmount },
-        },
-        data: {
-          walletBalance: { decrement: totalAmount },
-        },
+        where: { id: targetUserId, walletBalance: { gte: totalAmount } },
+        data: { walletBalance: { decrement: totalAmount } },
       });
+      if (debitResult.count === 0) throw new Error('INSUFFICIENT_FUNDS');
 
-      if (debitResult.count === 0) {
-        throw new Error('INSUFFICIENT_FUNDS');
-      }
-
-      // 3. Fetch verified updated balance
-      const updatedUser = await tx.user.findUniqueOrThrow({
-        where: { id: liveSession.userId },
-        select: { walletBalance: true },
-      });
-
-      // 4. Create debit transaction record
-      const walletTx = await tx.walletTransaction.create({
-        data: {
-          userId: liveSession.userId,
-          type: 'debit',
-          amount: totalAmount,
-          note: `Approved: ${item.name}`,
-        },
-      });
-
-      // 5. Update order item status and approved amount
-      await tx.orderItem.update({
-        where: { id: itemId },
-        data: {
-          status: 'approved',
-          approvedAmount: totalAmount,
-        },
-      });
-
-      // 6. Mark chosen option as approved
-      await tx.productOption.update({
-        where: { id: optionId },
-        data: { status: 'approved' },
-      });
-
-      // 7. Mark remaining options as not chosen
-      await tx.productOption.updateMany({
-        where: {
-          orderItemId: itemId,
-          id: { not: optionId },
-          status: { not: 'rejected' },
-        },
-        data: { status: 'not_chosen' },
-      });
+      const [updatedUser, walletTx] = await Promise.all([
+        tx.user.findUniqueOrThrow({
+          where: { id: targetUserId },
+          select: { walletBalance: true },
+        }),
+        tx.walletTransaction.create({
+          data: {
+            userId: targetUserId,
+            type: 'debit',
+            amount: totalAmount,
+            note: `Approved: ${item.name}`,
+          },
+        }),
+        tx.orderItem.update({
+          where: { id: itemId },
+          data: { status: 'approved', approvedAmount: totalAmount },
+        }),
+        tx.productOption.update({
+          where: { id: optionId },
+          data: { status: 'approved' },
+        }),
+        tx.productOption.updateMany({
+          where: {
+            orderItemId: itemId,
+            id: { not: optionId },
+            status: { not: 'rejected' },
+          },
+          data: { status: 'not_chosen' },
+        }),
+      ]);
 
       return { updatedUser, walletTx };
     });
 
-    const updatedSession = await fetchSerializedLiveSession(decodedKey);
-
-    // Broadcast option decision via SSE bus to field worker immediately
     broadcastLiveEvent(decodedKey, 'option_decision', {
       itemId,
       optionId,
@@ -147,7 +119,10 @@ export async function POST(
     });
 
     return NextResponse.json({
-      session: updatedSession,
+      success: true,
+      itemId,
+      optionId,
+      totalAmount,
       wallet: {
         balance: Number(result.updatedUser.walletBalance),
         transaction: {
@@ -167,12 +142,11 @@ export async function POST(
       );
     }
     if (err instanceof Error && err.message === 'ALREADY_APPROVED') {
-      const session = await fetchSerializedLiveSession(decodedKey);
       const user = targetUserId
-        ? await prisma.user.findUnique({ where: { id: targetUserId } }).catch(() => null)
+        ? await prisma.user.findUnique({ where: { id: targetUserId }, select: { walletBalance: true } }).catch(() => null)
         : null;
       return NextResponse.json({
-        session,
+        success: true,
         wallet: { balance: user ? Number(user.walletBalance) : 0 },
       });
     }

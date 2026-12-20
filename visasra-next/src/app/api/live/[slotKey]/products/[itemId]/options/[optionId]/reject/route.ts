@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { broadcastLiveEvent } from '@/lib/eventBus';
-import { fetchSerializedLiveSession } from '@/lib/liveSessionHelpers';
 
 export async function POST(
   req: Request,
@@ -15,13 +14,21 @@ export async function POST(
       ? body.reason.trim()
       : null;
 
-    // 1. Fetch target option with related order item and order
     const targetOption = await prisma.productOption.findUnique({
       where: { id: optionId },
-      include: {
+      select: {
+        id: true,
+        price: true,
+        status: true,
         orderItem: {
-          include: {
-            order: true,
+          select: {
+            id: true,
+            name: true,
+            qty: true,
+            approvedAmount: true,
+            shopPaymentStatus: true,
+            status: true,
+            order: { select: { userId: true } },
           },
         },
       },
@@ -33,7 +40,6 @@ export async function POST(
 
     const { orderItem } = targetOption;
 
-    // 2. Prevent undoing decisions if already bought at store counter
     if (orderItem.shopPaymentStatus === 'paid' || orderItem.status === 'purchased') {
       return NextResponse.json(
         { error: 'Cannot undo decision: Item has already been billed and purchased at the merchant counter' },
@@ -49,21 +55,19 @@ export async function POST(
 
     let updatedWalletBalance: number | null = null;
 
-    // 3. Atomic transaction: Refund wallet if previously approved, update statuses
     if (wasApproved && refundAmount > 0) {
       const [updatedUser] = await prisma.$transaction([
         prisma.user.update({
           where: { id: userId },
-          data: {
-            walletBalance: { increment: refundAmount },
-          },
+          data: { walletBalance: { increment: refundAmount } },
+          select: { walletBalance: true },
         }),
         prisma.walletTransaction.create({
           data: {
             userId,
             type: 'credit',
             amount: refundAmount,
-            note: `Refund: Decision undone for ${orderItem.name} (Option rejected)`,
+            note: `Refund: Decision undone for ${orderItem.name}`,
           },
         }),
         prisma.productOption.update({
@@ -82,16 +86,16 @@ export async function POST(
       ]);
       updatedWalletBalance = Number(updatedUser.walletBalance);
     } else {
-      // Just mark as rejected
-      await prisma.productOption.update({
-        where: { id: optionId },
-        data: { status: 'rejected' },
-      });
-
-      // Check if any other options are still active
-      const remainingOptions = await prisma.productOption.findMany({
-        where: { orderItemId: itemId, id: { not: optionId } },
-      });
+      const [, remainingOptions] = await Promise.all([
+        prisma.productOption.update({
+          where: { id: optionId },
+          data: { status: 'rejected' },
+        }),
+        prisma.productOption.findMany({
+          where: { orderItemId: itemId, id: { not: optionId } },
+          select: { status: true },
+        }),
+      ]);
 
       const hasPendingOrApproved = remainingOptions.some(
         (o) => o.status === 'pending' || o.status === 'approved'
@@ -117,9 +121,6 @@ export async function POST(
       }
     }
 
-    const responseSession = await fetchSerializedLiveSession(decodedKey);
-
-    // Broadcast option decision via SSE bus to field worker immediately
     broadcastLiveEvent(decodedKey, 'option_decision', {
       itemId,
       optionId,
@@ -130,7 +131,9 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      session: responseSession,
+      itemId,
+      optionId,
+      reason: rejectionReason,
       wallet: updatedWalletBalance !== null ? { balance: updatedWalletBalance } : undefined,
       refundedAmount: wasApproved ? refundAmount : 0,
     });

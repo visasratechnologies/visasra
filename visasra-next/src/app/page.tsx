@@ -71,6 +71,7 @@ interface LiveProductItem {
   estMax: number;
   status: string;
   approvedAmount?: number;
+  rejectionReason?: string | null;
   shopPaymentStatus?: string;
   shopPaymentProof?: string;
   shopPaymentAmount?: number;
@@ -256,6 +257,7 @@ interface OrderItem {
   onlineTrackingNumber?: string;
   status: string;
   approvedAmount?: number;
+  rejectionReason?: string | null;
   shopPaymentStatus?: string;
   options: Array<{
     id: string;
@@ -1718,16 +1720,51 @@ export default function CustomerApp() {
 
   const executeApproveOption = async (itemId: string, optionId: string) => {
     if (!liveSessionSlot) return;
+    const prevSnapshot = liveSessionData;
+    const targetItem = liveSessionData?.products?.find((p) => p.itemId === itemId);
+    const targetOpt = targetItem?.options?.find((o) => o.id === optionId);
+    const deltaAmt = targetOpt && targetItem ? Number(targetOpt.price) * (targetItem.qty || 1) : 0;
+
+    // 0ms optimistic update on Customer Live screen
+    setLiveSessionData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        products: (prev.products || []).map((p) =>
+          p.itemId !== itemId
+            ? p
+            : {
+                ...p,
+                status: 'approved',
+                approvedAmount: deltaAmt || p.approvedAmount,
+                options: (p.options || []).map((o) => ({
+                  ...o,
+                  status: o.id === optionId ? 'approved' : o.status === 'rejected' ? 'rejected' : 'not_chosen',
+                })),
+              }
+        ),
+      };
+    });
+
     try {
       const res = await fetch(`/api/live/${encodeURIComponent(liveSessionSlot)}/products/${itemId}/options/${optionId}/approve`, {
         method: 'POST',
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to approve option');
-      showToast('Option Approved! Shopper will proceed to billing counter.');
-      fetchLiveSession(liveSessionSlot);
+      if (typeof data?.wallet?.balance === 'number') {
+        setUser((prev) => {
+          const updated = { ...prev, walletBalance: data.wallet.balance };
+          try {
+            localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
+          } catch { }
+          return updated;
+        });
+      }
+      showToast('Approved! Shopper is proceeding to counter QR.');
       loadData(user, true);
     } catch (err: unknown) {
+      if (prevSnapshot) setLiveSessionData(prevSnapshot);
       showToast(err instanceof Error ? err.message : 'Error approving option');
     }
   };
@@ -1814,6 +1851,27 @@ export default function CustomerApp() {
 
   const handleRejectOption = async (itemId: string, optionId: string, reason?: string) => {
     if (!liveSessionSlot) return;
+    const prevSnapshot = liveSessionData;
+
+    // 0ms optimistic UI update for requested change / rejection
+    setLiveSessionData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        products: (prev.products || []).map((p) => {
+          if (p.itemId !== itemId) return p;
+          const nextOptions = (p.options || []).map((o) => (o.id === optionId ? { ...o, status: 'rejected' } : o));
+          const anyActive = nextOptions.some((o) => o.status === 'pending' || o.status === 'approved');
+          return {
+            ...p,
+            rejectionReason: reason || p.rejectionReason,
+            status: anyActive ? p.status : 'needs_options',
+            options: nextOptions,
+          };
+        }),
+      };
+    });
+
     try {
       const res = await fetch(`/api/live/${encodeURIComponent(liveSessionSlot)}/products/${itemId}/options/${optionId}/reject`, {
         method: 'POST',
@@ -1822,15 +1880,24 @@ export default function CustomerApp() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to request alternative');
+      if (typeof data?.wallet?.balance === 'number') {
+        setUser((prev) => {
+          const updated = { ...prev, walletBalance: data.wallet.balance };
+          try {
+            localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
+          } catch { }
+          return updated;
+        });
+      }
       if (data.refundedAmount && data.refundedAmount > 0) {
         showToast(`Decision undone! ₹${Number(data.refundedAmount).toLocaleString('en-IN')} refunded to your Visasra Money`);
       } else {
-        showToast('Requested alternative options from shopper');
+        showToast('Change request sent directly to your shopper');
       }
-      fetchLiveSession(liveSessionSlot);
       loadData(user, true);
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Error rejecting option');
+      if (prevSnapshot) setLiveSessionData(prevSnapshot);
+      showToast(err instanceof Error ? err.message : 'Error requesting change');
     }
   };
 
