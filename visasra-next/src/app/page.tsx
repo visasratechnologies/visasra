@@ -16,7 +16,8 @@ import { OrdersTab } from '@/components/tabs/OrdersTab';
 import { AddressesTab } from '@/components/tabs/AddressesTab';
 import { ReferralsTab } from '@/components/tabs/ReferralsTab';
 import { StoreLinkTab } from '@/components/tabs/StoreLinkTab';
-import type { ReferralSummary } from '@/types/customer';
+import { CustomisationTab } from '@/components/tabs/CustomisationTab';
+import type { CustomOrder, ReferralSummary } from '@/types/customer';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
 import { isOrderLiveEligible, isOrderShoppingDone } from '@/lib/orderStatus';
 import { OrderPlacedModal } from '@/components/modals/OrderPlacedModal';
@@ -369,7 +370,7 @@ export default function CustomerApp() {
   };
 
 
-  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'webpick' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'webpick' | 'bookslot' | 'customisation' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping'>('home');
   const [user, setUser] = useState<User>({ id: '', name: '', email: '', phone: '', walletBalance: 0 });
   const [cart, setCart] = useState<CartItem[]>([]);
 
@@ -569,6 +570,8 @@ export default function CustomerApp() {
         'categories': 'categories',
         'store-link': 'webpick',
         'webpick': 'webpick',
+        'customisation': 'customisation',
+        'customization': 'customisation',
         'live-shopping': 'live-shopping',
       };
 
@@ -578,7 +581,7 @@ export default function CustomerApp() {
       if ((path === 'book-slot' || path === 'bookslot') && (stepParam === '2' || stepParam === '3')) {
         resolvedTab = 'cart';
       }
-      if (resolvedTab && ['home', 'categories', 'webpick', 'bookslot', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
+      if (resolvedTab && ['home', 'categories', 'webpick', 'bookslot', 'customisation', 'orders', 'cart', 'profile', 'wallet', 'addresses', 'referrals', 'live-shopping'].includes(resolvedTab)) {
         setActiveTab(resolvedTab as any);
         if (resolvedTab === 'cart' && (stepParam === '2' || stepParam === '3')) {
           setBookingStep(stepParam === '3' ? 3 : 2);
@@ -674,7 +677,7 @@ export default function CustomerApp() {
       setCustomerPhone(fullPhone);
     }
     setIsLoggedIn(true);
-    setActiveTab(prev => (prev === 'cart' || prev === 'bookslot' ? prev : 'home'));
+    setActiveTab(prev => (prev === 'cart' || prev === 'bookslot' || prev === 'customisation' ? prev : 'home'));
     try {
       localStorage.setItem('visasra_customer_session_v1', JSON.stringify(normalizedUser));
       if (token) localStorage.setItem('visasra_token', token);
@@ -720,6 +723,7 @@ export default function CustomerApp() {
       walletBalance: 0,
     });
     setOrders([]);
+    setCustomOrders([]);
     cartRevisionRef.current++;
     cartRef.current = [];
     setCart([]);
@@ -735,6 +739,10 @@ export default function CustomerApp() {
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>('all');
   const [popularProducts, setPopularProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customOrders, setCustomOrders] = useState<CustomOrder[]>([]);
+  const [customOrdersLoading, setCustomOrdersLoading] = useState<boolean>(false);
+  const [customSubView, setCustomSubView] = useState<'form' | 'requests'>('form');
+  const [customOrderFocusId, setCustomOrderFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
@@ -954,6 +962,7 @@ export default function CustomerApp() {
         categories: '/categories',
         webpick: '/store-link',
         bookslot: '/uploads',
+        customisation: '/customisation',
         orders: '/orders',
         cart: '/cart',
         wallet: '/wallet',
@@ -974,9 +983,18 @@ export default function CustomerApp() {
   const isWebpickSpecial = (slug?: string | null, title?: string | null) =>
     /web[\s_-]?pick|store[\s_-]?link/i.test(`${slug || ''} ${title || ''}`);
 
+  const isCustomizationSpecial = (slug?: string | null, title?: string | null) =>
+    /customi[sz]ation|custom.?order|go.?to.?shop/i.test(`${slug || ''} ${title || ''}`);
+
   const handleSelectSpecialCategory = (sc: SpecialCategory, fromHome = false, pushToHistory = true) => {
     if (isWebpickSpecial(sc.slug, sc.title)) {
       navigateToTab('webpick', pushToHistory);
+      return;
+    }
+    if (isCustomizationSpecial(sc.slug, sc.title)) {
+      setCustomSubView('form');
+      setCustomOrderFocusId(null);
+      navigateToTab('customisation', pushToHistory);
       return;
     }
     scrollContentToTop();
@@ -2012,11 +2030,15 @@ export default function CustomerApp() {
       if (matchedSp) {
         if (isWebpickSpecial(matchedSp.slug, matchedSp.title)) {
           setActiveTab('webpick');
+        } else if (isCustomizationSpecial(matchedSp.slug, matchedSp.title)) {
+          setActiveTab('customisation');
         } else {
           setSelectedSpecialForView(matchedSp);
           setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
           setActiveTab('categories');
         }
+      } else if (isCustomizationSpecial(spSlug)) {
+        setActiveTab('customisation');
       }
     }
 
@@ -2272,10 +2294,34 @@ export default function CustomerApp() {
   };
 
   // Load Data from PostgreSQL with smart caching
+  const fetchCustomOrders = async (targetUser?: User | null) => {
+    const activeUser = targetUser !== undefined ? targetUser : (isLoggedIn ? user : null);
+    if (!activeUser || (!activeUser.email && !activeUser.id)) {
+      setCustomOrders([]);
+      return;
+    }
+    setCustomOrdersLoading(true);
+    try {
+      const q = activeUser.email
+        ? `?email=${encodeURIComponent(activeUser.email)}`
+        : `?userId=${encodeURIComponent(activeUser.id)}`;
+      const res = await fetch(`/api/custom-orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
+      const data = await res.json();
+      if (Array.isArray(data.customOrders)) {
+        setCustomOrders(data.customOrders);
+      }
+    } catch (err) {
+      console.error('Failed to load custom requests:', err);
+    } finally {
+      setCustomOrdersLoading(false);
+    }
+  };
+
   const loadData = async (targetUser?: User | null, force: boolean = false) => {
     try {
       const activeUser = targetUser !== undefined ? targetUser : (isLoggedIn ? user : null);
       if (activeUser && (activeUser.email || activeUser.id)) {
+        fetchCustomOrders(activeUser);
         const now = Date.now();
         // Skip re-fetching if recently loaded within 30 seconds unless explicitly forced
         if (!force && now - lastOrdersFetchRef.current < 30000 && orders.length > 0) {
@@ -2292,6 +2338,7 @@ export default function CustomerApp() {
         }
       } else {
         setOrders([]);
+        setCustomOrders([]);
       }
     } catch (err) {
       console.error('Failed to load customer orders:', err);
@@ -3350,6 +3397,10 @@ export default function CustomerApp() {
                   handleSelectSpecialCategory(matched, true);
                 } else if (isWebpickSpecial(slug)) {
                   navigateToTab('webpick');
+                } else if (isCustomizationSpecial(slug)) {
+                  setCustomSubView('form');
+                  setCustomOrderFocusId(null);
+                  navigateToTab('customisation');
                 } else {
                   setActiveCategoryFilter(slug);
                   navigateToTab('categories');
@@ -4130,10 +4181,43 @@ export default function CustomerApp() {
             </section>
           )}
 
+          {/* ================= SCREEN 3B: CUSTOMISATION & MY GO TO SHOP ================= */}
+          {activeTab === 'customisation' && (
+            <CustomisationTab
+              user={user}
+              isLoggedIn={isLoggedIn}
+              savedAddresses={savedAddresses}
+              customOrders={customOrders}
+              loadingOrders={customOrdersLoading}
+              onRefreshOrders={() => fetchCustomOrders(user)}
+              onWalletUpdated={(newBal) => {
+                setUser((prev) => {
+                  const updated = { ...prev, walletBalance: newBal };
+                  try {
+                    localStorage.setItem('visasra_customer_session_v1', JSON.stringify(updated));
+                  } catch { }
+                  return updated;
+                });
+              }}
+              onShowToast={showToast}
+              onRequireLogin={() => navigateToTab('profile')}
+              onBack={handleGoBack}
+              getAuthHeaders={getAuthHeaders}
+              initialSubView={customSubView}
+              initialOrderId={customOrderFocusId}
+            />
+          )}
+
           {/* ================= SCREEN 4: ORDERS ================= */}
           {activeTab === 'orders' && (
             <OrdersTab
               orders={orders}
+              customOrders={customOrders}
+              onOpenCustomOrder={(coId) => {
+                setCustomSubView('requests');
+                setCustomOrderFocusId(coId);
+                navigateToTab('customisation');
+              }}
               onBack={handleGoBack}
               onJoinLiveShopping={(slotKey) => {
                 setLiveSessionSlot(slotKey);

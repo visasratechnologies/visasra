@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Order } from '@/types/customer';
+import type { CustomOrder, Order } from '@/types/customer';
 import { isOrderShoppingDone } from '@/lib/orderStatus';
 
 interface OrdersTabProps {
   orders: Order[];
+  customOrders?: CustomOrder[];
   onBack: () => void;
   onJoinLiveShopping: (slotKey: string) => void;
   onTrackOrder: (slotKey: string) => void;
+  onOpenCustomOrder?: (customOrderId: string) => void;
   onPayShippingBill?: (order: Order) => void;
   payingShippingOrderId?: string | null;
   onRateShopper?: (order: Order) => void;
@@ -47,9 +49,11 @@ function parseOrderSlotStartMs(o: Order): number | null {
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
   orders,
+  customOrders = [],
   onBack,
   onJoinLiveShopping,
   onTrackOrder,
+  onOpenCustomOrder,
   onPayShippingBill,
   payingShippingOrderId,
   onRateShopper,
@@ -168,6 +172,93 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             </button>
           )}
         </div>
+
+        {/* Customisation & Preferred Shop Requests Banner */}
+        {customOrders.length > 0 && onOpenCustomOrder && (
+          <div
+            style={{
+              background: '#F8FAFC',
+              border: '1.5px solid #CBD5E1',
+              borderRadius: 16,
+              padding: 14,
+              marginBottom: 16,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <strong style={{ fontSize: 13.5, color: '#0A3A6B', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <span>Customisation &amp; Shop Requests ({customOrders.length})</span>
+              </strong>
+              <button
+                type="button"
+                onClick={() => onOpenCustomOrder(customOrders[0].id)}
+                style={{
+                  border: 'none',
+                  background: '#0A3A6B',
+                  color: '#fff',
+                  borderRadius: 8,
+                  padding: '5px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                View Quotations →
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {customOrders.slice(0, 3).map((co) => {
+                const isQuotedUnpaid = co.status === 'quoted' && co.paymentStatus !== 'paid' && Number(co.totalQuotedAmount) > 0;
+                return (
+                  <div
+                    key={co.id}
+                    onClick={() => onOpenCustomOrder(co.id)}
+                    style={{
+                      background: '#fff',
+                      border: `1px solid ${isQuotedUnpaid ? '#F59E0B' : '#E2E8F0'}`,
+                      borderRadius: 12,
+                      padding: '9px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 13, color: '#0B192E' }}>
+                        #{co.orderNumber} · {co.items?.[0]?.productName || 'Custom Request'}
+                        {co.items.length > 1 ? ` +${co.items.length - 1}` : ''}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                        Custom Sourcing · Status: {co.status.replace(/_/g, ' ')}
+                      </div>
+                    </div>
+                    <span
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        background: isQuotedUnpaid ? '#0A3A6B' : '#EFF6FF',
+                        color: isQuotedUnpaid ? '#fff' : '#0A3A6B',
+                      }}
+                    >
+                      {isQuotedUnpaid
+                        ? `Pay 100% (₹${Number(co.totalQuotedAmount).toLocaleString('en-IN')})`
+                        : co.paymentStatus === 'paid'
+                          ? 'Paid 100%'
+                          : 'View'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 3 Segmented Filter Tabs (Orders | Live Orders | Completed) */}
         <div className="orders-filter-bar">

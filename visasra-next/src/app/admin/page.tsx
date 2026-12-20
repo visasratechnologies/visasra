@@ -5,6 +5,8 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import type { MapMarker } from '@/components/LeafletMap';
 import UpiQrCode from '@/components/UpiQrCode';
+import { AdminCustomOrdersTab } from '@/components/admin/CustomOrdersTab';
+import type { CustomOrder } from '@/types/customer';
 import '@/styles/admin.css';
 
 const LeafletMap = dynamic(() => import('@/components/LeafletMap'), {
@@ -192,11 +194,12 @@ export default function AdminCockpit() {
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [adminLoading, setAdminLoading] = useState(false);
 
-  // Core Navigation: Exactly 2 Operational Hubs
-  const [activeTab, setActiveTab] = useState<'orders' | 'shoppers'>('orders');
+  // Core Navigation: Orders, Custom Orders, and Ground Shoppers
+  const [activeTab, setActiveTab] = useState<'orders' | 'shoppers' | 'custom_orders'>('orders');
 
   // Core Data
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customOrders, setCustomOrders] = useState<CustomOrder[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -407,10 +410,16 @@ export default function AdminCockpit() {
 
     if (!isSilent) setLoading(true);
     try {
-      const res = await fetch('/api/admin/data', {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const [res, customRes] = await Promise.all([
+        fetch('/api/admin/data', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch('/api/admin/custom-orders', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
       if (res.ok) {
         const data = await res.json();
         const nextOrders: Order[] = data.orders || [];
@@ -419,6 +428,10 @@ export default function AdminCockpit() {
         setSelectedOrder((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) || prev : null));
       } else if (res.status === 401) {
         handleLogout();
+      }
+      if (customRes.ok) {
+        const cData = await customRes.json();
+        setCustomOrders(Array.isArray(cData.customOrders) ? cData.customOrders : []);
       }
     } catch {
       if (!isSilent) showToast('Network error loading admin data');
@@ -1186,7 +1199,28 @@ export default function AdminCockpit() {
             )}
           </button>
 
-          {/* HUB 2: GROUND SHOPPERS & PAYOUTS */}
+          {/* HUB 2: CUSTOMISATION & GO TO SHOP */}
+          <button
+            className={`nv ${activeTab === 'custom_orders' ? 'on' : ''}`}
+            onClick={() => {
+              setActiveTab('custom_orders');
+              setSearchQuery('');
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z" />
+              <path d="M5 19l2-2" />
+              <path d="M19 19l-2-2" />
+            </svg>
+            <span>Custom &amp; Go-To-Shop</span>
+            {customOrders.filter((c) => c.status === 'quote_requested' || c.status === 'changes_requested').length > 0 && (
+              <b style={{ background: '#1B5AA6', color: '#fff', borderRadius: 999, padding: '2px 7px', fontSize: 11, marginLeft: 'auto' }}>
+                {customOrders.filter((c) => c.status === 'quote_requested' || c.status === 'changes_requested').length}
+              </b>
+            )}
+          </button>
+
+          {/* HUB 3: GROUND SHOPPERS & PAYOUTS */}
           <button
             className={`nv ${activeTab === 'shoppers' ? 'on' : ''}`}
             onClick={() => {
@@ -1240,10 +1274,19 @@ export default function AdminCockpit() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#1B5AA6', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Visasra Operations Hub &bull; {activeTab === 'orders' ? 'Fulfillment Pipeline' : 'Ground Shoppers Fleet'}
+              Visasra Operations Hub &bull;{' '}
+              {activeTab === 'orders'
+                ? 'Fulfillment Pipeline'
+                : activeTab === 'custom_orders'
+                  ? 'Customisation & Go To Shop'
+                  : 'Ground Shoppers Fleet'}
             </div>
             <h1 style={{ fontFamily: 'var(--font-bodoni, Georgia, serif)', fontSize: 26, margin: '2px 0 0', color: '#092B55' }}>
-              {activeTab === 'orders' ? 'Live Orders & International Fulfillment' : 'Ground Shoppers, KYC & Payouts'}
+              {activeTab === 'orders'
+                ? 'Live Orders & International Fulfillment'
+                : activeTab === 'custom_orders'
+                  ? 'Custom Requests, PDF Quotations & Fulfillment'
+                  : 'Ground Shoppers, KYC & Payouts'}
             </h1>
           </div>
 
@@ -1253,7 +1296,13 @@ export default function AdminCockpit() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={activeTab === 'orders' ? 'Search by Order #, customer, city...' : 'Search by shopper name, phone, UPI...'}
+              placeholder={
+                activeTab === 'orders'
+                  ? 'Search by Order #, customer, city...'
+                  : activeTab === 'custom_orders'
+                    ? 'Search #CO..., product, store, city...'
+                    : 'Search by shopper name, phone, UPI...'
+              }
               style={{
                 width: 280,
                 padding: '9px 14px',
@@ -1583,7 +1632,20 @@ export default function AdminCockpit() {
         )}
 
         {/* ========================================================= */}
-        {/* TAB 2: GROUND SHOPPERS & PAYOUTS                           */}
+        {/* TAB 2: CUSTOMISATION & GO-TO-SHOP QUOTATIONS              */}
+        {/* ========================================================= */}
+        {activeTab === 'custom_orders' && (
+          <AdminCustomOrdersTab
+            customOrders={customOrders}
+            searchQuery={searchQuery}
+            onRefresh={() => fetchAdminData(true)}
+            onShowToast={showToast}
+            onZoomImage={(url) => setZoomImg(url)}
+          />
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 3: GROUND SHOPPERS & PAYOUTS                           */}
         {/* ========================================================= */}
         {activeTab === 'shoppers' && (
           <>
@@ -3585,6 +3647,24 @@ export default function AdminCockpit() {
           </svg>
           <span>Orders</span>
           {unassignedCount > 0 && <span className="bnav-badge">{unassignedCount}</span>}
+        </button>
+
+        <button
+          className={`admin-bnav-btn ${activeTab === 'custom_orders' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('custom_orders');
+            setSearchQuery('');
+          }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z" />
+          </svg>
+          <span>Custom</span>
+          {customOrders.filter((c) => c.status === 'quote_requested' || c.status === 'changes_requested').length > 0 && (
+            <span className="bnav-badge">
+              {customOrders.filter((c) => c.status === 'quote_requested' || c.status === 'changes_requested').length}
+            </span>
+          )}
         </button>
 
         <button

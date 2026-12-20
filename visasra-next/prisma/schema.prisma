@@ -34,6 +34,7 @@ model User {
   reviews                 WorkerReview[]
   cart                    Cart?
   sessions                UserSession[]
+  customOrders            CustomOrder[]
 
   @@index([phone])
   @@index([referredByUserId])
@@ -432,4 +433,80 @@ model SiteBanner {
   updatedAt    DateTime @updatedAt
 
   @@index([isActive, sortOrder])
+}
+
+model CustomOrder {
+  id                    String            @id @default(uuid())
+  orderNumber           String            @unique // e.g. CO1025
+  userId                String
+  user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode                  String            @default("customization") // 'customization' | 'go_to_shop'
+  status                String            @default("quote_requested") // 'quote_requested' | 'quoted' | 'changes_requested' | 'declined' | 'confirmed' | 'in_production' | 'packed' | 'shipped' | 'delivered' | 'cancelled'
+  requiredDeliveryDate  String?
+  eventDate             String?
+  deliveryAddress       Json?
+  cityArea              String?
+  preferredDeliveryTime String?
+  contactNumber         String?
+  customerNotes         String?
+  quotationPdfUrl       String?
+  quotationPdfName      String?
+  productCost           Decimal           @default(0.00) @db.Decimal(12, 2)
+  customisationCharges  Decimal           @default(0.00) @db.Decimal(12, 2)
+  packagingCharges      Decimal           @default(0.00) @db.Decimal(12, 2)
+  deliveryCharges       Decimal           @default(0.00) @db.Decimal(12, 2)
+  serviceFee            Decimal           @default(0.00) @db.Decimal(12, 2)
+  totalQuotedAmount     Decimal           @default(0.00) @db.Decimal(12, 2)
+  estimatedDeliveryDate String?
+  adminQuoteNote        String?
+  customerRevisionNote  String?
+  quotedAt              DateTime?
+  paymentStatus         String            @default("unpaid") // 'unpaid' | 'paid'
+  paidAmount            Decimal           @default(0.00) @db.Decimal(12, 2)
+  paidAt                DateTime?
+  finishedPhotos        Json?
+  parcelWeightKg        Float?
+  parcelDimensions      String?
+  carrier               String?
+  trackingNumber        String?
+  trackingUrl           String?
+  packedAt              DateTime?
+  shippedAt             DateTime?
+  deliveredAt           DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  items                 CustomOrderItem[]
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+}
+
+model CustomOrderItem {
+  id                  String      @id @default(uuid())
+  customOrderId       String
+  customOrder         CustomOrder @relation(fields: [customOrderId], references: [id], onDelete: Cascade)
+  sortOrder           Int         @default(0)
+  productName         String
+  referenceImage      String
+  productDescription  String
+  productCategory     String
+  brand               String?
+  quantity            Int         @default(1)
+  budgetType          String      @default("per_piece") // 'per_piece' | 'total'
+  approxBudget        Decimal     @default(0.00) @db.Decimal(12, 2)
+  vendorMode          String      @default("specific") // 'specific' | 'same_as_first' | 'find_for_me'
+  vendorName          String?
+  shopLocation        String?
+  vendorPhone         String?
+  productLink         String?
+  productScreenshot   String?
+  customisationTypes  Json?
+  specialInstructions String?
+  designFiles         Json?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@index([customOrderId])
 }

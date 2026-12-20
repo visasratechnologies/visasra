@@ -320,4 +320,75 @@ export interface ReferralSummary {
   ordersCount: number;
 }
 
-export type CustomerTab = 'home' | 'categories' | 'webpick' | 'bookslot' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping';
+export interface CustomOrderItem {
+  id: string;
+  customOrderId: string;
+  sortOrder: number;
+  productName: string;
+  referenceImage: string;
+  productDescription: string;
+  productCategory: string;
+  brand?: string | null;
+  quantity: number;
+  budgetType: 'per_piece' | 'total' | string;
+  approxBudget: number;
+  vendorMode: 'specific' | 'same_as_first' | 'find_for_me' | string;
+  vendorName?: string | null;
+  shopLocation?: string | null;
+  vendorPhone?: string | null;
+  productLink?: string | null;
+  productScreenshot?: string | null;
+  customisationTypes?: string[] | null;
+  specialInstructions?: string | null;
+  designFiles?: Array<{ url: string; name?: string }> | string[] | null;
+}
+
+export interface CustomOrder {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  mode: 'customization' | 'go_to_shop' | string;
+  status: string;
+  requiredDeliveryDate?: string | null;
+  eventDate?: string | null;
+  deliveryAddress?: Partial<Address> | null;
+  cityArea?: string | null;
+  preferredDeliveryTime?: string | null;
+  contactNumber?: string | null;
+  customerNotes?: string | null;
+  quotationPdfUrl?: string | null;
+  quotationPdfName?: string | null;
+  productCost: number;
+  customisationCharges: number;
+  packagingCharges: number;
+  deliveryCharges: number;
+  serviceFee: number;
+  totalQuotedAmount: number;
+  estimatedDeliveryDate?: string | null;
+  adminQuoteNote?: string | null;
+  customerRevisionNote?: string | null;
+  quotedAt?: string | null;
+  paymentStatus: 'unpaid' | 'paid' | string;
+  paidAmount: number;
+  paidAt?: string | null;
+  finishedPhotos?: string[] | null;
+  parcelWeightKg?: number | null;
+  parcelDimensions?: string | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  packedAt?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string | null;
+  };
+  items: CustomOrderItem[];
+}
+
+export type CustomerTab = 'home' | 'categories' | 'webpick' | 'bookslot' | 'customisation' | 'orders' | 'cart' | 'profile' | 'wallet' | 'addresses' | 'referrals' | 'live-shopping';
