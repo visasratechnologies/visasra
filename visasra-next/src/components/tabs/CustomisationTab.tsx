@@ -824,37 +824,31 @@ export function CustomisationTab({
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            className="back-row"
-            style={{ margin: 0 }}
-            onClick={() => {
-              if (subView === 'requests' && selectedOrder) {
-                setSelectedOrderId(null);
-              } else if (subView === 'requests') {
-                setSubView('form');
-              } else {
-                onBack();
-              }
-            }}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-            <span>
-              {subView === 'requests' && selectedOrder
-                ? 'All requests'
-                : subView === 'requests'
-                  ? 'Custom sourcing'
-                  : 'Home'}
-            </span>
-          </button>
-          <span style={{ fontSize: 12.5, color: 'var(--text-faint)' }}>/</span>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-dim)' }}>
-            {subView === 'requests' ? 'My requests' : 'Custom sourcing'}
+        <button
+          type="button"
+          className="back-row"
+          style={{ margin: 0 }}
+          onClick={() => {
+            if (subView === 'requests' && selectedOrder) {
+              setSelectedOrderId(null);
+            } else if (subView === 'requests') {
+              setSubView('form');
+            } else {
+              onBack();
+            }
+          }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          <span>
+            {subView === 'requests' && selectedOrder
+              ? 'All requests'
+              : subView === 'requests'
+                ? 'Back'
+                : 'Back'}
           </span>
-        </div>
+        </button>
 
         <button
           type="button"
@@ -903,7 +897,7 @@ export function CustomisationTab({
           fontSize: 'clamp(28px, 4vw, 38px)',
           fontWeight: 800,
           color: 'var(--text)',
-          margin: '8px 0 4px',
+          margin: '8px 0 16px',
           letterSpacing: '-0.02em',
         }}
       >
@@ -913,13 +907,6 @@ export function CustomisationTab({
             ? 'My custom requests'
             : 'Request a custom product'}
       </h1>
-      <p style={{ fontSize: 14, color: 'var(--text-dim)', margin: '0 0 16px' }}>
-        {subView === 'form'
-          ? 'Add each item and choose its shop. One PDF quote covers all of them. You pay 100% only after you approve.'
-          : subView === 'requests' && selectedOrder
-            ? 'Review your official PDF quotation, itemized breakdown, and pay 100% from your wallet to begin.'
-            : 'Track your submitted custom requests, open vendor PDF quotations, and confirm orders.'}
-      </p>
 
       {/* ==================== VIEW 1: TWO-COLUMN REQUEST BUILDER ==================== */}
       {subView === 'form' && (
