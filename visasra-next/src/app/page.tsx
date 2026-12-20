@@ -947,6 +947,7 @@ export default function CustomerApp() {
 
   const navigateToTab = (tab: typeof activeTab, pushToHistory = true) => {
     scrollContentToTop();
+    setOrderPlacedSuccess(null);
     setActiveTab(tab);
     if (tab === 'cart') {
       setBookingStep(1);

@@ -10538,7 +10538,7 @@ html.logged-out body {
   color: #0B192E;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 520px) {
   .visasra-money-pay-box {
     padding: 14px 14px;
     margin-bottom: 16px;
@@ -10555,21 +10555,26 @@ html.logged-out body {
   }
 
   .wizard-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
     gap: 10px;
     margin-top: 18px;
     padding-top: 14px;
   }
 
   .btn-concierge-secondary {
-    min-width: 76px;
-    padding: 12px 12px;
-    font-size: 13px;
+    width: 100%;
+    min-width: 0;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    white-space: normal;
   }
 
   .btn-concierge-primary {
-    font-size: 13px;
-    padding: 12px 12px;
-    letter-spacing: -0.2px;
+    width: 100%;
+    font-size: 14px;
+    padding: 13px 14px;
+    white-space: normal;
   }
 }
 

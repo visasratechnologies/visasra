@@ -38,22 +38,26 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
 
   return (
     <div
+      className="order-placed-shell"
       style={{
         position: 'fixed',
-        inset: 0,
-        zIndex: 9999,
-        background: '#FFFFFF',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 18,
+        background: 'var(--bg, #F8F9FB)',
         overflowY: 'auto',
         display: 'flex',
         flexDirection: 'column',
         animation: 'fadeIn 0.2s ease-out',
       }}
     >
-      {/* Top Application Bar */}
+      {/* Top Application Bar (Mobile shows brand header; desktop connects cleanly with sidenav) */}
       <header
+        className="op-top-header"
         style={{
           width: '100%',
-          borderBottom: '1px solid #EEF2F6',
+          borderBottom: '1px solid #E2E8F0',
           background: '#FFFFFF',
           position: 'sticky',
           top: 0,
@@ -62,19 +66,23 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
       >
         <div
           style={{
-            maxWidth: 960,
+            maxWidth: 980,
             margin: '0 auto',
-            padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px',
+            padding: 'calc(12px + env(safe-area-inset-top, 0px)) 24px 12px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="op-mobile-brand" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img src="/images/logo/visasra-logo.png" alt="Visasra" style={{ height: 28, width: 'auto' }} />
             <span style={{ fontFamily: 'var(--font-display, serif)', fontWeight: 800, fontSize: 18, color: '#071D3A', letterSpacing: '0.04em' }}>
               VISASRA
             </span>
+          </div>
+
+          <div className="op-desktop-crumb" style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>
+            Cart / <span style={{ color: '#071D3A' }}>Order Confirmed</span>
           </div>
 
           <button
@@ -110,18 +118,33 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
         style={{
           flex: 1,
           width: '100%',
-          maxWidth: 960,
+          maxWidth: 980,
           margin: '0 auto',
-          padding: '28px 20px calc(48px + env(safe-area-inset-bottom, 0px))',
+          padding: '28px 24px calc(48px + env(safe-area-inset-bottom, 0px))',
           boxSizing: 'border-box',
         }}
       >
         <style jsx>{`
+          .order-placed-shell {
+            left: 200px;
+          }
+          .op-mobile-brand {
+            display: none !important;
+          }
+          .op-desktop-crumb {
+            display: block;
+          }
+          .op-bag-hero {
+            width: 245px;
+            height: 245px;
+            object-fit: contain;
+            filter: drop-shadow(0 16px 26px rgba(10, 58, 107, 0.14));
+          }
           .order-placed-layout {
             display: grid;
             grid-template-columns: 1fr 1.15fr;
             gap: 40px;
-            align-items: start;
+            align-items: center;
           }
           .op-left {
             display: flex;
@@ -167,7 +190,22 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
           .op-btn-track:hover {
             background: #093E7A;
           }
-          @media (max-width: 768px) {
+          @media (max-width: 719px) {
+            .order-placed-shell {
+              left: 0 !important;
+              z-index: 9999 !important;
+              background: #FFFFFF !important;
+            }
+            .op-mobile-brand {
+              display: flex !important;
+            }
+            .op-desktop-crumb {
+              display: none !important;
+            }
+            .op-bag-hero {
+              width: 210px !important;
+              height: 210px !important;
+            }
             .order-placed-page-body {
               padding: 18px 16px calc(36px + env(safe-area-inset-bottom, 0px)) !important;
             }
@@ -198,12 +236,7 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
             <img
               src="/images/decor/visasra-bag.png"
               alt="Visasra Shopping Bag"
-              style={{
-                width: 150,
-                height: 150,
-                objectFit: 'contain',
-                filter: 'drop-shadow(0 12px 20px rgba(0,0,0,0.12))',
-              }}
+              className="op-bag-hero"
             />
 
             {/* Blue Circular Checkmark */}

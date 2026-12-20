@@ -2455,17 +2455,81 @@ export function CustomisationTab({
                     Open / Download PDF ↗
                   </a>
                 </div>
-                <iframe
-                  src={co.quotationPdfUrl}
-                  title={`Quotation ${co.orderNumber}`}
-                  style={{
-                    width: '100%',
-                    height: 360,
-                    border: '1px solid var(--border)',
-                    borderRadius: 12,
-                    background: 'var(--surface-2)',
-                  }}
-                />
+                <div className="custom-pdf-desktop">
+                  <iframe
+                    src={co.quotationPdfUrl}
+                    title={`Quotation ${co.orderNumber}`}
+                    style={{
+                      width: '100%',
+                      height: 460,
+                      border: '1px solid var(--border)',
+                      borderRadius: 12,
+                      background: 'var(--surface-2)',
+                      display: 'block',
+                    }}
+                  />
+                </div>
+                <div className="custom-pdf-mobile">
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                      Tap below to open the full-page PDF quotation cleanly on your phone screen.
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <a
+                        href={co.quotationPdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          textAlign: 'center',
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          background: 'var(--gold)',
+                          color: '#fff',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        View Full PDF ↗
+                      </a>
+                      <a
+                        href={co.quotationPdfUrl}
+                        download={co.quotationPdfName || `Quotation-${co.orderNumber}.pdf`}
+                        style={{
+                          textAlign: 'center',
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          background: '#fff',
+                          border: '1px solid var(--border)',
+                          color: 'var(--gold)',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        Download PDF
+                      </a>
+                    </div>
+                  </div>
+                </div>
+                <style>{`
+                  .custom-pdf-desktop { display: block; }
+                  .custom-pdf-mobile { display: none; }
+                  @media (max-width: 719px) {
+                    .custom-pdf-desktop { display: none; }
+                    .custom-pdf-mobile { display: block; }
+                  }
+                `}</style>
               </div>
             )}
 
