@@ -17,6 +17,7 @@ import { AddressesTab } from '@/components/tabs/AddressesTab';
 import { ReferralsTab } from '@/components/tabs/ReferralsTab';
 import { StoreLinkTab } from '@/components/tabs/StoreLinkTab';
 import { CustomisationTab } from '@/components/tabs/CustomisationTab';
+import { LoadingSpinner } from '@/components/ui/LoadingImage';
 import type { CustomOrder, ReferralSummary } from '@/types/customer';
 import { LiveShoppingTab } from '@/components/tabs/LiveShoppingTab';
 import { isOrderLiveEligible, isOrderShoppingDone } from '@/lib/orderStatus';
@@ -1339,11 +1340,15 @@ export default function CustomerApp() {
             }}
           />
           <div className="iud-content">
-            <svg className="iud-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
+            {uploadingImage ? (
+              <LoadingSpinner size={24} color="#0A3A6B" />
+            ) : (
+              <svg className="iud-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            )}
             <div className="iud-title">
               {uploadingImage ? 'Uploading photo...' : 'Click to Upload Photo or Drag & Drop'}
             </div>
@@ -1417,11 +1422,15 @@ export default function CustomerApp() {
               }}
             />
             <div className="mpas-content">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 22, height: 22, color: '#2563EB' }}>
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              {uploadingImage ? (
+                <LoadingSpinner size={22} color="#2563EB" />
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 22, height: 22, color: '#2563EB' }}>
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              )}
               <div style={{ fontSize: 12, fontWeight: 800, marginTop: 4, color: '#0F172A' }}>
-                {uploadingImage ? 'Uploading...' : `+ Add Photo (${images.length}/4)`}
+                {uploadingImage ? 'Uploading photo...' : `+ Add Photo (${images.length}/4)`}
               </div>
               <div style={{ fontSize: 10, color: '#94A3B8' }}>Select image or take photo</div>
             </div>
@@ -1551,22 +1560,22 @@ export default function CustomerApp() {
         items: existing.items || [],
         stages: existing.stageHistory && existing.stageHistory.length > 0
           ? existing.stageHistory.map((s) => ({
-              key: s.stageKey,
-              title: s.title || s.stageKey,
-              status: s.status,
-              expected: s.expected,
-              note: s.note,
-              updatedAt: s.updatedAt,
-            }))
+            key: s.stageKey,
+            title: s.title || s.stageKey,
+            status: s.status,
+            expected: s.expected,
+            note: s.note,
+            updatedAt: s.updatedAt,
+          }))
           : defaultStages,
         shopper: existing.liveSession?.worker
           ? {
-              name: existing.liveSession.worker.name,
-              rating: existing.liveSession.worker.rating ?? 0,
-              ordersDone: existing.liveSession.worker.ordersDone ?? 0,
-              phone: existing.liveSession.worker.phone,
-              photo: existing.liveSession.worker.photo,
-            }
+            name: existing.liveSession.worker.name,
+            rating: existing.liveSession.worker.rating ?? 0,
+            ordersDone: existing.liveSession.worker.ordersDone ?? 0,
+            phone: existing.liveSession.worker.phone,
+            photo: existing.liveSession.worker.photo,
+          }
           : null,
         store: {
           name: existing.liveSession?.storeName || null,
@@ -1576,11 +1585,11 @@ export default function CustomerApp() {
         },
         workerLocation: existing.liveSession?.workerLat && existing.liveSession?.workerLng
           ? {
-              lat: existing.liveSession.workerLat,
-              lng: existing.liveSession.workerLng,
-              stage: existing.liveSession.stage,
-              etaMin: existing.liveSession.workerEtaMin ?? 12,
-            }
+            lat: existing.liveSession.workerLat,
+            lng: existing.liveSession.workerLng,
+            stage: existing.liveSession.stage,
+            etaMin: existing.liveSession.workerEtaMin ?? 12,
+          }
           : null,
       });
     }
@@ -1640,7 +1649,7 @@ export default function CustomerApp() {
       es.onerror = () => {
         // SSE disconnected; close to stop 3s reconnect loop and prevent socket exhaustion on serverless
         if (es) {
-          try { es.close(); } catch {}
+          try { es.close(); } catch { }
           es = null;
         }
         if (!fallbackInterval) {
@@ -1663,7 +1672,7 @@ export default function CustomerApp() {
 
     return () => {
       if (es) {
-        try { es.close(); } catch {}
+        try { es.close(); } catch { }
         es = null;
       }
       if (fallbackInterval) clearInterval(fallbackInterval);
@@ -2795,7 +2804,7 @@ export default function CustomerApp() {
   // Preload Razorpay checkout.js silently when entering payment-eligible views
   useEffect(() => {
     if ((activeTab === 'cart' && bookingStep === 3) || activeTab === 'customisation') {
-      loadRazorpayScript().catch(() => {});
+      loadRazorpayScript().catch(() => { });
     }
   }, [activeTab, bookingStep]);
 
@@ -2831,15 +2840,15 @@ export default function CustomerApp() {
     const shortfall = Math.max(0, requiredDeposit - (user.walletBalance || 0));
 
     // Finalizes the order and deducts the slot fee after wallet has sufficient funds
-  const finalizeOrder = async (
-    confirmedBalance?: number,
-    razorpayTopup?: {
-      amount: number;
-      razorpayPaymentId: string;
-      razorpayOrderId?: string;
-      razorpaySignature?: string;
-    }
-  ) => {
+    const finalizeOrder = async (
+      confirmedBalance?: number,
+      razorpayTopup?: {
+        amount: number;
+        razorpayPaymentId: string;
+        razorpayOrderId?: string;
+        razorpaySignature?: string;
+      }
+    ) => {
       try {
         const slotKey = `${selectedDate}|${selectedSlotWindow}`;
         const res = await fetch('/api/orders', {
@@ -3022,7 +3031,7 @@ export default function CustomerApp() {
           setUser(prev => ({ ...prev, walletBalance: nextBal }));
           try {
             localStorage.setItem('visasra_customer_session_v1', JSON.stringify({ ...user, walletBalance: nextBal }));
-          } catch {}
+          } catch { }
           setOrders(prev =>
             prev.map(o =>
               o && o.id === targetOrder.id

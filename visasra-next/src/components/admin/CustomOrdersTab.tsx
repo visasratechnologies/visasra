@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { CustomOrder } from '@/types/customer';
+import { LoadingImage, LoadingSpinner } from '@/components/ui/LoadingImage';
 
 interface AdminCustomOrdersTabProps {
   customOrders: CustomOrder[];
@@ -495,9 +496,10 @@ export function AdminCustomOrdersTab({
                       alignItems: 'flex-start',
                     }}
                   >
-                    <img
+                    <LoadingImage
                       src={it.referenceImage}
                       alt={it.productName}
+                      loadingText="Loading..."
                       onClick={() => onZoomImage(it.referenceImage)}
                       style={{ width: 72, height: 72, borderRadius: 10, objectFit: 'cover', cursor: 'zoom-in', border: '1px solid #E2E8F0' }}
                     />
@@ -610,7 +612,16 @@ export function AdminCustomOrdersTab({
                       style={{ display: 'none' }}
                       onChange={(e) => handleUploadQuotationPdf(e.target.files?.[0])}
                     />
-                    {uploadingPdf ? 'Uploading PDF...' : pdfUrl ? 'Replace Quotation PDF' : 'Upload Quotation PDF (.pdf)'}
+                    {uploadingPdf ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <LoadingSpinner size={14} color="#FFFFFF" />
+                        <span>Uploading PDF...</span>
+                      </span>
+                    ) : pdfUrl ? (
+                      'Replace Quotation PDF'
+                    ) : (
+                      'Upload Quotation PDF (.pdf)'
+                    )}
                   </label>
                   {pdfUrl && (
                     <a
@@ -822,9 +833,10 @@ export function AdminCustomOrdersTab({
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       {finishedPhotos.map((url, idx) => (
                         <div key={`${url}-${idx}`} style={{ position: 'relative' }}>
-                          <img
+                          <LoadingImage
                             src={url}
                             alt={`Finished ${idx + 1}`}
+                            loadingText="Loading..."
                             onClick={() => onZoomImage(url)}
                             style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'zoom-in', border: '1px solid #93C5FD' }}
                           />
@@ -868,7 +880,14 @@ export function AdminCustomOrdersTab({
                           style={{ display: 'none' }}
                           onChange={(e) => handleUploadFinishedPhoto(e.target.files?.[0])}
                         />
-                        {uploadingPhoto ? 'Uploading...' : '+ Add Finished Photo'}
+                        {uploadingPhoto ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <LoadingSpinner size={14} color="#1D4ED8" />
+                            <span>Uploading photo...</span>
+                          </span>
+                        ) : (
+                          '+ Add Finished Photo'
+                        )}
                       </label>
                     </div>
                   </div>

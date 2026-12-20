@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { Address, CustomOrder, User } from '@/types/customer';
 import { loadRazorpayScript, openRazorpayPayment } from '@/lib/razorpay';
 import { compressImageClient } from '@/lib/imageCompression';
+import { LoadingImage, LoadingSpinner } from '@/components/ui/LoadingImage';
 
 interface CustomisationTabProps {
   user: User;
@@ -1327,31 +1328,46 @@ export function CustomisationTab({
                           >
                             {(localPreviews[`${prod.localId}-referenceImage`] || prod.referenceImage) ? (
                               <>
-                                <img
-                                  src={localPreviews[`${prod.localId}-referenceImage`] || prod.referenceImage}
-                                  alt="Reference"
-                                  onError={(e) => {
-                                    const fallback = localPreviews[`${prod.localId}-referenceImage`];
-                                    if (fallback && e.currentTarget.src !== fallback) {
-                                      e.currentTarget.src = fallback;
-                                    }
-                                  }}
-                                  style={{
-                                    width: '100%',
-                                    height: 165,
-                                    display: 'block',
-                                    borderRadius: 10,
-                                    objectFit: 'contain',
-                                    background: '#fff',
-                                    border: '1px solid var(--border)',
-                                    marginBottom: 8,
-                                  }}
-                                />
-                                {uploadingFieldKey === `${idx}-referenceImage` && (
-                                  <div style={{ fontSize: 11.5, color: 'var(--gold)', fontWeight: 700, marginBottom: 4 }}>
-                                    Uploading compressed photo...
-                                  </div>
-                                )}
+                                <div style={{ position: 'relative', width: '100%', height: 165, marginBottom: 8 }}>
+                                  <LoadingImage
+                                    src={localPreviews[`${prod.localId}-referenceImage`] || prod.referenceImage}
+                                    fallbackSrc={localPreviews[`${prod.localId}-referenceImage`]}
+                                    alt="Reference"
+                                    loadingText="Loading photo..."
+                                    style={{
+                                      width: '100%',
+                                      height: 165,
+                                      display: 'block',
+                                      borderRadius: 10,
+                                      objectFit: 'contain',
+                                      background: '#fff',
+                                      border: '1px solid var(--border)',
+                                    }}
+                                  />
+                                  {uploadingFieldKey === `${idx}-referenceImage` && (
+                                    <div
+                                      style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        background: 'rgba(255, 255, 255, 0.78)',
+                                        backdropFilter: 'blur(2px)',
+                                        borderRadius: 10,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 6,
+                                        color: 'var(--gold)',
+                                        fontWeight: 800,
+                                        fontSize: 12.5,
+                                        zIndex: 5,
+                                      }}
+                                    >
+                                      <LoadingSpinner size={24} color="#0A3A6B" />
+                                      <span>Uploading photo...</span>
+                                    </div>
+                                  )}
+                                </div>
                                 <div style={{ display: 'flex', gap: 12 }}>
                                   <label
                                     style={{
@@ -1412,12 +1428,19 @@ export function CustomisationTab({
                                   style={{ display: 'none' }}
                                   onChange={(e) => handleImageUpload(idx, 'referenceImage', e.target.files?.[0])}
                                 />
-                                <IconUpload size={22} />
-                                <span style={{ fontWeight: 700, fontSize: 13.5, marginTop: 8 }}>
-                                  {uploadingFieldKey === `${idx}-referenceImage`
-                                    ? 'Uploading photo...'
-                                    : 'Upload a photo or sketch'}
-                                </span>
+                                {uploadingFieldKey === `${idx}-referenceImage` ? (
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, marginTop: 8 }}>
+                                    <LoadingSpinner size={18} color="#0A3A6B" />
+                                    <span>Uploading photo...</span>
+                                  </span>
+                                ) : (
+                                  <>
+                                    <IconUpload size={22} />
+                                    <span style={{ fontWeight: 700, fontSize: 13.5, marginTop: 8 }}>
+                                      Upload a photo or sketch
+                                    </span>
+                                  </>
+                                )}
                                 <span style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 3 }}>
                                   JPG, PNG or WebP, up to 10 MB
                                 </span>
@@ -1668,9 +1691,14 @@ export function CustomisationTab({
                             />
                             <IconUpload size={13} />
                             <span>
-                              {uploadingFieldKey === `${idx}-designFiles`
-                                ? 'Uploading...'
-                                : 'Attach design / logo files (JPG, PNG, PDF)'}
+                              {uploadingFieldKey === `${idx}-designFiles` ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                  <LoadingSpinner size={13} color="#0A3A6B" />
+                                  <span>Uploading file(s)...</span>
+                                </span>
+                              ) : (
+                                'Attach design / logo files (JPG, PNG, PDF)'
+                              )}
                             </span>
                           </label>
 

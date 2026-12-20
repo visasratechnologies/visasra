@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import type { MapMarker } from '@/components/LeafletMap';
 import UpiQrCode from '@/components/UpiQrCode';
 import { AdminCustomOrdersTab } from '@/components/admin/CustomOrdersTab';
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import type { CustomOrder } from '@/types/customer';
 import '@/styles/admin.css';
 
@@ -3340,21 +3341,23 @@ export default function AdminCockpit() {
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {kycModalWorker.aadhaarFront ? (
-                    <img
+                    <LoadingImage
                       src={kycModalWorker.aadhaarFront}
                       alt="Aadhaar Front"
+                      loadingText="Loading..."
                       onClick={() => setZoomImg(kycModalWorker.aadhaarFront || null)}
-                      style={{ width: '48%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                      style={{ width: '48%', height: 78, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid #CBD5E1' }}
                     />
                   ) : (
                     <div style={{ fontSize: 11, color: '#94A3B8' }}>No Front Photo</div>
                   )}
                   {kycModalWorker.aadhaarBack && (
-                    <img
+                    <LoadingImage
                       src={kycModalWorker.aadhaarBack}
                       alt="Aadhaar Back"
+                      loadingText="Loading..."
                       onClick={() => setZoomImg(kycModalWorker.aadhaarBack || null)}
-                      style={{ width: '48%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                      style={{ width: '48%', height: 78, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid #CBD5E1' }}
                     />
                   )}
                 </div>
@@ -3366,11 +3369,12 @@ export default function AdminCockpit() {
                   {kycModalWorker.panNumber || 'Not entered'}
                 </div>
                 {kycModalWorker.panDoc ? (
-                  <img
+                  <LoadingImage
                     src={kycModalWorker.panDoc}
                     alt="PAN Card"
+                    loadingText="Loading..."
                     onClick={() => setZoomImg(kycModalWorker.panDoc || null)}
-                    style={{ width: '100%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                    style={{ width: '100%', height: 78, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid #CBD5E1' }}
                   />
                 ) : (
                   <div style={{ fontSize: 11, color: '#94A3B8' }}>No PAN Photo</div>
@@ -3383,11 +3387,12 @@ export default function AdminCockpit() {
                   {kycModalWorker.drivingLicenseNumber || 'Not entered'}
                 </div>
                 {kycModalWorker.drivingLicenseDoc ? (
-                  <img
+                  <LoadingImage
                     src={kycModalWorker.drivingLicenseDoc}
                     alt="Driving License"
+                    loadingText="Loading..."
                     onClick={() => setZoomImg(kycModalWorker.drivingLicenseDoc || null)}
-                    style={{ width: '100%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                    style={{ width: '100%', height: 78, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid #CBD5E1' }}
                   />
                 ) : (
                   <div style={{ fontSize: 11, color: '#94A3B8' }}>No DL Photo</div>
@@ -3398,11 +3403,12 @@ export default function AdminCockpit() {
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Live Selfie</div>
                 <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>Face Verification</div>
                 {kycModalWorker.selfie ? (
-                  <img
+                  <LoadingImage
                     src={kycModalWorker.selfie}
                     alt="Shopper Selfie"
+                    loadingText="Loading..."
                     onClick={() => setZoomImg(kycModalWorker.selfie || null)}
-                    style={{ width: '100%', height: 70, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid #CBD5E1' }}
+                    style={{ width: '100%', height: 78, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid #CBD5E1' }}
                   />
                 ) : (
                   <div style={{ fontSize: 11, color: '#94A3B8' }}>No Selfie Photo</div>
@@ -3624,10 +3630,12 @@ export default function AdminCockpit() {
           }}
           onClick={() => setZoomImg(null)}
         >
-          <img
+          <LoadingImage
             src={zoomImg}
             alt="Enlarged inspection"
-            style={{ maxWidth: '90vw', maxHeight: '90vh', objectFit: 'contain', borderRadius: 8, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}
+            loadingText="Loading full photo..."
+            containerStyle={{ maxWidth: '90vw', maxHeight: '90vh', width: 'min(720px, 90vw)', height: 'min(540px, 85vh)', background: 'rgba(15, 23, 42, 0.9)', borderRadius: 10 }}
+            style={{ objectFit: 'contain' }}
           />
         </div>
       )}
