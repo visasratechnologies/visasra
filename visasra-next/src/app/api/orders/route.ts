@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserFromRequest, createSession } from '@/lib/session';
 import { getAdminFromRequest } from '@/lib/jwt';
 import { verifyRazorpayPaymentSignature } from '@/lib/razorpayServer';
+import { notifyAdminNewOrder } from '@/lib/orderEmails';
 import {
   getNowInIST,
   getSlotFeeForDuration,
@@ -466,6 +467,42 @@ export async function POST(req: Request) {
         })
         .catch(() => {});
     }
+
+    const formattedAddress = shippingAddress
+      ? [
+          shippingAddress.line1,
+          shippingAddress.line2,
+          shippingAddress.city,
+          shippingAddress.region,
+          shippingAddress.zip,
+          shippingAddress.country,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
+
+    after(() =>
+      notifyAdminNewOrder({
+        orderNumber,
+        customerName: authUser?.name || shippingAddress?.name || 'Customer',
+        customerEmail: authUser?.email,
+        customerPhone: shippingAddress?.phone || authUser?.phone,
+        slotLabel: slotLabel || slotWindow,
+        orderType,
+        totalAmount: merchandiseBudget,
+        slotFee,
+        deliveryAddress: formattedAddress,
+        customerNotes,
+        items: processedItems.map((it) => ({
+          name: it.name,
+          qty: it.qty,
+          estMin: it.estMin,
+          estMax: it.estMax,
+          sourceType: it.sourceType,
+          sourceUrl: it.sourceUrl,
+        })),
+      })
+    );
 
     return NextResponse.json({
       success: true,

@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserFromRequest } from '@/lib/session';
 import { serializeCustomOrder } from '@/lib/customOrderHelpers';
+import { notifyAdminCustomOrder } from '@/lib/orderEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -167,9 +168,31 @@ export async function POST(req: Request) {
       },
     });
 
+    const serialized = serializeCustomOrder(created);
+
+    after(() =>
+      notifyAdminCustomOrder({
+        orderNumber: serialized.orderNumber,
+        eventType: 'quote_requested',
+        customerName: authUser.name,
+        customerEmail: authUser.email,
+        contactNumber: serialized.contactNumber,
+        cityArea: serialized.cityArea,
+        requiredDeliveryDate: serialized.requiredDeliveryDate,
+        preferredDeliveryTime: serialized.preferredDeliveryTime,
+        items: serialized.items.map((it) => ({
+          productName: it.productName,
+          quantity: it.quantity,
+          vendorName: it.vendorName,
+          shopLocation: it.shopLocation,
+          vendorMode: it.vendorMode,
+        })),
+      })
+    );
+
     return NextResponse.json({
       success: true,
-      customOrder: serializeCustomOrder(created),
+      customOrder: serialized,
     });
   } catch (err: unknown) {
     console.error('[POST /api/custom-orders] Error:', err);

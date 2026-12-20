@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUserFromRequest } from '@/lib/session';
 import { serializeCustomOrder } from '@/lib/customOrderHelpers';
 import { verifyRazorpayPaymentSignature } from '@/lib/razorpayServer';
+import { notifyAdminCustomOrder } from '@/lib/orderEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -160,6 +161,27 @@ export async function POST(
         customOrder: serializeCustomOrder(updatedOrder),
       };
     });
+
+    after(() =>
+      notifyAdminCustomOrder({
+        orderNumber: result.customOrder.orderNumber,
+        eventType: 'paid_confirmed',
+        customerName: authUser!.name,
+        customerEmail: authUser!.email,
+        contactNumber: result.customOrder.contactNumber,
+        cityArea: result.customOrder.cityArea,
+        requiredDeliveryDate: result.customOrder.requiredDeliveryDate,
+        preferredDeliveryTime: result.customOrder.preferredDeliveryTime,
+        totalQuotedAmount: result.customOrder.totalQuotedAmount,
+        items: result.customOrder.items.map((it) => ({
+          productName: it.productName,
+          quantity: it.quantity,
+          vendorName: it.vendorName,
+          shopLocation: it.shopLocation,
+          vendorMode: it.vendorMode,
+        })),
+      })
+    );
 
     return NextResponse.json({
       success: true,
