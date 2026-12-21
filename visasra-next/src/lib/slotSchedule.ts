@@ -1,9 +1,10 @@
-export type SlotDuration = 1 | 2 | 3 | 5;
+export type SlotDuration = 1 | 2 | 3 | 5 | 10;
 
 export const STORE_OPEN_HOUR = 11; // 11:00 AM IST
 export const STORE_CLOSE_HOUR = 21; // 9:00 PM IST
 export const TODAY_GRACE_MINUTES = 5;
 export const MAX_ITEMS_FOR_1H_SLOT = 3;
+export const PREMIUM_FULL_DAY_DURATION: SlotDuration = 10;
 
 export const SLOT_DURATIONS: readonly SlotDuration[] = [1, 2, 3, 5] as const;
 export const SLOT_START_HOURS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
@@ -13,6 +14,7 @@ export const SLOT_FEES: Record<SlotDuration, number> = {
   2: 250,
   3: 400,
   5: 600,
+  10: 1100,
 };
 
 export interface ISTClock {
@@ -115,13 +117,16 @@ export function isDurationAllowedForDate(
 export function buildSlotDateStrip(
   cartItemCount?: number,
   now: Date = new Date(),
-  totalCards = 5
+  totalCards = 5,
+  isPremiumOnly = false
 ): Array<{ label: string; date: string; day: string; isToday: boolean }> {
   const ist = getNowInIST(now);
-  // Show Today card whenever at least the shortest valid duration fits before 9 PM IST
-  const todayHasAnySlot = SLOT_DURATIONS.some(
-    (d) => isDurationAllowedForDate(ist.dateIso, d, cartItemCount, now).allowed
-  );
+  // Standard slots show Today if any 1-5h duration fits; Premium Full-Day (11 AM - 9 PM) checks 10h fit
+  const todayHasAnySlot = isPremiumOnly
+    ? isDurationAllowedForDate(ist.dateIso, PREMIUM_FULL_DAY_DURATION, cartItemCount, now).allowed
+    : SLOT_DURATIONS.some(
+        (d) => isDurationAllowedForDate(ist.dateIso, d, cartItemCount, now).allowed
+      );
   const startOffset = todayHasAnySlot ? 0 : 1;
 
   const list: Array<{ label: string; date: string; day: string; isToday: boolean }> = [];
@@ -168,6 +173,7 @@ export function getSlotFeeForDuration(duration: number): number {
   if (duration === 1) return SLOT_FEES[1];
   if (duration === 2) return SLOT_FEES[2];
   if (duration === 5) return SLOT_FEES[5];
+  if (duration === 10) return SLOT_FEES[10];
   return SLOT_FEES[3];
 }
 

@@ -14,6 +14,8 @@ interface CartTabProps {
   checkoutStep?: 1 | 2 | 3;
   onStepChange?: (step: 1 | 2 | 3) => void;
   checkoutBody?: React.ReactNode;
+  isPremiumSlotMode?: boolean;
+  onExitPremiumSlot?: () => void;
 }
 
 export function CartTab({
@@ -25,6 +27,8 @@ export function CartTab({
   checkoutStep = 1,
   onStepChange,
   checkoutBody,
+  isPremiumSlotMode = false,
+  onExitPremiumSlot,
 }: CartTabProps) {
   const activeStep: 1 | 2 | 3 = cart.length === 0 ? 1 : checkoutStep;
   const { minSum: totalMin, maxSum: totalMax } = getOrderBudgetRange(cart);
@@ -216,6 +220,67 @@ export function CartTab({
       )}
 
       <div id="cartBody">
+        {isPremiumSlotMode && (
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #071D3A 0%, #0A3A6B 100%)',
+              color: '#FFFFFF',
+              borderRadius: 16,
+              padding: '14px 18px',
+              marginBottom: 18,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              border: '1px solid rgba(251, 191, 36, 0.45)',
+              boxShadow: '0 6px 18px rgba(7, 29, 58, 0.14)',
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                <span
+                  style={{
+                    background: '#FBBF24',
+                    color: '#071D3A',
+                    fontSize: 10.5,
+                    fontWeight: 900,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    letterSpacing: 0.4,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Premium Slot
+                </span>
+                <strong style={{ fontSize: 14 }}>Full-Day Personal Shopper · ₹1,100</strong>
+              </div>
+              <div style={{ fontSize: 12.5, color: '#CBD5E1' }}>
+                Dedicated shopping from 11:00 AM – 9:00 PM IST (10 hours).
+                {cart.length === 0 ? ' Add your products first, then pick your date to book.' : ''}
+              </div>
+            </div>
+            {onExitPremiumSlot && (
+              <button
+                type="button"
+                onClick={onExitPremiumSlot}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.14)',
+                  border: '1px solid rgba(255, 255, 255, 0.3)',
+                  color: '#FFFFFF',
+                  borderRadius: 999,
+                  padding: '6px 12px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Use Standard Slots
+              </button>
+            )}
+          </div>
+        )}
         {cart.length > 0 && activeStep > 1 && checkoutBody ? (
           <div className="booking-wizard" style={{ maxWidth: 820, margin: '0 auto' }}>
             {checkoutBody}

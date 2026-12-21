@@ -166,7 +166,8 @@ export function SlotReviewSummary({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <span style={{ color: '#071D3A', fontWeight: 600 }}>
-            Slot fee ({slotDuration}h) <span style={{ color: '#64748B', fontWeight: 400 }}>· due now</span>
+            Slot fee ({slotDuration === 10 ? 'Premium Full Day · 11 AM–9 PM' : `${slotDuration}h`}){' '}
+            <span style={{ color: '#64748B', fontWeight: 400 }}>· due now</span>
           </span>
           <b style={{ color: '#071D3A' }}>₹{slotFee.toLocaleString('en-IN')}</b>
         </div>

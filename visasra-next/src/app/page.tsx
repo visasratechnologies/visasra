@@ -30,6 +30,7 @@ import { chime } from '@/lib/chime';
 import { resolveItemImage } from '@/lib/placeholders';
 import { formatItemBudgetLine, formatRupeeRange, getOrderBudgetRange } from '@/lib/priceFormat';
 import {
+  PREMIUM_FULL_DAY_DURATION,
   SLOT_DURATIONS,
   SLOT_START_HOURS,
   SLOT_FEES,
@@ -898,15 +899,28 @@ export default function CustomerApp() {
       );
     }
   };
+  const [isPremiumSlotMode, setIsPremiumSlotMode] = useState<boolean>(false);
   const [slotDuration, setSlotDuration] = useState<SlotDuration>(3);
   const [slotClockMs, setSlotClockMs] = useState<number>(() => Date.now());
   const istNow = getNowInIST(new Date(slotClockMs));
-  const availableDates = buildSlotDateStrip(cart.length, new Date(slotClockMs));
+  const availableDates = buildSlotDateStrip(cart.length, new Date(slotClockMs), 5, isPremiumSlotMode);
   const [selectedDate, setSelectedDate] = useState<string>(() => buildSlotDateStrip(0)[0]?.date || getNowInIST().dateIso);
   const [selectedStartHour, setSelectedStartHour] = useState<number>(11);
   const [selectedSlotWindow, setSelectedSlotWindow] = useState('11:00 AM – 2:00 PM (IST)');
   const [itemRequirement, setItemRequirement] = useState('');
   const [showTripDetailsModal, setShowTripDetailsModal] = useState(false);
+
+  // Restore Premium Full-Day Slot state within current browser tab if customer stepped away to add items
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('visasra_premium_slot_mode') === '1') {
+        setIsPremiumSlotMode(true);
+        setSlotDuration(PREMIUM_FULL_DAY_DURATION);
+        setSelectedStartHour(11);
+        setSelectedSlotWindow('11:00 AM – 9:00 PM (IST)');
+      }
+    } catch { }
+  }, []);
 
   // Operating Hours Window: 11:00 AM to 9:00 PM (IST)
   const formatHour12 = (h: number): string => {
@@ -936,7 +950,7 @@ export default function CustomerApp() {
 
   useEffect(() => {
     const nowDt = new Date(slotClockMs);
-    const strip = buildSlotDateStrip(cart.length, nowDt);
+    const strip = buildSlotDateStrip(cart.length, nowDt, 5, isPremiumSlotMode);
     const minValidDate = strip[0]?.date || getNowInIST(nowDt).dateIso;
 
     let effDate = selectedDate;
@@ -945,13 +959,32 @@ export default function CustomerApp() {
       setSelectedDate(effDate);
     } else if (
       effDate === getNowInIST(nowDt).dateIso &&
-      !SLOT_DURATIONS.some((d) => isDurationAllowedForDate(effDate, d, cart.length, nowDt).allowed)
+      !(isPremiumSlotMode
+        ? isDurationAllowedForDate(effDate, PREMIUM_FULL_DAY_DURATION, cart.length, nowDt).allowed
+        : SLOT_DURATIONS.some((d) => isDurationAllowedForDate(effDate, d, cart.length, nowDt).allowed))
     ) {
       effDate = minValidDate;
       setSelectedDate(effDate);
     }
 
-    let effDuration = slotDuration;
+    if (isPremiumSlotMode) {
+      if (slotDuration !== PREMIUM_FULL_DAY_DURATION) {
+        setSlotDuration(PREMIUM_FULL_DAY_DURATION);
+      }
+      if (selectedStartHour !== 11) {
+        setSelectedStartHour(11);
+      }
+      const premiumWin = calculateSlotWindow(11, PREMIUM_FULL_DAY_DURATION);
+      if (premiumWin !== selectedSlotWindow) {
+        setSelectedSlotWindow(premiumWin);
+      }
+      return;
+    }
+
+    let effDuration = slotDuration === PREMIUM_FULL_DAY_DURATION ? 3 : slotDuration;
+    if (effDuration !== slotDuration) {
+      setSlotDuration(effDuration);
+    }
     if (!isDurationAllowedForDate(effDate, effDuration, cart.length, nowDt).allowed) {
       const fallbackDur =
         ([2, 3, 1, 5] as SlotDuration[]).find((d) =>
@@ -972,7 +1005,7 @@ export default function CustomerApp() {
         setSelectedSlotWindow(nextWin);
       }
     }
-  }, [slotClockMs, selectedDate, slotDuration, selectedStartHour, cart.length]);
+  }, [slotClockMs, selectedDate, slotDuration, selectedStartHour, cart.length, isPremiumSlotMode]);
 
   // Source Type 2: Customize Product (What's on your mind)
   const [customTitle, setCustomTitle] = useState('');
@@ -1101,6 +1134,56 @@ export default function CustomerApp() {
   const isCustomizationSpecial = (slug?: string | null, title?: string | null) =>
     /customi[sz]ation|custom.?order|go.?to.?shop/i.test(`${slug || ''} ${title || ''}`);
 
+  const isPremiumSlotSpecial = (slug?: string | null, title?: string | null) =>
+    /premium[\s_-]?slot|full[\s_-]?day.?slot/i.test(`${slug || ''} ${title || ''}`);
+
+  const activatePremiumSlotMode = (pushToHistory = true) => {
+    const nowDt = new Date();
+    setSlotClockMs(nowDt.getTime());
+    setIsPremiumSlotMode(true);
+    setSlotDuration(PREMIUM_FULL_DAY_DURATION);
+    setSelectedStartHour(11);
+    setSelectedSlotWindow(calculateSlotWindow(11, PREMIUM_FULL_DAY_DURATION));
+    const premiumDates = buildSlotDateStrip(cart.length, nowDt, 5, true);
+    if (premiumDates[0]?.date) {
+      setSelectedDate(premiumDates[0].date);
+    }
+    try {
+      sessionStorage.setItem('visasra_premium_slot_mode', '1');
+    } catch { }
+
+    if (cart.length === 0) {
+      goToBookingStep(1, pushToHistory);
+      showToast('Premium Full-Day Slot (11 AM – 9 PM · ₹1,100) selected — add your items to book');
+      return;
+    }
+
+    const activeAddress = savedAddresses.find(a => a.id === selectedAddressId) || savedAddresses[0];
+    const contactPhone = customerPhone.trim() || activeAddress?.phone || user.phone || '';
+    if (activeAddress && contactPhone) {
+      goToBookingStep(3, pushToHistory);
+    } else {
+      goToBookingStep(2, pushToHistory);
+    }
+  };
+
+  const exitPremiumSlotMode = () => {
+    const nowDt = new Date();
+    setSlotClockMs(nowDt.getTime());
+    setIsPremiumSlotMode(false);
+    setSlotDuration(3);
+    const stdDates = buildSlotDateStrip(cart.length, nowDt, 5, false);
+    const targetDate = stdDates[0]?.date || getNowInIST(nowDt).dateIso;
+    setSelectedDate(targetDate);
+    const validHours = getAvailableStartHours(targetDate, 3, nowDt);
+    const startH = validHours[0] ?? 11;
+    setSelectedStartHour(startH);
+    setSelectedSlotWindow(calculateSlotWindow(startH, 3));
+    try {
+      sessionStorage.removeItem('visasra_premium_slot_mode');
+    } catch { }
+  };
+
   const handleSelectSpecialCategory = (sc: SpecialCategory, fromHome = false, pushToHistory = true) => {
     if (isWebpickSpecial(sc.slug, sc.title)) {
       navigateToTab('webpick', pushToHistory);
@@ -1110,6 +1193,10 @@ export default function CustomerApp() {
       setCustomSubView('form');
       setCustomOrderFocusId(null);
       navigateToTab('customisation', pushToHistory);
+      return;
+    }
+    if (isPremiumSlotSpecial(sc.slug, sc.title)) {
+      activatePremiumSlotMode(pushToHistory);
       return;
     }
     scrollContentToTop();
@@ -1129,6 +1216,10 @@ export default function CustomerApp() {
   };
 
   const handleSelectCategory = (c: Category, pushToHistory = true, clearSpecial = true) => {
+    if (isPremiumSlotSpecial(c.slug, c.name)) {
+      activatePremiumSlotMode(pushToHistory);
+      return;
+    }
     scrollContentToTop();
     if (clearSpecial) {
       setSelectedSpecialForView(null);
@@ -2217,6 +2308,8 @@ export default function CustomerApp() {
           setActiveTab('webpick');
         } else if (isCustomizationSpecial(matchedSp.slug, matchedSp.title)) {
           setActiveTab('customisation');
+        } else if (isPremiumSlotSpecial(matchedSp.slug, matchedSp.title)) {
+          activatePremiumSlotMode(false);
         } else {
           setSelectedSpecialForView(matchedSp);
           setSpecialOpenedFromHome(window.location.pathname === '/' || window.location.pathname === '');
@@ -2224,6 +2317,8 @@ export default function CustomerApp() {
         }
       } else if (isCustomizationSpecial(spSlug)) {
         setActiveTab('customisation');
+      } else if (isPremiumSlotSpecial(spSlug)) {
+        activatePremiumSlotMode(false);
       }
     }
 
@@ -3094,6 +3189,7 @@ export default function CustomerApp() {
             slotWindow: selectedSlotWindow,
             slotLabel: `${selectedDate} · ${selectedSlotWindow}`,
             slotDurationHours: slotDuration,
+            slotTier: isPremiumSlotMode || slotDuration === PREMIUM_FULL_DAY_DURATION ? 'premium' : 'local',
             slotFee: currentSlotFee,
             items: cart,
             razorpayTopup,
@@ -3175,6 +3271,11 @@ export default function CustomerApp() {
           setItemRequirement('');
           setDeliveryNotes('');
           setBookingStep(1);
+          setIsPremiumSlotMode(false);
+          setSlotDuration(3);
+          try {
+            sessionStorage.removeItem('visasra_premium_slot_mode');
+          } catch { }
           setShowTripDetailsModal(false);
 
           // 3. Open celebration modal "Order Placed Successfully! 🎉"
@@ -3642,6 +3743,8 @@ export default function CustomerApp() {
                   setCustomSubView('form');
                   setCustomOrderFocusId(null);
                   navigateToTab('customisation');
+                } else if (isPremiumSlotSpecial(slug)) {
+                  activatePremiumSlotMode(true);
                 } else {
                   setActiveCategoryFilter(slug);
                   navigateToTab('categories');
@@ -4483,6 +4586,8 @@ export default function CustomerApp() {
               onEditItem={handleStartEditCartItem}
               checkoutStep={bookingStep}
               onStepChange={goToBookingStep}
+              isPremiumSlotMode={isPremiumSlotMode}
+              onExitPremiumSlot={exitPremiumSlotMode}
               onNavigate={(tab) => {
                 navigateToTab(tab);
                 if (tab === 'orders') loadData(user);
@@ -4826,76 +4931,151 @@ export default function CustomerApp() {
                       </div>
 
                       {/* DURATION Section */}
-                      <div className="slot-mockup-section-label">DURATION</div>
-                      <div className="slot-mockup-dur-grid">
-                        {SLOT_DURATIONS.map((dur) => {
-                          const nowDt = new Date(slotClockMs);
-                          const status = isDurationAllowedForDate(selectedDate, dur, cart.length, nowDt);
-                          const availableCount = getAvailableStartHours(selectedDate, dur, nowDt).length;
-                          const fee = SLOT_FEES[dur];
-                          const isSelected = slotDuration === dur;
-                          const label = `${dur} ${dur === 1 ? 'hour' : 'hours'}`;
-                          const subText = !status.allowed
-                            ? (status.reason || 'Unavailable')
-                            : dur === 1
-                              ? `₹${fee} · Quick (≤${MAX_ITEMS_FOR_1H_SLOT} items)`
-                              : `₹${fee} · ${availableCount} ${availableCount === 1 ? 'slot' : 'slots'}`;
-
-                          return (
-                            <button
-                              key={dur}
-                              type="button"
-                              disabled={!status.allowed}
-                              onClick={() => {
-                                if (!status.allowed) return;
-                                const validHours = getAvailableStartHours(selectedDate, dur, nowDt);
-                                const nextStart = validHours.includes(selectedStartHour)
-                                  ? selectedStartHour
-                                  : (validHours[0] ?? 11);
-                                setSlotDuration(dur);
-                                setSelectedStartHour(nextStart);
-                                setSelectedSlotWindow(calculateSlotWindow(nextStart, dur));
-                              }}
-                              className={`slot-mockup-dur-pill ${isSelected ? 'selected' : ''} ${!status.allowed ? 'disabled' : ''}`}
-                              style={{ textAlign: 'left' }}
-                            >
-                              <div className="slot-mockup-dur-hours">{label}</div>
-                              <div className="slot-mockup-dur-sub">{subText}</div>
-                            </button>
-                          );
-                        })}
+                      <div className="slot-mockup-section-label">
+                        {isPremiumSlotMode ? 'PREMIUM FULL-DAY SLOT' : 'DURATION'}
                       </div>
+                      {isPremiumSlotMode ? (
+                        <>
+                          <div
+                            style={{
+                              background: 'linear-gradient(135deg, #071D3A 0%, #0A3A6B 100%)',
+                              border: '1.5px solid #FBBF24',
+                              borderRadius: 16,
+                              padding: '16px 18px',
+                              color: '#FFFFFF',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 14,
+                              flexWrap: 'wrap',
+                              marginBottom: 16,
+                              boxShadow: '0 8px 20px rgba(7, 29, 58, 0.14)',
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                                <span
+                                  style={{
+                                    background: '#FBBF24',
+                                    color: '#071D3A',
+                                    fontSize: 10.5,
+                                    fontWeight: 900,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    textTransform: 'uppercase',
+                                    letterSpacing: 0.4,
+                                  }}
+                                >
+                                  Premium Slot Only
+                                </span>
+                                <span style={{ fontSize: 12, color: '#E2E8F0', fontWeight: 600 }}>
+                                  Full Day · 10 hours
+                                </span>
+                              </div>
+                              <div style={{ fontSize: 18, fontWeight: 800 }}>
+                                11:00 AM – 9:00 PM IST
+                              </div>
+                              <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 2 }}>
+                                Full-day dedicated personal shopper across your chosen markets &amp; stores
+                              </div>
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                              <div style={{ fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>₹1,100</div>
+                              <button
+                                type="button"
+                                onClick={exitPremiumSlotMode}
+                                style={{
+                                  marginTop: 6,
+                                  background: 'rgba(255,255,255,0.14)',
+                                  border: '1px solid rgba(255,255,255,0.3)',
+                                  color: '#FFFFFF',
+                                  borderRadius: 999,
+                                  padding: '4px 10px',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Switch to 1h–5h slots
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="slot-mockup-dur-grid">
+                            {SLOT_DURATIONS.map((dur) => {
+                              const nowDt = new Date(slotClockMs);
+                              const status = isDurationAllowedForDate(selectedDate, dur, cart.length, nowDt);
+                              const availableCount = getAvailableStartHours(selectedDate, dur, nowDt).length;
+                              const fee = SLOT_FEES[dur];
+                              const isSelected = slotDuration === dur;
+                              const label = `${dur} ${dur === 1 ? 'hour' : 'hours'}`;
+                              const subText = !status.allowed
+                                ? (status.reason || 'Unavailable')
+                                : dur === 1
+                                  ? `₹${fee} · Quick (≤${MAX_ITEMS_FOR_1H_SLOT} items)`
+                                  : `₹${fee} · ${availableCount} ${availableCount === 1 ? 'slot' : 'slots'}`;
 
-                      {/* START TIME Section */}
-                      <div className="slot-mockup-section-label">START TIME</div>
-                      <div className="slot-mockup-times-grid">
-                        {SLOT_START_HOURS.map((h) => {
-                          const isDisabled = !isStartHourValid(selectedDate, h, slotDuration, new Date(slotClockMs));
-                          const isSelected = selectedStartHour === h && !isDisabled;
+                              return (
+                                <button
+                                  key={dur}
+                                  type="button"
+                                  disabled={!status.allowed}
+                                  onClick={() => {
+                                    if (!status.allowed) return;
+                                    const validHours = getAvailableStartHours(selectedDate, dur, nowDt);
+                                    const nextStart = validHours.includes(selectedStartHour)
+                                      ? selectedStartHour
+                                      : (validHours[0] ?? 11);
+                                    setSlotDuration(dur);
+                                    setSelectedStartHour(nextStart);
+                                    setSelectedSlotWindow(calculateSlotWindow(nextStart, dur));
+                                  }}
+                                  className={`slot-mockup-dur-pill ${isSelected ? 'selected' : ''} ${!status.allowed ? 'disabled' : ''}`}
+                                  style={{ textAlign: 'left' }}
+                                >
+                                  <div className="slot-mockup-dur-hours">{label}</div>
+                                  <div className="slot-mockup-dur-sub">{subText}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
 
-                          return (
-                            <button
-                              key={h}
-                              type="button"
-                              className={`slot-mockup-time-btn ${isSelected ? 'selected' : ''}`}
-                              disabled={isDisabled}
-                              onClick={() => {
-                                if (!isDisabled) {
-                                  setSelectedStartHour(h);
-                                  setSelectedSlotWindow(calculateSlotWindow(h, slotDuration));
-                                }
-                              }}
-                            >
-                              {formatHourShort(h)}
-                            </button>
-                          );
-                        })}
-                      </div>
+                          {/* START TIME Section */}
+                          <div className="slot-mockup-section-label">START TIME</div>
+                          <div className="slot-mockup-times-grid">
+                            {SLOT_START_HOURS.map((h) => {
+                              const isDisabled = !isStartHourValid(selectedDate, h, slotDuration, new Date(slotClockMs));
+                              const isSelected = selectedStartHour === h && !isDisabled;
+
+                              return (
+                                <button
+                                  key={h}
+                                  type="button"
+                                  className={`slot-mockup-time-btn ${isSelected ? 'selected' : ''}`}
+                                  disabled={isDisabled}
+                                  onClick={() => {
+                                    if (!isDisabled) {
+                                      setSelectedStartHour(h);
+                                      setSelectedSlotWindow(calculateSlotWindow(h, slotDuration));
+                                    }
+                                  }}
+                                >
+                                  {formatHourShort(h)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
 
                       {/* Your window Solid Navy Card */}
                       <div className="slot-mockup-window-banner">
                         <div className="slot-mockup-window-left">
-                          <span className="slot-mockup-window-sub">Your window</span>
+                          <span className="slot-mockup-window-sub">
+                            {isPremiumSlotMode ? 'Your Premium Full-Day window' : 'Your window'}
+                          </span>
                           <span className="slot-mockup-window-time">
                             {formatHourShort(selectedStartHour)} – {formatHourShort(selectedStartHour + slotDuration)} IST
                           </span>
@@ -4904,9 +5084,13 @@ export default function CustomerApp() {
                               try {
                                 const d = new Date(`${selectedDate}T12:00:00`);
                                 const dStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                                return `${dStr} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
+                                return isPremiumSlotMode
+                                  ? `${dStr} · Full Day (10 hours) · ₹1,100`
+                                  : `${dStr} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
                               } catch {
-                                return `${selectedDate} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
+                                return isPremiumSlotMode
+                                  ? `${selectedDate} · Full Day (10 hours) · ₹1,100`
+                                  : `${selectedDate} · ${slotDuration} ${slotDuration === 1 ? 'hour' : 'hours'}`;
                               }
                             })()}
                           </span>

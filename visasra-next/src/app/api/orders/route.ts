@@ -62,13 +62,13 @@ export async function GET(req: Request) {
         items: o.items.map((it) => serializeOrderItem(it, { includeShopQr: true })),
       }));
       return NextResponse.json(
-      { success: true, orders },
-      {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        },
-      }
-    );
+        { success: true, orders },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          },
+        }
+      );
     }
 
     // Customer requests MUST be authenticated (via session token, header, or query)
@@ -276,36 +276,41 @@ export async function POST(req: Request) {
     // Guarantee every new order gets an isolated unique slotKey (no cross-order collisions)
     const worker = hasMarket
       ? await prisma.worker.findFirst({
-          where: { status: 'active', kycStatus: 'verified' },
-          select: { id: true, name: true },
-        })
+        where: { status: 'active', kycStatus: 'verified' },
+        select: { id: true, name: true },
+      })
       : null;
 
     const finalSlotKey = `${slotKey}|${orderNumber}`;
 
     const stages = orderType === 'online'
       ? [
-          { stageKey: 'slot_confirmed', title: 'Online Order Confirmed', status: 'done', note: 'Order captured in system for admin procurement' },
-          { stageKey: 'admin_procurement', title: 'Admin Online Procurement', status: 'current', note: 'Visasra Ops team purchasing directly from Amazon/Flipkart' },
-          { stageKey: 'purchased', title: 'Ordered from Retailer', status: 'pending', note: 'Awaiting retailer shipment to Visasra Hub' },
-          { stageKey: 'packed', title: 'Quality Check & Consolidation', status: 'pending', note: 'Package verified at hub and prepped for dispatch' },
-          { stageKey: 'shipped', title: 'International Express Shipping', status: 'pending', note: 'Dispatched via DHL/FedEx to your destination' },
-          { stageKey: 'out_for_delivery', title: 'Delivered to Doorstep', status: 'pending', note: 'Final doorstep delivery' },
-        ]
+        { stageKey: 'slot_confirmed', title: 'Online Order Confirmed', status: 'done', note: 'Order captured in system for admin procurement' },
+        { stageKey: 'admin_procurement', title: 'Admin Online Procurement', status: 'current', note: 'Visasra Ops team purchasing directly from Amazon/Flipkart' },
+        { stageKey: 'purchased', title: 'Ordered from Retailer', status: 'pending', note: 'Awaiting retailer shipment to Visasra Hub' },
+        { stageKey: 'packed', title: 'Quality Check & Consolidation', status: 'pending', note: 'Package verified at hub and prepped for dispatch' },
+        { stageKey: 'shipped', title: 'International Express Shipping', status: 'pending', note: 'Dispatched via DHL/FedEx to your destination' },
+        { stageKey: 'out_for_delivery', title: 'Delivered to Doorstep', status: 'pending', note: 'Final doorstep delivery' },
+      ]
       : [
-          { stageKey: 'slot_confirmed', title: 'Slot Confirmed', status: 'done', note: 'Slot reserved for your shopping window' },
-          { stageKey: 'worker_assigned', title: 'Personal Shopper Assigned', status: worker ? 'done' : 'current', note: worker ? `${worker.name} assigned to your order` : 'Assigning nearest verified shopper' },
-          { stageKey: 'shopping', title: 'Live Shopping at Market', status: 'pending' },
-          { stageKey: 'purchased', title: 'Items Purchased & Verified', status: 'pending' },
-          { stageKey: 'packed', title: 'Quality Check & Secure Packing', status: 'pending' },
-          { stageKey: 'shipped', title: 'International Express Shipping', status: 'pending' },
-          { stageKey: 'out_for_delivery', title: 'Delivered to Doorstep', status: 'pending' },
-        ];
+        { stageKey: 'slot_confirmed', title: 'Slot Confirmed', status: 'done', note: 'Slot reserved for your shopping window' },
+        { stageKey: 'worker_assigned', title: 'Personal Shopper Assigned', status: worker ? 'done' : 'current', note: worker ? `${worker.name} assigned to your order` : 'Assigning nearest verified shopper' },
+        { stageKey: 'shopping', title: 'Live Shopping at Market', status: 'pending' },
+        { stageKey: 'purchased', title: 'Items Purchased & Verified', status: 'pending' },
+        { stageKey: 'packed', title: 'Quality Check & Secure Packing', status: 'pending' },
+        { stageKey: 'shipped', title: 'International Express Shipping', status: 'pending' },
+        { stageKey: 'out_for_delivery', title: 'Delivered to Doorstep', status: 'pending' },
+      ];
 
     const winMatch = /^h(\d+)-/.exec(String(slotWindow || ''));
     const rawDur = Number(body.slotDurationHours) || (winMatch ? Number(winMatch[1]) : 3) || 3;
+    const isPremiumRequest =
+      body.slotTier === 'premium' ||
+      rawDur === 10;
     const validDuration: SlotDuration =
-      rawDur === 1 || rawDur === 2 || rawDur === 3 || rawDur === 5 ? rawDur : 3;
+      rawDur === 1 || rawDur === 2 || rawDur === 3 || rawDur === 5 || (rawDur === 10 && isPremiumRequest)
+        ? rawDur
+        : 3;
 
     if (validDuration === 1 && processedItems.length > MAX_ITEMS_FOR_1H_SLOT) {
       return NextResponse.json(
@@ -379,16 +384,16 @@ export async function POST(req: Request) {
       }),
       ...(verifiedTopup
         ? [
-            prisma.walletTransaction.create({
-              data: {
-                userId: targetUserId,
-                type: 'credit',
-                amount: verifiedTopup.amount,
-                razorpayPaymentId: verifiedTopup.paymentId,
-                note: verifiedTopup.note,
-              },
-            }),
-          ]
+          prisma.walletTransaction.create({
+            data: {
+              userId: targetUserId,
+              type: 'credit',
+              amount: verifiedTopup.amount,
+              razorpayPaymentId: verifiedTopup.paymentId,
+              note: verifiedTopup.note,
+            },
+          }),
+        ]
         : []),
       prisma.walletTransaction.create({
         data: {
@@ -431,24 +436,24 @@ export async function POST(req: Request) {
           // For pure online orders, no liveSession is created so gig workers never see it.
           ...(hasMarket
             ? {
-                liveSession: {
-                  create: {
-                    slotKey: finalSlotKey,
-                    userId: targetUserId,
-                    workerId: worker ? worker.id : null,
-                    status: 'scheduled',
-                    stage: 'scheduled',
-                    slotTier,
-                    slotDurationHours,
-                    storeName: preferredStoreName,
-                    storeAddress: preferredStoreName ? 'Hyderabad, Telangana' : null,
-                    storeLat: null,
-                    storeLng: null,
-                    workerLat: null,
-                    workerLng: null,
-                  },
+              liveSession: {
+                create: {
+                  slotKey: finalSlotKey,
+                  userId: targetUserId,
+                  workerId: worker ? worker.id : null,
+                  status: 'scheduled',
+                  stage: 'scheduled',
+                  slotTier,
+                  slotDurationHours,
+                  storeName: preferredStoreName,
+                  storeAddress: preferredStoreName ? 'Hyderabad, Telangana' : null,
+                  storeLat: null,
+                  storeLng: null,
+                  workerLat: null,
+                  workerLng: null,
                 },
-              }
+              },
+            }
             : {}),
         },
         include: {
@@ -468,25 +473,25 @@ export async function POST(req: Request) {
     const rawCreatedOrder = txResults[txResults.length - 1] as any;
     const order = rawCreatedOrder
       ? {
-          ...rawCreatedOrder,
-          totalAmount: Number(rawCreatedOrder.totalAmount) || 0,
-          items: Array.isArray(rawCreatedOrder.items)
-            ? rawCreatedOrder.items.map((it: unknown) => serializeOrderItem(it, { includeShopQr: false }))
-            : [],
-        }
+        ...rawCreatedOrder,
+        totalAmount: Number(rawCreatedOrder.totalAmount) || 0,
+        items: Array.isArray(rawCreatedOrder.items)
+          ? rawCreatedOrder.items.map((it: unknown) => serializeOrderItem(it, { includeShopQr: false }))
+          : [],
+      }
       : null;
 
     const formattedAddress = shippingAddress
       ? [
-          shippingAddress.line1,
-          shippingAddress.line2,
-          shippingAddress.city,
-          shippingAddress.region,
-          shippingAddress.zip,
-          shippingAddress.country,
-        ]
-          .filter(Boolean)
-          .join(', ')
+        shippingAddress.line1,
+        shippingAddress.line2,
+        shippingAddress.city,
+        shippingAddress.region,
+        shippingAddress.zip,
+        shippingAddress.country,
+      ]
+        .filter(Boolean)
+        .join(', ')
       : '';
 
     after(async () => {

@@ -15,13 +15,13 @@ interface OrderPlacedModalProps {
 
 function inferSlotDurationHours(order: Order): number {
   const fromSession = Number(order.liveSession?.slotDurationHours);
-  if (fromSession === 1 || fromSession === 2 || fromSession === 3 || fromSession === 5) {
+  if (fromSession === 1 || fromSession === 2 || fromSession === 3 || fromSession === 5 || fromSession === 10) {
     return fromSession;
   }
   const winMatch = /^h(\d+)-/i.exec(String(order.slotWindow || ''));
   if (winMatch) {
     const h = Number(winMatch[1]);
-    if (h === 1 || h === 2 || h === 3 || h === 5) return h;
+    if (h === 1 || h === 2 || h === 3 || h === 5 || h === 10) return h;
   }
   const rangeMatch = /(\d{1,2}):\d{2}\s*(AM|PM)\s*[–-]\s*(\d{1,2}):\d{2}\s*(AM|PM)/i.exec(
     String(order.slotLabel || order.slotWindow || '')
@@ -33,7 +33,7 @@ function inferSlotDurationHours(order: Order): number {
       return hr;
     };
     const diff = to24(rangeMatch[3], rangeMatch[4]) - to24(rangeMatch[1], rangeMatch[2]);
-    if (diff === 1 || diff === 2 || diff === 3 || diff === 5) return diff;
+    if (diff === 1 || diff === 2 || diff === 3 || diff === 5 || diff === 10) return diff;
   }
   return 3;
 }
@@ -191,7 +191,8 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
                 <div className="op-kv-row">
                   <span className="op-k">{isOnlineOnly ? 'Fulfillment' : 'Shopping slot'}</span>
                   <span className="op-v">
-                    {slotTiming} {!isOnlineOnly ? `(${durationHours}h)` : ''}
+                    {slotTiming}{' '}
+                    {!isOnlineOnly ? (durationHours === 10 ? '(Premium Full Day · 10h)' : `(${durationHours}h)`) : ''}
                   </span>
                 </div>
 
