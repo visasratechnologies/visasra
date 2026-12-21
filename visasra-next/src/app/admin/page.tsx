@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import type { MapMarker } from '@/components/LeafletMap';
@@ -224,6 +224,8 @@ export default function AdminCockpit() {
     storeLng?: number;
     storeName?: string;
   } | null>(null);
+  const adminFetchInFlightRef = useRef<Promise<void> | null>(null);
+  const lastCustomOrdersFetchRef = useRef<number>(0);
 
   // Live Shopper Movement Polling in Full-Page Order Cockpit
   useEffect(() => {
@@ -248,13 +250,13 @@ export default function AdminCockpit() {
       setLiveTrackerCoords(null);
     }
 
-    // Only poll while this order workspace is open with an assigned slot
+    // Only poll live GPS while this order workspace is open and visible
     const slotKey = selectedOrder.slotKey;
     if (!slotKey) return;
 
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
-        fetchAdminData(true);
         const res = await fetch(`/api/live/${encodeURIComponent(slotKey)}`);
         if (res.ok) {
           const data = await res.json();
@@ -405,51 +407,73 @@ export default function AdminCockpit() {
     }
   }, []);
 
-  // 2. Load Core Admin Data
-  const fetchAdminData = async (silent?: unknown) => {
+  // 2. Load Core Admin Data (deduplicated & throttled for /api/admin/custom-orders)
+  const fetchAdminData = async (silent?: unknown, forceCustom: boolean = false) => {
     const isSilent = silent === true;
     const token = localStorage.getItem('visasra_admin_jwt');
     if (!token) return;
+    if (isSilent && adminFetchInFlightRef.current) {
+      return adminFetchInFlightRef.current;
+    }
+
+    const now = Date.now();
+    const shouldFetchCustom =
+      forceCustom ||
+      !isSilent ||
+      now - lastCustomOrdersFetchRef.current >= (activeTab === 'custom_orders' ? 20000 : 60000);
 
     if (!isSilent) setLoading(true);
-    try {
-      const [res, customRes] = await Promise.all([
-        fetch('/api/admin/data', {
+
+    const run = (async () => {
+      try {
+        const resPromise = fetch('/api/admin/data', {
           cache: 'no-store',
           headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/admin/custom-orders', {
-          cache: 'no-store',
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-      if (res.ok) {
-        const data = await res.json();
-        const nextOrders: Order[] = data.orders || [];
-        setOrders(nextOrders);
-        setWorkers(data.workers || []);
-        setSelectedOrder((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) || prev : null));
-      } else if (res.status === 401) {
-        handleLogout();
+        });
+        const customResPromise = shouldFetchCustom
+          ? fetch('/api/admin/custom-orders', {
+              cache: 'no-store',
+              headers: { Authorization: `Bearer ${token}` },
+            })
+          : Promise.resolve(null);
+
+        if (shouldFetchCustom) {
+          lastCustomOrdersFetchRef.current = now;
+        }
+
+        const [res, customRes] = await Promise.all([resPromise, customResPromise]);
+        if (res.ok) {
+          const data = await res.json();
+          const nextOrders: Order[] = data.orders || [];
+          setOrders(nextOrders);
+          setWorkers(data.workers || []);
+          setSelectedOrder((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) || prev : null));
+        } else if (res.status === 401) {
+          handleLogout();
+        }
+        if (customRes && customRes.ok) {
+          const cData = await customRes.json();
+          setCustomOrders(Array.isArray(cData.customOrders) ? cData.customOrders : []);
+        }
+      } catch {
+        if (!isSilent) showToast('Network error loading admin data');
+      } finally {
+        if (!isSilent) setLoading(false);
+        adminFetchInFlightRef.current = null;
       }
-      if (customRes.ok) {
-        const cData = await customRes.json();
-        setCustomOrders(Array.isArray(cData.customOrders) ? cData.customOrders : []);
-      }
-    } catch {
-      if (!isSilent) showToast('Network error loading admin data');
-    } finally {
-      if (!isSilent) setLoading(false);
-    }
+    })();
+
+    adminFetchInFlightRef.current = run;
+    return run;
   };
 
   useEffect(() => {
     if (!adminUser) return;
-    fetchAdminData();
+    fetchAdminData(false, true);
     const iv = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchAdminData(true);
-    }, 10000);
+    }, 20000);
     return () => clearInterval(iv);
   }, [adminUser]);
 
@@ -1652,7 +1676,7 @@ export default function AdminCockpit() {
           <AdminCustomOrdersTab
             customOrders={customOrders}
             searchQuery={searchQuery}
-            onRefresh={() => fetchAdminData(true)}
+            onRefresh={() => fetchAdminData(true, true)}
             onShowToast={showToast}
             onZoomImage={(url) => setZoomImg(url)}
           />

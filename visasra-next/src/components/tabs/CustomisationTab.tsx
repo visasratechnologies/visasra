@@ -12,7 +12,7 @@ interface CustomisationTabProps {
   savedAddresses: Address[];
   customOrders: CustomOrder[];
   loadingOrders?: boolean;
-  onRefreshOrders: () => Promise<void> | void;
+  onRefreshOrders: (force?: boolean) => Promise<void> | void;
   onOrderUpsert?: (order: CustomOrder) => void;
   onWalletUpdated: (newBalance: number) => void;
   onShowToast: (msg: string) => void;
@@ -830,44 +830,73 @@ export function CustomisationTab({
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedOrderId(null);
-            setSubView(subView === 'requests' ? 'form' : 'requests');
-            if (isLoggedIn) onRefreshOrders();
-          }}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '7px 14px',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            background: subView === 'requests' ? 'var(--gold)' : '#fff',
-            color: subView === 'requests' ? '#fff' : 'var(--text)',
-            fontWeight: 700,
-            fontSize: 13,
-            cursor: 'pointer',
-            boxShadow: 'var(--shadow-sm)',
-          }}
-        >
-          <span>{subView === 'requests' ? '+ New custom request' : 'My requests'}</span>
-          {customOrders.length > 0 && subView !== 'requests' && (
-            <span
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {subView === 'requests' && isLoggedIn && (
+            <button
+              type="button"
+              onClick={() => onRefreshOrders(true)}
               style={{
-                background: pendingQuoteCount > 0 ? '#D97706' : 'var(--gold)',
-                color: '#fff',
-                borderRadius: 999,
-                padding: '1px 7px',
-                fontSize: 11,
-                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                background: '#fff',
+                color: 'var(--text)',
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: 'pointer',
               }}
+              title="Check for latest quotation updates"
             >
-              {pendingQuoteCount > 0 ? pendingQuoteCount : customOrders.length}
-            </span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Refresh</span>
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              const nextView = subView === 'requests' ? 'form' : 'requests';
+              setSelectedOrderId(null);
+              setSubView(nextView);
+              if (nextView === 'requests' && isLoggedIn) onRefreshOrders(false);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '7px 14px',
+              borderRadius: 10,
+              border: '1px solid var(--border)',
+              background: subView === 'requests' ? 'var(--gold)' : '#fff',
+              color: subView === 'requests' ? '#fff' : 'var(--text)',
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: 'pointer',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+          >
+            <span>{subView === 'requests' ? '+ New custom request' : 'My requests'}</span>
+            {customOrders.length > 0 && subView !== 'requests' && (
+              <span
+                style={{
+                  background: pendingQuoteCount > 0 ? '#D97706' : 'var(--gold)',
+                  color: '#fff',
+                  borderRadius: 999,
+                  padding: '1px 7px',
+                  fontSize: 11,
+                  fontWeight: 800,
+                }}
+              >
+                {pendingQuoteCount > 0 ? pendingQuoteCount : customOrders.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Editorial Heading */}
@@ -2192,7 +2221,7 @@ export function CustomisationTab({
                 Sign In
               </button>
             </div>
-          ) : loadingOrders ? (
+          ) : loadingOrders && customOrders.length === 0 ? (
             <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
               Loading your custom requests...
             </div>

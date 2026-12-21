@@ -522,11 +522,11 @@ export default function WorkerApp() {
   useEffect(() => {
     if (!worker?.id) return;
     fetchJobs();
-    // Faster background polling (15s) when visible for prompt job/notification delivery; SSE pushes even faster
+    // Background polling (25s when idle & visible; live shopping uses SSE + 7s safety sync)
     const iv = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchJobs();
-    }, 15000);
+    }, 25000);
     return () => clearInterval(iv);
   }, [worker?.id]);
 
@@ -571,11 +571,11 @@ export default function WorkerApp() {
       // EventSource fallback
     }
 
-    // Serverless safety sync (5s when visible during active live shopping or awaiting Admin store payment)
+    // Serverless safety sync (7s when visible during active live shopping or awaiting Admin store payment)
     const livePoll = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchJobs();
-    }, 5000);
+    }, 7000);
 
     return () => {
       clearInterval(livePoll);

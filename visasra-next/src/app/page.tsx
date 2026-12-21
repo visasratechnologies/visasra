@@ -383,6 +383,10 @@ export default function CustomerApp() {
   const cartSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const isCartInitializedRef = useRef(false);
   const lastOrdersFetchRef = useRef<number>(0);
+  const lastCustomOrdersFetchRef = useRef<number>(0);
+  const lastWalletFetchRef = useRef<number>(0);
+  const ordersInFlightRef = useRef<Promise<void> | null>(null);
+  const customOrdersInFlightRef = useRef<Promise<void> | null>(null);
   const manualLiveSlotSelectedRef = useRef(false);
   const justAuthenticatedUserIdRef = useRef<string | null>(null);
 
@@ -726,10 +730,13 @@ export default function CustomerApp() {
     } catch { }
   }, [activeTab]);
 
-  // Live Auto-Sync Wallet Balance from PostgreSQL
+  // Live Auto-Sync Wallet Balance from PostgreSQL (only on login, throttled focus, or 60s when visible)
   useEffect(() => {
-    const syncWallet = () => {
+    const syncWallet = (force = false) => {
       if (!isLoggedIn) return;
+      const now = Date.now();
+      if (!force && now - lastWalletFetchRef.current < 25000) return;
+      lastWalletFetchRef.current = now;
       fetch('/api/wallet', { cache: 'no-store', headers: getAuthHeaders() })
         .then((r) => r.json())
         .then((d) => {
@@ -755,17 +762,21 @@ export default function CustomerApp() {
 
     if (!isLoggedIn || !user.email) return;
 
-    syncWallet();
-    window.addEventListener('focus', syncWallet);
+    syncWallet(true);
+    const onFocusSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      syncWallet(false);
+    };
+    window.addEventListener('focus', onFocusSync);
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      syncWallet();
+      syncWallet(true);
     }, 60000);
     return () => {
-      window.removeEventListener('focus', syncWallet);
+      window.removeEventListener('focus', onFocusSync);
       clearInterval(interval);
     };
-  }, [isLoggedIn, user.email, activeTab]);
+  }, [isLoggedIn, user.email]);
 
   const handleAuthSuccess = (
     authUser: User,
@@ -1722,10 +1733,10 @@ export default function CustomerApp() {
     let es: EventSource | null = null;
     let fallbackInterval: NodeJS.Timeout | null = null;
 
-    const syncLiveNow = () => {
+    const syncLiveNow = (includeOrders = false) => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchLiveSession(liveSessionSlot);
-      if (isLoggedIn) loadData(user, true);
+      if (includeOrders && isLoggedIn) loadData(user, true, { includeCustom: false });
     };
 
     try {
@@ -1735,13 +1746,13 @@ export default function CustomerApp() {
         try {
           const parsed = JSON.parse(event.data);
           if (parsed.type === 'option_created') {
-            syncLiveNow();
+            syncLiveNow(false);
             chime.playLiveOptionChime();
           } else if (parsed.type === 'qr_cleared') {
-            syncLiveNow();
+            syncLiveNow(true);
             chime.playPaymentClearedChime();
           } else if (['stage_changed', 'location_updated', 'option_decision', 'session_refresh'].includes(parsed.type)) {
-            syncLiveNow();
+            syncLiveNow(parsed.type === 'stage_changed');
           }
         } catch {
           // Keep-alive or non-JSON message
@@ -1755,7 +1766,7 @@ export default function CustomerApp() {
           es = null;
         }
         if (!fallbackInterval) {
-          fallbackInterval = setInterval(syncLiveNow, 4000);
+          fallbackInterval = setInterval(() => syncLiveNow(false), 6000);
         }
       };
 
@@ -1764,12 +1775,12 @@ export default function CustomerApp() {
           clearInterval(fallbackInterval);
           fallbackInterval = null;
         }
-        // Fast cross-lambda sync while live view is open on serverless deployments
-        fallbackInterval = setInterval(syncLiveNow, 4000);
+        // Gentle cross-lambda sync while live view is open on serverless deployments
+        fallbackInterval = setInterval(() => syncLiveNow(false), 6000);
       };
     } catch {
       // EventSource not supported in environment: passive fallback
-      fallbackInterval = setInterval(syncLiveNow, 4000);
+      fallbackInterval = setInterval(() => syncLiveNow(false), 6000);
     }
 
     return () => {
@@ -2413,49 +2424,88 @@ export default function CustomerApp() {
     showToast('Item removed from basket');
   };
 
-  // Load Data from PostgreSQL with smart caching
-  const fetchCustomOrders = async (targetUser?: User | null) => {
+  // Load Data from PostgreSQL with smart deduplication & silent background refreshes
+  const fetchCustomOrders = async (
+    targetUser?: User | null,
+    opts?: { force?: boolean; silent?: boolean }
+  ) => {
     const activeUser = targetUser !== undefined ? targetUser : (isLoggedIn ? user : null);
     if (!activeUser || (!activeUser.email && !activeUser.id)) {
       setCustomOrders([]);
       return;
     }
-    setCustomOrdersLoading(true);
-    try {
-      const q = activeUser.email
-        ? `?email=${encodeURIComponent(activeUser.email)}`
-        : `?userId=${encodeURIComponent(activeUser.id)}`;
-      const res = await fetch(`/api/custom-orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
-      const data = await res.json();
-      if (Array.isArray(data.customOrders)) {
-        setCustomOrders(data.customOrders);
-      }
-    } catch (err) {
-      console.error('Failed to load custom requests:', err);
-    } finally {
-      setCustomOrdersLoading(false);
+    const now = Date.now();
+    if (!opts?.force && now - lastCustomOrdersFetchRef.current < 30000) {
+      return;
     }
+    if (customOrdersInFlightRef.current) {
+      return customOrdersInFlightRef.current;
+    }
+    const showLoader = !opts?.silent && customOrders.length === 0;
+    if (showLoader) setCustomOrdersLoading(true);
+    lastCustomOrdersFetchRef.current = now;
+
+    const run = (async () => {
+      try {
+        const q = activeUser.email
+          ? `?email=${encodeURIComponent(activeUser.email)}`
+          : `?userId=${encodeURIComponent(activeUser.id)}`;
+        const res = await fetch(`/api/custom-orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
+        const data = await res.json();
+        if (Array.isArray(data.customOrders)) {
+          setCustomOrders(data.customOrders);
+        }
+      } catch (err) {
+        console.error('Failed to load custom requests:', err);
+      } finally {
+        if (showLoader) setCustomOrdersLoading(false);
+        customOrdersInFlightRef.current = null;
+      }
+    })();
+
+    customOrdersInFlightRef.current = run;
+    return run;
   };
 
-  const loadData = async (targetUser?: User | null, force: boolean = false) => {
+  const loadData = async (
+    targetUser?: User | null,
+    force: boolean = false,
+    opts?: { includeCustom?: boolean; silentCustom?: boolean }
+  ) => {
     try {
       const activeUser = targetUser !== undefined ? targetUser : (isLoggedIn ? user : null);
       if (activeUser && (activeUser.email || activeUser.id)) {
-        fetchCustomOrders(activeUser);
         const now = Date.now();
-        // Skip re-fetching if recently loaded within 30 seconds unless explicitly forced
+        if (opts?.includeCustom !== false) {
+          fetchCustomOrders(activeUser, {
+            force: Boolean(force && opts?.includeCustom === true),
+            silent: opts?.silentCustom ?? true,
+          });
+        }
+        // Skip re-fetching orders if recently loaded within 30 seconds unless explicitly forced
         if (!force && now - lastOrdersFetchRef.current < 30000 && orders.length > 0) {
           return;
         }
-        lastOrdersFetchRef.current = now;
-        const q = activeUser.email ? `?email=${encodeURIComponent(activeUser.email)}` : `?userId=${encodeURIComponent(activeUser.id)}`;
-        const ordRes = await fetch(`/api/orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
-        const ordData = await ordRes.json();
-        if (Array.isArray(ordData.orders)) {
-          setOrders(ordData.orders);
-        } else {
-          setOrders([]);
+        if (ordersInFlightRef.current) {
+          return ordersInFlightRef.current;
         }
+        lastOrdersFetchRef.current = now;
+        const run = (async () => {
+          try {
+            const q = activeUser.email ? `?email=${encodeURIComponent(activeUser.email)}` : `?userId=${encodeURIComponent(activeUser.id)}`;
+            const ordRes = await fetch(`/api/orders${q}`, { cache: 'no-store', headers: getAuthHeaders() });
+            const ordData = await ordRes.json();
+            if (Array.isArray(ordData.orders)) {
+              setOrders(ordData.orders);
+            } else {
+              setOrders([]);
+            }
+          } finally {
+            ordersInFlightRef.current = null;
+          }
+        })();
+        ordersInFlightRef.current = run;
+        await run;
       } else {
         setOrders([]);
         setCustomOrders([]);
@@ -2563,18 +2613,38 @@ export default function CustomerApp() {
 
   useEffect(() => {
     const active = isLoggedIn && (user?.id || user?.email) ? user : null;
-    if (active) {
-      loadData(active, true);
-    } else {
+    if (!active) {
       loadData(null);
       return;
     }
+    // Load once cleanly on login/session mount (respects 30s cache across casual tab switches)
+    loadData(active, false, { includeCustom: true, silentCustom: customOrders.length > 0 });
+  }, [isLoggedIn, user?.email, user?.id]);
 
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      loadData(user, true);
-    }, activeTab === 'orders' || activeTab === 'live-shopping' ? 5000 : 20000);
-    return () => clearInterval(interval);
+  // Targeted, low-pressure background sync ONLY when user is actively waiting on Orders or Custom Requests
+  useEffect(() => {
+    const active = isLoggedIn && (user?.id || user?.email) ? user : null;
+    if (!active) return;
+
+    if (activeTab === 'orders') {
+      loadData(active, false, { includeCustom: true, silentCustom: true });
+      const iv = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        loadData(active, true, { includeCustom: false });
+      }, 25000);
+      return () => clearInterval(iv);
+    }
+
+    if (activeTab === 'customisation') {
+      // Quietly refresh custom requests at most every 60s when visible, without ever flashing a loader
+      const iv = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        fetchCustomOrders(active, { force: true, silent: true });
+      }, 60000);
+      return () => clearInterval(iv);
+    }
+
+    return;
   }, [isLoggedIn, user?.email, user?.id, activeTab]);
 
   // Live Search Filters
@@ -4356,7 +4426,7 @@ export default function CustomerApp() {
               savedAddresses={savedAddresses}
               customOrders={customOrders}
               loadingOrders={customOrdersLoading}
-              onRefreshOrders={() => fetchCustomOrders(user)}
+              onRefreshOrders={(force = true) => fetchCustomOrders(user, { force, silent: customOrders.length > 0 })}
               onOrderUpsert={(co) => {
                 setCustomOrders((prev) => [co, ...prev.filter((x) => x.id !== co.id)]);
               }}
