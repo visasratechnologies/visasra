@@ -45,16 +45,26 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   const [rejectPrompt, setRejectPrompt] = React.useState<{ itemId: string; optionId: string; itemName: string } | null>(null);
   const [rejectReasonText, setRejectReasonText] = React.useState('');
   const [busyOptionId, setBusyOptionId] = React.useState<string | null>(null);
+  const [slotFinishSummaryOpen, setSlotFinishSummaryOpen] = React.useState(false);
 
-  const approvedItemsCount = liveSessionData?.products?.reduce(
-    (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').length || 0),
-    0
-  ) || 0;
+  const marketProducts = (liveSessionData?.products || []).filter((p) => p.sourceType !== 'online');
+  const approvedProductsCount = marketProducts.filter(
+    (p) => p.status === 'approved' || p.status === 'purchased' || Boolean(p.options?.some((o) => o.status === 'approved'))
+  ).length;
+  const purchasedProductsCount = marketProducts.filter(
+    (p) => p.status === 'purchased' || Boolean(p.collectedAt)
+  ).length;
+  const allMarketApproved = marketProducts.length > 0 && approvedProductsCount === marketProducts.length;
+  const allMarketPurchased = marketProducts.length > 0 && purchasedProductsCount === marketProducts.length;
 
-  const approvedItemsTotal = liveSessionData?.products?.reduce(
-    (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').reduce((s, o) => s + o.price * (p.qty || 1), 0) || 0),
-    0
-  ) || 0;
+  const approvedItemsTotal = liveSessionData?.products?.reduce((acc, p) => {
+    const approvedOptSum = p.options?.filter((o) => o.status === 'approved').reduce((s, o) => s + o.price * (p.qty || 1), 0) || 0;
+    if (approvedOptSum > 0) return acc + approvedOptSum;
+    if ((p.status === 'approved' || p.status === 'purchased') && p.approvedAmount) {
+      return acc + Number(p.approvedAmount);
+    }
+    return acc;
+  }, 0) || 0;
 
   const selectableOrders = orders.filter((o) => isOrderLiveEligible(o));
   const sortedOrders = [...selectableOrders].sort((a, b) => {
@@ -674,26 +684,28 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
           )}
         </div>
 
-        {/* Column 2: Running Tally, Verification & Checkout */}
+        {/* Column 2: Wallet Debit Summary & Slot Completion */}
         <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
           <div className="live-tally-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div className="live-tally-title">Session Running Tally</div>
               <span className="live-status-badge">
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7' }}></span>
-                Live Sync
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: isSessionFinished || allMarketPurchased ? '#16A34A' : '#0284C7' }}></span>
+                {isSessionFinished || allMarketPurchased ? 'Completed' : 'Live Sync'}
               </span>
             </div>
 
-            <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'grid', gap: 8 }}>
               <div className="live-tally-row">
-                <span>Slot Deposit Credit</span>
-                <span style={{ color: '#16A34A', fontWeight: 700 }}>-₹199</span>
+                <span>Approved Items</span>
+                <span style={{ fontWeight: 700, color: 'var(--text)' }}>
+                  {approvedProductsCount} of {marketProducts.length} product{marketProducts.length === 1 ? '' : 's'}
+                </span>
               </div>
               <div className="live-tally-row">
-                <span>Approved Items ({approvedItemsCount})</span>
-                <span style={{ fontWeight: 700, color: 'var(--text)' }}>
-                  ₹{approvedItemsTotal.toLocaleString('en-IN')}
+                <span>Store Purchase &amp; Packing</span>
+                <span style={{ color: purchasedProductsCount > 0 ? '#16A34A' : '#64748B', fontWeight: 700 }}>
+                  {purchasedProductsCount} of {marketProducts.length} bought
                 </span>
               </div>
               <div className="live-tally-row">
@@ -702,35 +714,86 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
               </div>
               <div className="live-tally-divider" />
               <div className="live-tally-total">
-                <span>Total Payable at Checkout</span>
-                <span style={{ color: '#0A3A6B' }}>₹{Math.max(0, approvedItemsTotal - 199).toLocaleString('en-IN')}</span>
+                <span>Debited from Wallet</span>
+                <span style={{ color: approvedItemsTotal > 0 ? '#15803D' : '#0A3A6B' }}>
+                  ₹{approvedItemsTotal.toLocaleString('en-IN')}
+                </span>
               </div>
             </div>
 
-            <div style={{ marginTop: 16, background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>Wallet Balance: <b style={{ color: '#071D3A' }}>₹{Number(user.walletBalance || 0).toLocaleString('en-IN')}</b></span>
+            {approvedItemsTotal > 0 && (
+              <div
+                style={{
+                  marginTop: 14,
+                  background: isSessionFinished || allMarketPurchased ? '#ECFDF5' : '#EFF6FF',
+                  border: `1.2px solid ${isSessionFinished || allMarketPurchased ? '#86EFAC' : '#BFDBFE'}`,
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  fontSize: 12.5,
+                  lineHeight: 1.45,
+                  color: isSessionFinished || allMarketPurchased ? '#065F46' : '#1E3A8A',
+                }}
+              >
+                <div style={{ fontWeight: 800, marginBottom: 2 }}>
+                  {isSessionFinished || allMarketPurchased
+                    ? `✓ All Products Completed · ₹${approvedItemsTotal.toLocaleString('en-IN')} Debited`
+                    : allMarketApproved
+                      ? `✓ ₹${approvedItemsTotal.toLocaleString('en-IN')} Debited from Visasra Money`
+                      : `₹${approvedItemsTotal.toLocaleString('en-IN')} Debited so far`}
+                </div>
+                <div>
+                  {isSessionFinished || allMarketPurchased
+                    ? 'Money has been debited from your Visasra Wallet, all products are purchased, and this slot has ended.'
+                    : allMarketApproved
+                      ? 'Money has been debited from your wallet for every approved item. Your shopper is completing store billing & packing.'
+                      : `Approve remaining ${Math.max(0, marketProducts.length - approvedProductsCount)} item(s) as your shopper shares options.`}
+                </div>
+              </div>
+            )}
+
+            <div style={{ marginTop: 14, background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>Remaining Wallet Balance: <b style={{ color: '#071D3A' }}>₹{Number(user.walletBalance || 0).toLocaleString('en-IN')}</b></span>
               <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => onNavigate('wallet')}>+ Top Up</button>
             </div>
 
             <button
               type="button"
               className="btn btn-primary"
-              style={{ width: '100%', marginTop: 16, justifyContent: 'center', padding: '12px 18px', fontSize: 14, fontWeight: 800 }}
+              style={{
+                width: '100%',
+                marginTop: 16,
+                justifyContent: 'center',
+                padding: '12px 18px',
+                fontSize: 14,
+                fontWeight: 800,
+                background: isSessionFinished || allMarketPurchased ? '#15803D' : undefined,
+                borderColor: isSessionFinished || allMarketPurchased ? '#15803D' : undefined,
+              }}
               onClick={() => {
-                if (isSessionFinished) {
-                  onBackToOrders();
+                if (approvedItemsTotal > 0 || isSessionFinished || allMarketPurchased) {
+                  setSlotFinishSummaryOpen(true);
+                  if (isSessionFinished || allMarketPurchased) {
+                    showToast(`₹${approvedItemsTotal.toLocaleString('en-IN')} debited from wallet. All products completed & slot ended!`);
+                  } else {
+                    showToast(`₹${approvedItemsTotal.toLocaleString('en-IN')} has been debited from your Visasra Wallet.`);
+                  }
                 } else {
-                  onNavigate('cart');
-                  showToast('Approved items transferred to checkout cart');
+                  onNavigate('orders');
                 }
               }}
             >
-              {isSessionFinished ? 'View Order & Tracking →' : 'Proceed to Secure Checkout →'}
+              {isSessionFinished || allMarketPurchased
+                ? '✓ All Products Completed · End Slot →'
+                : allMarketApproved
+                  ? '✓ Done Approving · Confirm & End Slot →'
+                  : approvedProductsCount > 0
+                    ? 'Confirm Wallet Debit & View Order →'
+                    : 'Back to Orders & Tracking →'}
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, fontSize: 11.5, color: 'var(--text-dim)' }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-              100% Protected · Authentic Store Bills
+              Paid directly from Visasra Money · Authentic Store Bills
             </div>
           </div>
         </div>
@@ -985,6 +1048,114 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
               >
                 Send Change Request
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Wallet Debit & Slot Completion Summary Modal */}
+      {slotFinishSummaryOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(7, 29, 58, 0.58)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 18,
+          }}
+          onClick={() => setSlotFinishSummaryOpen(false)}
+        >
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: 20,
+              maxWidth: 440,
+              width: '100%',
+              padding: 24,
+              boxShadow: '0 24px 60px rgba(7, 29, 58, 0.25)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: '#DCFCE7',
+                color: '#15803D',
+                display: 'grid',
+                placeItems: 'center',
+                margin: '0 auto 14px',
+              }}
+            >
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+
+            <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 800, color: '#071D3A', fontFamily: 'var(--font-display, serif)' }}>
+              ₹{approvedItemsTotal.toLocaleString('en-IN')} Debited from Wallet
+            </h3>
+            <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.55 }}>
+              {isSessionFinished || allMarketPurchased
+                ? `Money has been debited from your Visasra Money wallet across all ${approvedProductsCount} approved product(s). All products are completed and your shopping slot has ended.`
+                : `Money has been debited from your Visasra Money wallet across ${approvedProductsCount} of ${marketProducts.length} product(s). Your personal shopper is finishing store billing & hub packing to complete this slot.`}
+            </p>
+
+            <div
+              style={{
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                borderRadius: 12,
+                padding: '12px 14px',
+                display: 'grid',
+                gap: 6,
+                fontSize: 13,
+                marginBottom: 20,
+                textAlign: 'left',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748B' }}>Products Completed</span>
+                <b style={{ color: '#071D3A' }}>{approvedProductsCount} / {marketProducts.length} approved ({purchasedProductsCount} bought)</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748B' }}>Amount Debited</span>
+                <b style={{ color: '#15803D' }}>₹{approvedItemsTotal.toLocaleString('en-IN')}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748B' }}>Remaining Wallet Balance</span>
+                <b style={{ color: '#071D3A' }}>₹{Number(user.walletBalance || 0).toLocaleString('en-IN')}</b>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexDirection: 'column' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%', padding: '12px 16px', fontSize: 14, fontWeight: 800, borderRadius: 12 }}
+                onClick={() => {
+                  setSlotFinishSummaryOpen(false);
+                  onNavigate('orders');
+                }}
+              >
+                Close Slot &amp; View Orders →
+              </button>
+              {!isSessionFinished && !allMarketPurchased && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ width: '100%', padding: '10px 16px', fontSize: 13, fontWeight: 700, borderRadius: 12 }}
+                  onClick={() => setSlotFinishSummaryOpen(false)}
+                >
+                  Stay in Live Shopping
+                </button>
+              )}
             </div>
           </div>
         </div>
