@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Product } from '@/types';
+import { formatRupeeRange } from '@/lib/priceFormat';
 
 interface CustomizeProductModalProps {
   product: Product | null;
@@ -129,7 +130,7 @@ export default function CustomizeProductModal({
             <div>
               <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text)' }}>{product.name}</div>
               <div style={{ fontSize: 13, color: '#1261B5', fontWeight: 800, marginTop: 2 }}>
-                Est. Budget: ₹{product.estMin.toLocaleString('en-IN')} – ₹{product.estMax.toLocaleString('en-IN')}
+                Est. Budget: {formatRupeeRange(product.estMin, product.estMax)}
               </div>
             </div>
             <div style={{ textAlign: 'right', fontSize: 11, color: '#64748B', fontWeight: 600 }}>

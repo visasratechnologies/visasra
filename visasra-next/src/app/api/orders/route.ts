@@ -223,18 +223,14 @@ export async function POST(req: Request) {
     }
 
     const processedItems = (items as IncomingItem[]).map((it) => {
+      // ONLY items explicitly added via the Store Link flow ('online') are treated as online orders.
+      // Catalog, custom upload ('mind'), and market items always stay in-store and never auto-attach links.
+      const isOnline = it.sourceType === 'online';
+      const normalizedSourceType = isOnline ? 'online' : (it.sourceType === 'mind' ? 'mind' : 'catalog');
       const explicitUrl = it.sourceUrl?.trim() || '';
       const notesUrl = it.notes?.match(/https?:\/\/[^\s]+/)?.[0] || '';
-      const finalUrl = explicitUrl || notesUrl;
+      const finalUrl = isOnline ? (explicitUrl || notesUrl) : (normalizedSourceType === 'mind' ? explicitUrl : '');
       const fullText = `${it.name} ${it.notes || ''} ${finalUrl}`.toLowerCase();
-      const isMapsUrl = /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.google\./i.test(finalUrl);
-
-      const isExplicitMarket = it.sourceType === 'catalog' || it.sourceType === 'mind' || it.sourceType === 'market';
-      const isOnline =
-        it.sourceType === 'online' ||
-        (!isExplicitMarket &&
-          ((Boolean(finalUrl) && !isMapsUrl) ||
-            /amazon|flipkart|myntra|ajio|meesho|tatacliq|nykaa|croma|reliancedigital/i.test(fullText)));
 
       let detectedPlatform = it.onlinePlatform || '';
       if (!detectedPlatform && isOnline) {
@@ -263,8 +259,8 @@ export async function POST(req: Request) {
         estMax: resolvedMax,
         image: cleanImage,
         notes: it.notes || null,
-        sourceType: isOnline ? 'online' : (it.sourceType || 'catalog'),
-        sourceUrl: isExplicitMarket && it.sourceType === 'catalog' ? null : (finalUrl || null),
+        sourceType: normalizedSourceType,
+        sourceUrl: finalUrl || null,
         onlinePlatform: isOnline ? (detectedPlatform || 'Online Store') : null,
         onlineOrderStatus: isOnline ? 'pending_admin' : 'none',
         status: 'waiting',

@@ -28,6 +28,7 @@ import OrderTrackingModal from '@/components/modals/OrderTrackingModal';
 import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
 import { resolveItemImage } from '@/lib/placeholders';
+import { formatItemBudgetLine, formatRupeeRange, getOrderBudgetRange } from '@/lib/priceFormat';
 import {
   SLOT_DURATIONS,
   SLOT_START_HOURS,
@@ -491,6 +492,7 @@ export default function CustomerApp() {
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
             body: JSON.stringify({
               id: op.item.id,
+              productId: op.item.productId || undefined,
               name: op.item.name,
               qty: op.item.qty,
               priceMin: op.item.priceMin,
@@ -498,6 +500,9 @@ export default function CustomerApp() {
               notes: op.item.notes || '',
               image: op.item.image || '',
               images: op.item.images || [],
+              sourceType: op.item.sourceType || 'catalog',
+              sourceUrl: op.item.sourceType === 'catalog' ? '' : (op.item.sourceUrl || ''),
+              categoryName: op.item.categoryName || '',
             }),
           });
         } else if (op.kind === 'remove') {
@@ -2379,74 +2384,12 @@ export default function CustomerApp() {
           } catch { }
         }
 
-        // Read local user cart + dirty flag (even [] is authoritative when dirty after removing the last item)
-        let localUserItems: CartItem[] = [];
-        let hasDirtyLocalCart = false;
-        try {
-          const savedLocal = localStorage.getItem(getCartStorageKey(activeUser.id));
-          if (savedLocal) {
-            const parsedLocal = JSON.parse(savedLocal);
-            if (Array.isArray(parsedLocal)) localUserItems = parsedLocal;
-          }
-          hasDirtyLocalCart = Boolean(localStorage.getItem(getCartDirtyKey(activeUser.id)));
-        } catch { }
-
-        if (cartRevisionRef.current !== startRev) return;
-
-        // 2. If there are unpersisted local changes (adds, edits, or removals), replace DB with local snapshot
-        if (hasDirtyLocalCart) {
-          try {
-            const replaceRes = await fetch('/api/cart', {
-              method: 'POST',
-              cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', ...getAuthHeaders(activeUser) },
-              body: JSON.stringify({
-                action: 'replace',
-                items: localUserItems,
-              }),
-            });
-            if (replaceRes.ok) {
-              const replaceData = await replaceRes.json();
-              if (replaceData.success && Array.isArray(replaceData.items) && cartRevisionRef.current === startRev) {
-                cartRef.current = replaceData.items;
-                setCart(replaceData.items);
-                persistCartLocally(replaceData.items, activeUser.id);
-                clearCartDirty(activeUser.id);
-              }
-            }
-          } catch { }
-          return;
-        }
-
-        // 3. Fetch authoritative cart directly from database
+        // 3. Fetch authoritative cart directly from database (PostgreSQL is source of truth when local cart is clean)
         const res = await fetch('/api/cart', { cache: 'no-store', headers: getAuthHeaders(activeUser) });
         if (!res.ok) return;
         const data = await res.json();
         if (cartRevisionRef.current !== startRev) return;
         const dbItems: CartItem[] = Array.isArray(data.items) ? data.items : [];
-
-        // If DB is empty while clean local storage has items (e.g., offline addition), persist them cleanly
-        if (dbItems.length === 0 && localUserItems.length > 0) {
-          const backfillRes = await fetch('/api/cart', {
-            method: 'POST',
-            cache: 'no-store',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders(activeUser) },
-            body: JSON.stringify({
-              action: 'replace',
-              items: localUserItems,
-            }),
-          });
-          if (backfillRes.ok) {
-            const backfillData = await backfillRes.json();
-            if (backfillData.success && Array.isArray(backfillData.items) && cartRevisionRef.current === startRev) {
-              cartRef.current = backfillData.items;
-              setCart(backfillData.items);
-              persistCartLocally(backfillData.items, activeUser.id);
-              clearCartDirty(activeUser.id);
-            }
-          }
-          return;
-        }
 
         cartRef.current = dbItems;
         setCart(dbItems);
@@ -2747,7 +2690,7 @@ export default function CustomerApp() {
                   />
                   <div className="search-item-text">
                     <div className="search-item-name">{p.name}</div>
-                    <div className="search-item-sub">Est. ₹{p.estMin} – ₹{p.estMax} · Customize &amp; Add</div>
+                    <div className="search-item-sub">Est. {formatRupeeRange(p.estMin, p.estMax)} · Customize &amp; Add</div>
                   </div>
                 </div>
               ))}
@@ -3054,7 +2997,7 @@ export default function CustomerApp() {
 
     setIsBooking(true);
     const currentSlotFee = getSlotFeeForDuration(slotDuration);
-    const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
+    const merchandiseBudget = getOrderBudgetRange(cart).maxSum;
     // Total deposit required = product budget held safely + slot fee for dedicated shopper
     const requiredDeposit = merchandiseBudget + currentSlotFee;
     const shortfall = Math.max(0, requiredDeposit - (user.walletBalance || 0));
@@ -3945,7 +3888,7 @@ export default function CustomerApp() {
                                 />
                               </div>
                               <div className="cd-prod-name">{t.name}</div>
-                              <div className="cd-prod-range">₹{mid.toLocaleString('en-IN')} – ₹{high.toLocaleString('en-IN')}</div>
+                              <div className="cd-prod-range">{formatRupeeRange(mid, high)}</div>
                               <button
                                 type="button"
                                 className="cat-add-btn"
@@ -4098,7 +4041,7 @@ export default function CustomerApp() {
                               <div className="cat-prod-body">
                                 <div className="cat-prod-name">{p.name}</div>
                                 <div className="est-budget-badge">
-                                  <div className="est-budget-val">Est. Budget: ₹{p.estMin.toLocaleString('en-IN')} – ₹{p.estMax.toLocaleString('en-IN')}</div>
+                                  <div className="est-budget-val">Est. Budget: {formatRupeeRange(p.estMin, p.estMax)}</div>
                                   {hasTypes && (
                                     <span className="est-budget-sub">
                                       {`${p.types?.length} distinct sub-types available`}
@@ -4384,7 +4327,7 @@ export default function CustomerApp() {
                         </span>
                         <div className="basket-item-title">{item.name}</div>
                         <div className="basket-item-meta">
-                          Est. ₹{item.priceMin.toLocaleString('en-IN')} – ₹{item.priceMax.toLocaleString('en-IN')} · Qty: {item.qty}
+                          Est. {formatItemBudgetLine(item)}
                         </div>
                       </div>
                       <div className="basket-actions-col">
@@ -4913,7 +4856,7 @@ export default function CustomerApp() {
                       {/* Review & Fee Breakdown + Confirm Bar */}
                       {(() => {
                         const currentSlotFee = getSlotFeeForDuration(slotDuration);
-                        const merchandiseBudget = cart.reduce((sum, item) => sum + (item.priceMax || item.priceMin || 1000) * (item.qty || 1), 0);
+                        const merchandiseBudget = getOrderBudgetRange(cart).maxSum;
                         const totalDepositRequired = merchandiseBudget + currentSlotFee;
                         const walletBalanceNum = Number(user.walletBalance || 0);
                         const walletShortfall = Math.max(0, totalDepositRequired - walletBalanceNum);

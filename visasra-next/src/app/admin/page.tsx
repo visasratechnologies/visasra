@@ -1567,7 +1567,7 @@ export default function AdminCockpit() {
                               )}
                               <div>
                                 <div style={{ fontSize: 11.5, fontWeight: 800, color: '#92400E', marginBottom: 3 }}>
-                                  ₹{pendingQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0), 0).toLocaleString('en-IN')} Due ({pendingQrItems.length})
+                                  ₹{pendingQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || (it.estMin || 0) * (it.qty || 1)), 0).toLocaleString('en-IN')} Due ({pendingQrItems.length})
                                 </div>
                                 <button
                                   type="button"
@@ -1589,7 +1589,7 @@ export default function AdminCockpit() {
                             </div>
                           ) : paidQrItems.length > 0 ? (
                             <span style={{ fontSize: 11.5, fontWeight: 700, color: '#15803D', background: '#DCFCE7', padding: '3px 8px', borderRadius: 999 }}>
-                              ✓ Paid (₹{paidQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0), 0).toLocaleString('en-IN')})
+                              ✓ Paid (₹{paidQrItems.reduce((s, it) => s + (it.shopPaymentAmount || it.approvedAmount || (it.estMin || 0) * (it.qty || 1)), 0).toLocaleString('en-IN')})
                             </span>
                           ) : (
                             <span style={{ fontSize: 11.5, color: '#8B9CB5' }}>Awaiting QR</span>
@@ -2646,7 +2646,7 @@ export default function AdminCockpit() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
                           {multiBatches.map(([qrUrl, batchItems], bIdx) => {
                             const batchTotal = batchItems.reduce(
-                              (s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0),
+                              (s, it) => s + (it.shopPaymentAmount || it.approvedAmount || (it.estMin || 0) * (it.qty || 1)),
                               0
                             );
                             const batchProofKey = batchItems[0].id;
@@ -2963,7 +2963,7 @@ export default function AdminCockpit() {
                                 <div style={{ flex: 1, minWidth: 200 }}>
                                   <div style={{ fontSize: 12.5, fontWeight: 700, color: isPaid ? '#166534' : '#92400E', marginBottom: 8 }}>
                                     {isPaid
-                                      ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})`
+                                      ? `Store counter paid (₹${(item.shopPaymentAmount || item.approvedAmount || (item.estMin || 0) * (item.qty || 1)).toLocaleString('en-IN')})`
                                       : 'Shopper uploaded store counter UPI QR — scan & pay merchant'}
                                   </div>
                                   {qrDue && (
@@ -3004,7 +3004,7 @@ export default function AdminCockpit() {
                                       </label>
                                       <button
                                         type="button"
-                                        onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || item.estMin || 0)}
+                                        onClick={() => handleApproveShopPayment(item.id, item.shopPaymentAmount || item.approvedAmount || (item.estMin || 0) * (item.qty || 1))}
                                         style={{
                                           background: '#2F7D4A',
                                           color: '#fff',
@@ -3017,7 +3017,7 @@ export default function AdminCockpit() {
                                           alignSelf: 'flex-start',
                                         }}
                                       >
-                                        Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || item.estMin || 0).toLocaleString('en-IN')})
+                                        Confirm &amp; Pay Store (₹{(item.shopPaymentAmount || item.approvedAmount || (item.estMin || 0) * (item.qty || 1)).toLocaleString('en-IN')})
                                       </button>
                                     </div>
                                   )}

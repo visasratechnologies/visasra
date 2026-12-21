@@ -52,7 +52,7 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
   ) || 0;
 
   const approvedItemsTotal = liveSessionData?.products?.reduce(
-    (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').reduce((s, o) => s + o.price, 0) || 0),
+    (acc, p) => acc + (p.options?.filter(o => o.status === 'approved').reduce((s, o) => s + o.price * (p.qty || 1), 0) || 0),
     0
   ) || 0;
 

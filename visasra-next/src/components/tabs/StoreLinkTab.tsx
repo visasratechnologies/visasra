@@ -3,6 +3,7 @@
 import React from 'react';
 import type { CartItem } from '@/types/customer';
 import { resolveItemImage } from '@/lib/placeholders';
+import { formatItemBudgetLine } from '@/lib/priceFormat';
 
 interface StoreLinkTabProps {
   cart: CartItem[];
@@ -195,7 +196,7 @@ export function StoreLinkTab({
                 </span>
                 <div className="basket-item-title">{item.name}</div>
                 <div className="basket-item-meta">
-                  Est. ₹{item.priceMin.toLocaleString('en-IN')} – ₹{item.priceMax.toLocaleString('en-IN')} · Qty: {item.qty}
+                  Est. {formatItemBudgetLine(item)}
                 </div>
               </div>
               <button

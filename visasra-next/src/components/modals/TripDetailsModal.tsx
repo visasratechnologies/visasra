@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { CartItem, Address, User } from '@/types/customer';
+import { formatItemBudgetLine } from '@/lib/priceFormat';
 
 interface TripDetailsModalProps {
   isOpen: boolean;
@@ -170,7 +171,7 @@ export const TripDetailsModal: React.FC<TripDetailsModalProps> = ({
                       }}
                     />
                     <span>
-                      {item.name} (x{item.qty || 1}) · Est: ₹{(item.priceMax || item.priceMin || 1000).toLocaleString('en-IN')}
+                      {item.name} (x{item.qty || 1}) · Est: {formatItemBudgetLine(item)}
                     </span>
                   </div>
                 ))}

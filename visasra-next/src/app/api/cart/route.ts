@@ -222,11 +222,16 @@ export async function POST(req: Request) {
       for (const raw of items as IncomingCartItem[]) {
         if (!raw.name) continue;
 
-        // Check if an item already exists with matching name & sourceType or matching productId
+        // Check if an identical item already exists
+        const incomingData = buildCartItemData(cart.id, raw);
         const existing = cart.items.find(
           (i) =>
-            (raw.productId && i.productId === raw.productId) ||
-            (i.name.toLowerCase() === raw.name.toLowerCase() && i.sourceType === (raw.sourceType || 'catalog'))
+            (raw.productId ? i.productId === raw.productId : i.name.toLowerCase() === incomingData.name.toLowerCase()) &&
+            i.sourceType === incomingData.sourceType &&
+            (i.notes || '') === (incomingData.notes || '') &&
+            (i.sourceUrl || '') === (incomingData.sourceUrl || '') &&
+            Number(i.priceMin) === incomingData.priceMin &&
+            Number(i.priceMax) === incomingData.priceMax
         );
 
         if (existing) {
@@ -234,15 +239,14 @@ export async function POST(req: Request) {
             prisma.cartItem.update({
               where: { id: existing.id },
               data: {
-                qty: existing.qty + (raw.qty || 1),
-                notes: raw.notes ? `${existing.notes || ''} ${raw.notes}`.trim() : existing.notes,
+                qty: existing.qty + incomingData.qty,
               },
             })
           );
         } else {
           ops.push(
             prisma.cartItem.create({
-              data: buildCartItemData(cart.id, raw),
+              data: incomingData,
             })
           );
         }
@@ -306,7 +310,7 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const { id, qty, notes, priceMin, priceMax, name, image, images } = body;
+    const { id, qty, notes, priceMin, priceMax, name, image, images, sourceType, sourceUrl, categoryName } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Item ID is required' }, { status: 400 });
@@ -334,20 +338,50 @@ export async function PUT(req: Request) {
         name?: string;
         image?: string | null;
         images?: Prisma.InputJsonValue;
+        sourceType?: string;
+        sourceUrl?: string | null;
+        categoryName?: string | null;
       } = {};
 
-      if (typeof qty === 'number') updateData.qty = qty;
+      if (typeof qty === 'number') updateData.qty = Math.max(1, qty);
       if (typeof notes === 'string') updateData.notes = notes.trim() || null;
-      if (typeof priceMin === 'number') updateData.priceMin = priceMin;
-      if (typeof priceMax === 'number') updateData.priceMax = priceMax;
+      if (typeof priceMin === 'number' && !Number.isNaN(priceMin)) updateData.priceMin = Math.max(0, priceMin);
+      if (typeof priceMax === 'number' && !Number.isNaN(priceMax)) {
+        const minBound = updateData.priceMin ?? 0;
+        updateData.priceMax = Math.max(minBound, priceMax);
+      }
       if (typeof name === 'string' && name.trim()) updateData.name = name.trim();
-      if (typeof image === 'string') updateData.image = image.trim() || null;
-      if (Array.isArray(images)) updateData.images = images as unknown as Prisma.InputJsonValue;
+      if (typeof image === 'string') updateData.image = sanitizeItemImage(image);
+      if (Array.isArray(images)) {
+        const cleanImgs = images.filter(
+          (u): u is string => typeof u === 'string' && u.trim().length > 0 && !u.startsWith('/images/categories/')
+        );
+        updateData.images = cleanImgs as unknown as Prisma.InputJsonValue;
+      }
+      if (typeof sourceType === 'string') {
+        const normType = normalizeSourceType(sourceType);
+        updateData.sourceType = normType;
+        if (normType === 'catalog') {
+          updateData.sourceUrl = null;
+        }
+      }
+      if (typeof sourceUrl === 'string' && updateData.sourceType !== 'catalog') {
+        updateData.sourceUrl = sourceUrl.trim() || null;
+      }
+      if (typeof categoryName === 'string') {
+        updateData.categoryName = categoryName.trim() || null;
+      }
 
-      await prisma.cartItem.updateMany({
+      const updated = await prisma.cartItem.updateMany({
         where: { id, cartId: cart.id },
         data: updateData,
       });
+
+      if (updated.count === 0 && typeof name === 'string' && name.trim()) {
+        await prisma.cartItem.create({
+          data: buildCartItemData(cart.id, body as IncomingCartItem),
+        });
+      }
     }
 
     const itemsList = await prisma.cartItem.findMany({
