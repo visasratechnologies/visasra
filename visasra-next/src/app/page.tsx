@@ -2010,13 +2010,10 @@ export default function CustomerApp() {
   ) => {
     if (!selectedCategoryForView || !selectedProductForTypes) return;
     const prodPhoto = getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name);
-    const subPhotos: string[] = [];
-    if (typePhoto && !typePhoto.startsWith('/images/categories/')) {
-      subPhotos.push(typePhoto);
-    }
-    if (prodPhoto && !prodPhoto.startsWith('/images/categories/')) {
-      subPhotos.push(prodPhoto);
-    }
+    const cleanTypePhoto = typePhoto && !typePhoto.startsWith('/images/categories/') ? typePhoto : '';
+    const cleanFallbackPhoto = prodPhoto && !prodPhoto.startsWith('/images/categories/') ? prodPhoto : '';
+    const singlePhoto = resolveItemImage(cleanTypePhoto || cleanFallbackPhoto, 'catalog', variety.name);
+    const singlePhotos = singlePhoto ? [singlePhoto] : [];
 
     setCustomizingProduct({
       id: `${selectedProductForTypes.id}-${productSlug(variety.name)}`,
@@ -2024,16 +2021,16 @@ export default function CustomerApp() {
       price: minVal,
       estMin: minVal,
       estMax: maxVal,
-      image: typePhoto,
-      images: subPhotos,
+      image: singlePhoto,
+      images: singlePhotos,
       description: `Specific ${variety.name} variety of ${selectedProductForTypes.name} sourced directly from verified Indian merchants.`,
       categoryName: selectedCategoryForView.name,
       tag: 'Specific Variety',
     });
     setCustomizingQty(1);
     setCustomizingNotes('');
-    setCustomizingImg(typePhoto);
-    setCustomizingImgs(subPhotos);
+    setCustomizingImg(singlePhoto);
+    setCustomizingImgs(singlePhotos);
     setActiveProductPhotoIdx(0);
   };
 
