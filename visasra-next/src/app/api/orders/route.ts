@@ -304,11 +304,8 @@ export async function POST(req: Request) {
 
     const winMatch = /^h(\d+)-/.exec(String(slotWindow || ''));
     const rawDur = Number(body.slotDurationHours) || (winMatch ? Number(winMatch[1]) : 3) || 3;
-    const isPremiumRequest =
-      body.slotTier === 'premium' ||
-      rawDur === 10;
     const validDuration: SlotDuration =
-      rawDur === 1 || rawDur === 2 || rawDur === 3 || rawDur === 5 || (rawDur === 10 && isPremiumRequest)
+      rawDur === 1 || rawDur === 2 || rawDur === 3 || rawDur === 5 || rawDur === 10
         ? rawDur
         : 3;
 
@@ -341,7 +338,7 @@ export async function POST(req: Request) {
     const preferredStoreName = typeof body.preferredStore === 'string' && body.preferredStore.trim()
       ? body.preferredStore.trim()
       : null;
-    const slotTier = body.slotTier === 'premium' || preferredStoreName ? 'premium' : 'local';
+    const slotTier = body.slotTier === 'premium' || validDuration === 10 || preferredStoreName ? 'premium' : 'local';
     const slotDurationHours = validDuration;
 
     // Optional atomic Razorpay shortfall top-up bundled into booking (eliminates extra roundtrip)

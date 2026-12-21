@@ -14113,6 +14113,9 @@ html.logged-out body {
     gap: 8px !important;
     margin-bottom: 20px !important;
   }
+  .slot-mockup-dur-pill-full {
+    grid-column: 1 / -1;
+  }
   .slot-mockup-dur-pill {
     padding: 12px 6px !important;
     align-items: center;
@@ -14145,7 +14148,7 @@ html.logged-out body {
 
 .slot-mockup-dur-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 24px;
 }
@@ -14154,7 +14157,7 @@ html.logged-out body {
   border: 1.2px solid #E2E8F0;
   background: #FFFFFF;
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 14px 12px;
   cursor: pointer;
   transition: all 0.15s ease;
   display: flex;

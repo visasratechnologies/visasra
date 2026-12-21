@@ -6,7 +6,7 @@ export const TODAY_GRACE_MINUTES = 5;
 export const MAX_ITEMS_FOR_1H_SLOT = 3;
 export const PREMIUM_FULL_DAY_DURATION: SlotDuration = 10;
 
-export const SLOT_DURATIONS: readonly SlotDuration[] = [1, 2, 3, 5] as const;
+export const SLOT_DURATIONS: readonly SlotDuration[] = [1, 2, 3, 5, 10] as const;
 export const SLOT_START_HOURS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
 
 export const SLOT_FEES: Record<SlotDuration, number> = {
@@ -108,7 +108,7 @@ export function isDurationAllowedForDate(
   if (available.length === 0) {
     return {
       allowed: false,
-      reason: 'Ends past 9 PM today',
+      reason: duration === PREMIUM_FULL_DAY_DURATION ? '11 AM passed · pick Tomorrow+' : 'Ends past 9 PM today',
     };
   }
   return { allowed: true };
@@ -121,7 +121,7 @@ export function buildSlotDateStrip(
   isPremiumOnly = false
 ): Array<{ label: string; date: string; day: string; isToday: boolean }> {
   const ist = getNowInIST(now);
-  // Standard slots show Today if any 1-5h duration fits; Premium Full-Day (11 AM - 9 PM) checks 10h fit
+  // Check Today based on requested durations (for Full Day 10h, skip Today once 11 AM start has passed)
   const todayHasAnySlot = isPremiumOnly
     ? isDurationAllowedForDate(ist.dateIso, PREMIUM_FULL_DAY_DURATION, cartItemCount, now).allowed
     : SLOT_DURATIONS.some(
