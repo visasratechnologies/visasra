@@ -205,10 +205,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing required order details' }, { status: 400 });
     }
 
-    // Process items and classify whether they are online (Amazon, Flipkart, etc.) or physical market
+    // Process items cleanly: catalog ('catalog'), upload ('mind'), and store link ('online') stay strictly separated
     interface IncomingItem {
       name: string;
       category?: string;
+      categoryName?: string;
       qty?: number;
       estMin?: number;
       estMax?: number;
@@ -228,9 +229,11 @@ export async function POST(req: Request) {
       const fullText = `${it.name} ${it.notes || ''} ${finalUrl}`.toLowerCase();
       const isMapsUrl = /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.google\./i.test(finalUrl);
 
+      // Catalog and custom upload ('mind') items are ALWAYS sourced in-store, never hijacked as online concierge
+      const isExplicitMarket = it.sourceType === 'catalog' || it.sourceType === 'mind' || it.sourceType === 'market';
       const isOnline =
         it.sourceType === 'online' ||
-        (it.sourceType !== 'mind' &&
+        (!isExplicitMarket &&
           ((Boolean(finalUrl) && !isMapsUrl) ||
             /amazon|flipkart|myntra|ajio|meesho|tatacliq|nykaa|croma|reliancedigital/i.test(fullText)));
 
@@ -250,16 +253,18 @@ export async function POST(req: Request) {
       const rawMax = it.estMax !== undefined && it.estMax !== null ? Number(it.estMax) : it.priceMax !== undefined && it.priceMax !== null ? Number(it.priceMax) : NaN;
       const resolvedMin = !Number.isNaN(rawMin) ? Math.max(0, rawMin) : 0;
       const resolvedMax = !Number.isNaN(rawMax) ? Math.max(resolvedMin, rawMax) : resolvedMin;
+      const rawImg = typeof it.image === 'string' ? it.image.trim() : '';
+      const cleanImage = rawImg && !rawImg.startsWith('/images/categories/') ? rawImg : null;
 
       return {
         name: it.name,
-        category: it.category || (isOnline ? 'Online Concierge' : 'General'),
+        category: it.category || it.categoryName || (isOnline ? 'Online Concierge' : 'General'),
         qty: it.qty || 1,
         estMin: resolvedMin,
         estMax: resolvedMax,
-        image: it.image || null,
+        image: cleanImage,
         notes: it.notes || null,
-        sourceType: isOnline ? 'online' : (it.sourceType || 'market'),
+        sourceType: isOnline ? 'online' : (it.sourceType || 'catalog'),
         sourceUrl: finalUrl || null,
         onlinePlatform: isOnline ? (detectedPlatform || 'Online Store') : null,
         onlineOrderStatus: isOnline ? 'pending_admin' : 'none',
@@ -273,18 +278,15 @@ export async function POST(req: Request) {
 
     const orderNumber = `VIS-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Parallelize independent worker lookup & slot uniqueness check (minimal column projection)
-    const [worker, existingSession] = await Promise.all([
-      hasMarket
-        ? prisma.worker.findFirst({
-            where: { status: 'active', kycStatus: 'verified' },
-            select: { id: true, name: true },
-          })
-        : Promise.resolve(null),
-      prisma.liveSession.findUnique({ where: { slotKey }, select: { id: true } }),
-    ]);
+    // Guarantee every new order gets an isolated unique slotKey (no cross-order collisions)
+    const worker = hasMarket
+      ? await prisma.worker.findFirst({
+          where: { status: 'active', kycStatus: 'verified' },
+          select: { id: true, name: true },
+        })
+      : null;
 
-    const finalSlotKey = existingSession ? `${slotKey}|${orderNumber}` : slotKey;
+    const finalSlotKey = `${slotKey}|${orderNumber}`;
 
     const stages = orderType === 'online'
       ? [

@@ -136,7 +136,7 @@ export default function WorkerMainPortal({
   const [slotInitialItemId, setSlotInitialItemId] = useState<string | null>(null);
   const [acceptingKey, setAcceptingKey] = useState<string | null>(null);
 
-  // Restore tab/open-slot selection across page reloads for this worker
+  // Restore tab filter across reloads, but only stay inside an open slot if it is still live/unstarted
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(`visasra_worker_ui_v1_${worker.id}`);
@@ -145,7 +145,10 @@ export default function WorkerMainPortal({
       if (saved.activeTab) setActiveTab(saved.activeTab);
       if (saved.slotsFilter) setSlotsFilter(saved.slotsFilter);
       if (typeof saved.activeSlotKey === 'string' && saved.activeSlotKey) {
-        setActiveSlotKey(saved.activeSlotKey);
+        const matched = sessions.find((s) => s.slotKey === saved.activeSlotKey);
+        if (matched && phaseOf(matched) !== 'done') {
+          setActiveSlotKey(saved.activeSlotKey);
+        }
       }
     } catch {}
   }, [worker.id]);

@@ -249,7 +249,7 @@ export function CartTab({
                   {/* Thumbnail */}
                   <div style={{ position: 'relative', flexShrink: 0 }}>
                     <img
-                      src={resolveItemImage(item.image, item.sourceType)}
+                      src={resolveItemImage(item.image, item.sourceType, item.name)}
                       alt={item.name}
                       style={{
                         width: 72,

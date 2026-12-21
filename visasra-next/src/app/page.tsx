@@ -2600,7 +2600,16 @@ export default function CustomerApp() {
                   key={p.id}
                   className="search-item-row"
                   onClick={() => {
-                    setCustomizingProduct(p);
+                    const fallbackCatSlug = p.categoryName ? productSlug(p.categoryName) : '';
+                    const cleanSearchImg =
+                      p.image && !p.image.startsWith('/images/categories/')
+                        ? p.image
+                        : resolveItemImage(fallbackCatSlug ? getProductImg(fallbackCatSlug, p.name) : null, 'catalog', p.name);
+                    setCustomizingProduct({
+                      ...p,
+                      image: cleanSearchImg,
+                      images: (p.images || []).filter((u) => !u.startsWith('/images/categories/')),
+                    });
                     setSearchQuery('');
                     setSearchFocused(false);
                     if (isMobile) setMobileSearchOpen(false);
@@ -2917,6 +2926,8 @@ export default function CustomerApp() {
       }
     ) => {
       try {
+        // Wait for any in-flight cart write to finish before placing order so it cannot overwrite DB cart clearance
+        await cartSyncChainRef.current.catch(() => { });
         const slotKey = `${selectedDate}|${selectedSlotWindow}`;
         const res = await fetch('/api/orders', {
           method: 'POST',
@@ -3906,8 +3917,8 @@ export default function CustomerApp() {
                                   } else {
                                     setCustomizingProduct({
                                       ...p,
-                                      image: p.image || prodImg,
-                                      images: cardPhotos,
+                                      image: resolveItemImage(p.image || prodImg, 'catalog', p.name),
+                                      images: cardPhotos.filter((u) => !u.startsWith('/images/categories/')),
                                       categoryName: selectedCategoryForView.name,
                                     });
                                     setCustomizingQty(1);
@@ -3959,8 +3970,8 @@ export default function CustomerApp() {
                                     } else {
                                       setCustomizingProduct({
                                         ...p,
-                                        image: prodImg,
-                                        images: cardPhotos,
+                                        image: resolveItemImage(prodImg, 'catalog', p.name),
+                                        images: cardPhotos.filter((u) => !u.startsWith('/images/categories/')),
                                         categoryName: selectedCategoryForView.name,
                                       });
                                       setCustomizingQty(1);
@@ -5013,6 +5024,10 @@ export default function CustomerApp() {
           onClose={() => setCustomizingProduct(null)}
           onAdd={async ({ qty, priceMin, priceMax, notes, images }) => {
             const prod = customizingProduct;
+            const rawProdImg = prod.image && !prod.image.startsWith('/images/categories/') ? prod.image : '';
+            const chosenImage = images[0] || resolveItemImage(rawProdImg, 'catalog', prod.name);
+            const cleanCardPhotos = (images.length > 0 ? images : (prod.images || []))
+              .filter((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/categories/'));
             const newItem: CartItem = {
               id: `${prod.id}-${Date.now()}`,
               productId: prod.id,
@@ -5020,8 +5035,8 @@ export default function CustomerApp() {
               qty,
               priceMin,
               priceMax,
-              image: images[0] || prod.image,
-              images: images.length > 0 ? images : (prod.images || [prod.image]),
+              image: chosenImage,
+              images: cleanCardPhotos.length > 0 ? cleanCardPhotos : [chosenImage],
               notes: notes.trim() || undefined,
               sourceType: 'catalog',
               categoryName: prod.categoryName,
