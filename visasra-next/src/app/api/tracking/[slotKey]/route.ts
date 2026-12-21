@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { serializeOrderItem } from '@/lib/orderNormalizer';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -21,7 +22,10 @@ export async function GET(
         ],
       },
       include: {
-        items: true,
+        items: {
+          include: { options: { orderBy: { createdAt: 'asc' } } },
+          orderBy: { id: 'asc' },
+        },
         stageHistory: {
           orderBy: { updatedAt: 'asc' },
         },
@@ -92,13 +96,7 @@ export async function GET(
       shippingNote: order.shippingNote,
       shippedAt: order.shippedAt,
       deliveredAt: order.deliveredAt,
-      items: order.items.map((it) => ({
-        ...it,
-        estMin: Number(it.estMin) || 0,
-        estMax: Number(it.estMax) || 0,
-        approvedAmount: it.approvedAmount !== null && it.approvedAmount !== undefined ? Number(it.approvedAmount) : undefined,
-        shopPaymentAmount: it.shopPaymentAmount !== null && it.shopPaymentAmount !== undefined ? Number(it.shopPaymentAmount) : undefined,
-      })),
+      items: order.items.map((it) => serializeOrderItem(it, { includeShopQr: false })),
       stages,
       shopper: worker
         ? {

@@ -4,6 +4,7 @@ import { getUserFromRequest, createSession } from '@/lib/session';
 import { getAdminFromRequest } from '@/lib/jwt';
 import { verifyRazorpayPaymentSignature } from '@/lib/razorpayServer';
 import { notifyAdminNewOrder } from '@/lib/orderEmails';
+import { serializeOrderItem } from '@/lib/orderNormalizer';
 import {
   getNowInIST,
   getSlotFeeForDuration,
@@ -27,9 +28,12 @@ export async function GET(req: Request) {
       if (!admin) {
         return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 401 });
       }
-      const orders = await prisma.order.findMany({
+      const rawAdminOrders = await prisma.order.findMany({
         include: {
-          items: { include: { options: true } },
+          items: {
+            include: { options: { orderBy: { createdAt: 'asc' } } },
+            orderBy: { id: 'asc' },
+          },
           liveSession: {
             include: {
               worker: {
@@ -49,6 +53,14 @@ export async function GET(req: Request) {
         },
         orderBy: { createdAt: 'desc' },
       });
+      const orders = rawAdminOrders.map((o) => ({
+        ...o,
+        totalAmount: Number(o.totalAmount) || 0,
+        shippingFee: o.shippingFee !== null && o.shippingFee !== undefined ? Number(o.shippingFee) : null,
+        customsFee: o.customsFee !== null && o.customsFee !== undefined ? Number(o.customsFee) : null,
+        parcelWeightKg: o.parcelWeightKg !== null && o.parcelWeightKg !== undefined ? Number(o.parcelWeightKg) : null,
+        items: o.items.map((it) => serializeOrderItem(it, { includeShopQr: true })),
+      }));
       return NextResponse.json(
       { success: true, orders },
       {
@@ -102,8 +114,9 @@ export async function GET(req: Request) {
       include: {
         items: {
           include: {
-            options: true,
+            options: { orderBy: { createdAt: 'asc' } },
           },
+          orderBy: { id: 'asc' },
         },
         liveSession: {
           include: {
@@ -130,19 +143,7 @@ export async function GET(req: Request) {
       shippingFee: o.shippingFee !== null && o.shippingFee !== undefined ? Number(o.shippingFee) : null,
       customsFee: o.customsFee !== null && o.customsFee !== undefined ? Number(o.customsFee) : null,
       parcelWeightKg: o.parcelWeightKg !== null && o.parcelWeightKg !== undefined ? Number(o.parcelWeightKg) : null,
-      items: o.items.map((it) => ({
-        ...it,
-        estMin: Number(it.estMin) || 0,
-        estMax: Number(it.estMax) || 0,
-        approvedAmount: it.approvedAmount !== null && it.approvedAmount !== undefined ? Number(it.approvedAmount) : undefined,
-        shopPaymentAmount: it.shopPaymentAmount !== null && it.shopPaymentAmount !== undefined ? Number(it.shopPaymentAmount) : undefined,
-        options: Array.isArray(it.options)
-          ? it.options.map((opt) => ({
-              ...opt,
-              price: Number(opt.price) || 0,
-            }))
-          : [],
-      })),
+      items: o.items.map((it) => serializeOrderItem(it, { includeShopQr: false })),
     }));
 
     return NextResponse.json(
@@ -454,7 +455,10 @@ export async function POST(req: Request) {
             : {}),
         },
         include: {
-          items: true,
+          items: {
+            include: { options: { orderBy: { createdAt: 'asc' } } },
+            orderBy: { id: 'asc' },
+          },
           liveSession: true,
           stageHistory: true,
         },
@@ -463,7 +467,17 @@ export async function POST(req: Request) {
 
     const txResults = await prisma.$transaction(txOps);
     const updatedUser = txResults[0] as { walletBalance: unknown };
-    const order = txResults[txResults.length - 1];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawCreatedOrder = txResults[txResults.length - 1] as any;
+    const order = rawCreatedOrder
+      ? {
+          ...rawCreatedOrder,
+          totalAmount: Number(rawCreatedOrder.totalAmount) || 0,
+          items: Array.isArray(rawCreatedOrder.items)
+            ? rawCreatedOrder.items.map((it: unknown) => serializeOrderItem(it, { includeShopQr: false }))
+            : [],
+        }
+      : null;
 
     const formattedAddress = shippingAddress
       ? [

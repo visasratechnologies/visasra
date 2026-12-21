@@ -13,11 +13,18 @@ export interface LiveOption {
 export interface LiveProductItem {
   itemId: string;
   name: string;
+  category?: string | null;
   qty: number;
   estMin: number;
   estMax: number;
   image?: string | null;
   notes?: string | null;
+  sourceType?: string;
+  sourceUrl?: string | null;
+  onlinePlatform?: string | null;
+  onlineOrderStatus?: string | null;
+  onlineOrderNumber?: string | null;
+  onlineTrackingNumber?: string | null;
   workerNote?: string | null;
   rejectionReason?: string | null;
   rejectedAt?: string | null;

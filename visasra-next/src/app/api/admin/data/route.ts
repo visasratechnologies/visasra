@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminFromRequest } from '@/lib/jwt';
+import { serializeOrderItem } from '@/lib/orderNormalizer';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -68,6 +69,13 @@ export async function GET(req: Request) {
               estMax: true,
               image: true,
               notes: true,
+              sourceType: true,
+              sourceUrl: true,
+              onlinePlatform: true,
+              onlineOrderStatus: true,
+              onlineOrderNumber: true,
+              onlineTrackingNumber: true,
+              onlinePurchaseNotes: true,
               status: true,
               approvedAmount: true,
               workerNote: true,
@@ -82,8 +90,11 @@ export async function GET(req: Request) {
               paymentNudgeAt: true,
               collectedAt: true,
               billImage: true,
-              options: true,
+              options: {
+                orderBy: { createdAt: 'asc' },
+              },
             },
+            orderBy: { id: 'asc' },
           },
           liveSession: {
             select: {
@@ -196,19 +207,7 @@ export async function GET(req: Request) {
               : null,
           }
         : null,
-      items: o.items.map((item) => ({
-        ...item,
-        estMin: Number(item.estMin) || 0,
-        estMax: Number(item.estMax) || 0,
-        approvedAmount: item.approvedAmount ? Number(item.approvedAmount) : 0,
-        shopPaymentAmount: item.shopPaymentAmount ? Number(item.shopPaymentAmount) : 0,
-        options: Array.isArray(item.options)
-          ? item.options.map((opt) => ({
-              ...opt,
-              price: Number(opt.price) || 0,
-            }))
-          : [],
-      })),
+      items: o.items.map((item) => serializeOrderItem(item, { includeShopQr: true })),
     }));
 
     return NextResponse.json(

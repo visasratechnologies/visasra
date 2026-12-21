@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getWorkerFromRequest } from '@/lib/jwt';
 import { broadcastLiveEvent } from '@/lib/eventBus';
 import { computeGoLiveTiming } from '@/lib/liveSessionHelpers';
+import { sanitizeWorkerSession } from '@/lib/orderNormalizer';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -59,9 +60,6 @@ export async function GET(req: Request) {
           order: {
             include: {
               items: {
-                where: {
-                  sourceType: { not: 'online' },
-                },
                 include: {
                   options: {
                     orderBy: { createdAt: 'asc' },
@@ -120,51 +118,8 @@ export async function GET(req: Request) {
       }
       : null;
 
-    // Sanitize sessions to protect customer private residence & phone while formatting numeric decimals cleanly
-    const sanitizedSessions = sessions.map((s) => {
-      const order = s.order;
-      const rawAddr = order?.shippingAddress as Record<string, unknown> | null;
-      const safeAddr = rawAddr
-        ? {
-          city: String(rawAddr.city || 'Overseas Destination'),
-          country: String(rawAddr.country || 'International'),
-        }
-        : null;
-
-      return {
-        ...s,
-        slotTier: s.slotTier || order?.slotTier || 'local',
-        slotDurationHours: s.slotDurationHours || 3,
-        lateMinutes: Number(s.lateMinutes || 0),
-        locationSharingEnabled: s.locationSharingEnabled !== false,
-        user: {
-          name: s.user?.name || 'Visasra Client',
-        },
-        order: order
-          ? {
-            ...order,
-            totalAmount: Number(order.totalAmount) || 0,
-            slotTier: order.slotTier || s.slotTier || 'local',
-            shippingAddress: safeAddr,
-            items: order.items.map((it) => ({
-              ...it,
-              estMin: Number(it.estMin) || 0,
-              estMax: Number(it.estMax) || 0,
-              approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
-              shopPaymentAmount: it.shopPaymentAmount ? Number(it.shopPaymentAmount) : undefined,
-              options: it.options.map((opt) => ({
-                ...opt,
-                price: Number(opt.price) || 0,
-                images:
-                  Array.isArray(opt.images) && opt.images.length > 0
-                    ? opt.images
-                    : [opt.image].filter(Boolean),
-              })),
-            })),
-          }
-          : null,
-      };
-    });
+    // Sanitize sessions to protect customer private residence & phone while preserving ALL items identically
+    const sanitizedSessions = sessions.map((s) => sanitizeWorkerSession(s));
 
     return NextResponse.json(
       {
@@ -536,9 +491,9 @@ export async function POST(req: Request) {
     if (action === 'start_trip' || action === 'arrive' || (action === 'update_stage' && stage)) {
       const nextStage = action === 'start_trip' ? 'shopping' : action === 'arrive' ? 'shopping' : stage;
       if (['purchased', 'heading_to_dark_store', 'packed'].includes(String(nextStage))) {
-        const items = session.order?.items || [];
-        const hasPending = items.some((i) => i.status === 'waiting' || i.status === 'options_ready' || i.status === 'approved');
-        const hasPurchased = items.some((i) => i.status === 'purchased' || Boolean(i.collectedAt));
+        const marketItems = (session.order?.items || []).filter((i) => i.sourceType !== 'online');
+        const hasPending = marketItems.some((i) => i.status === 'waiting' || i.status === 'options_ready' || i.status === 'approved');
+        const hasPurchased = marketItems.some((i) => i.status === 'purchased' || Boolean(i.collectedAt));
         if (hasPending || !hasPurchased) {
           return NextResponse.json(
             { error: 'Complete customer approval, store payment, and item collection before finishing shopping.' },
@@ -726,11 +681,12 @@ export async function POST(req: Request) {
       const refreshed = await prisma.liveSession.findUnique({
         where: { slotKey: decodedKey },
         include: {
+          user: { select: { name: true, phone: true } },
           worker: true,
           order: { include: { items: { include: { options: { orderBy: { createdAt: 'asc' } } }, orderBy: { id: 'asc' } } } },
         },
       });
-      return NextResponse.json({ success: true, createdItemId: createdItem.id, newItem: createdItem, session: refreshed });
+      return NextResponse.json({ success: true, createdItemId: createdItem.id, newItem: createdItem, session: sanitizeWorkerSession(refreshed) });
     }
 
     // 8. Upload Shop QR & price to Admin (supports nested qrData or top-level qrImage + amount)
@@ -787,7 +743,7 @@ export async function POST(req: Request) {
         },
       });
 
-      const allItems = session.order?.items || [];
+      const allItems = (session.order?.items || []).filter((it) => it.sourceType !== 'online');
       // Items without a replacement needed that are purchased or replaced
       const allActivePurchased = allItems
         .filter((it) => it.status !== 'needs_options')
@@ -805,20 +761,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Item collected and ready for dark store' });
     }
 
-    // Helper: Ensure at least 1 item is purchased and NO active items are unapproved/unbought
+    // Helper: Ensure at least 1 in-store item is purchased and NO active in-store items await action
     const assertReadyForHandover = () => {
-      const items = session.order?.items || [];
-      const awaitingSourcingOrCustomer = items.filter(
+      const marketItems = (session.order?.items || []).filter((i) => i.sourceType !== 'online');
+      const awaitingSourcingOrCustomer = marketItems.filter(
         (i) => i.status === 'waiting' || i.status === 'options_ready'
       );
       if (awaitingSourcingOrCustomer.length > 0) {
         return `Cannot finish shopping yet: ${awaitingSourcingOrCustomer.length} item(s) still await options or customer acceptance.`;
       }
-      const awaitingPaymentOrCollection = items.filter((i) => i.status === 'approved');
+      const awaitingPaymentOrCollection = marketItems.filter((i) => i.status === 'approved');
       if (awaitingPaymentOrCollection.length > 0) {
         return `Cannot finish shopping yet: confirm Admin payment and collect all ${awaitingPaymentOrCollection.length} approved item(s) first.`;
       }
-      const purchasedItems = items.filter((i) => i.status === 'purchased' || Boolean(i.collectedAt));
+      const purchasedItems = marketItems.filter((i) => i.status === 'purchased' || Boolean(i.collectedAt));
       if (purchasedItems.length === 0) {
         return 'Cannot complete or head to dark store with 0 purchased items.';
       }
@@ -941,6 +897,7 @@ export async function POST(req: Request) {
     const updated = await prisma.liveSession.findUnique({
       where: { slotKey: decodedKey },
       include: {
+        user: { select: { name: true, phone: true } },
         worker: true,
         order: {
           include: {
@@ -953,7 +910,7 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, session: updated });
+    return NextResponse.json({ success: true, session: sanitizeWorkerSession(updated) });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Action failed';
     return NextResponse.json({ error: message }, { status: 500 });

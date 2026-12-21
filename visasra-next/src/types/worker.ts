@@ -20,7 +20,10 @@ export interface OrderItem {
   estMax: number;
   image?: string;
   notes?: string;
+  sourceType?: string;
   sourceUrl?: string | null;
+  onlinePlatform?: string | null;
+  onlineOrderStatus?: string | null;
   workerNote?: string | null;
   rejectionReason?: string | null;
   rejectedAt?: string | null;

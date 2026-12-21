@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { serializeOrderItem } from '@/lib/orderNormalizer';
 
 const LEGACY_WINDOW_HOURS: Record<string, { start: number; dur: number }> = {
   t1: { start: 9, dur: 2 },
@@ -125,42 +126,7 @@ export function serializeLiveSession(session: any) {
     location: null,
     products: session.order?.items
       ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        session.order.items.map((it: any) => ({
-          itemId: it.id,
-          name: it.name,
-          qty: it.qty,
-          estMin: Number(it.estMin),
-          estMax: Number(it.estMax),
-          image: it.image || null,
-          notes: it.notes || null,
-          workerNote: it.workerNote || null,
-          rejectionReason: it.rejectionReason || null,
-          rejectedAt: it.rejectedAt ? new Date(it.rejectedAt).toISOString() : null,
-          replacedItemId: it.replacedItemId || null,
-          status: it.status,
-          approvedAmount: it.approvedAmount ? Number(it.approvedAmount) : undefined,
-          shopPaymentStatus: it.shopPaymentStatus || 'none',
-          shopPaymentProof: it.shopPaymentProof || undefined,
-          shopPaymentAmount: it.shopPaymentAmount ? Number(it.shopPaymentAmount) : undefined,
-          qrSentAt: it.qrSentAt ? new Date(it.qrSentAt).toISOString() : null,
-          paymentNudgeAt: it.paymentNudgeAt ? new Date(it.paymentNudgeAt).toISOString() : null,
-          collectedAt: it.collectedAt ? new Date(it.collectedAt).toISOString() : null,
-          billImage: it.billImage || null,
-          options: Array.isArray(it.options)
-            ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              it.options.map((opt: any) => ({
-                id: opt.id,
-                image: opt.image,
-                images: Array.isArray(opt.images) && opt.images.length > 0 ? opt.images : [opt.image].filter(Boolean),
-                colorName: opt.colorName || null,
-                colorHex: opt.colorHex || null,
-                price: Number(opt.price),
-                description: opt.description,
-                status: opt.status,
-                createdAt: opt.createdAt ? new Date(opt.createdAt).toISOString() : null,
-              }))
-            : [],
-        }))
+        session.order.items.map((it: any) => serializeOrderItem(it, { includeShopQr: false }))
       : [],
   };
 }
@@ -187,6 +153,7 @@ export async function fetchSerializedLiveSession(slotKey: string) {
                 orderBy: { createdAt: 'asc' },
               },
             },
+            orderBy: { id: 'asc' },
           },
         },
       },

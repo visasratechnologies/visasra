@@ -251,22 +251,30 @@ export default function WorkerSlotFlow({
     [allSessions, session.slotKey]
   );
 
-  // Derived item status sets
-  const approvedOrPurchasedItems = useMemo(
-    () => items.filter((i) => i.status === 'approved' || i.status === 'purchased'),
+  // Derived item status sets (keep online store items visible to worker, but scope shopper tasks to in-store items)
+  const marketItems = useMemo(
+    () => items.filter((i) => i.sourceType !== 'online'),
     [items]
   );
-  const purchasedItems = useMemo(
-    () => items.filter((i) => i.status === 'purchased' || Boolean(i.collectedAt)),
+  const onlineItems = useMemo(
+    () => items.filter((i) => i.sourceType === 'online'),
     [items]
+  );
+  const approvedOrPurchasedItems = useMemo(
+    () => marketItems.filter((i) => i.status === 'approved' || i.status === 'purchased'),
+    [marketItems]
+  );
+  const purchasedItems = useMemo(
+    () => marketItems.filter((i) => i.status === 'purchased' || Boolean(i.collectedAt)),
+    [marketItems]
   );
   const allActiveItemsCollected = useMemo(() => {
     if (purchasedItems.length === 0) return false;
-    const blockingItems = items.filter(
+    const blockingItems = marketItems.filter(
       (i) => i.status === 'waiting' || i.status === 'options_ready' || i.status === 'approved'
     );
     return blockingItems.length === 0;
-  }, [items, purchasedItems.length]);
+  }, [marketItems, purchasedItems.length]);
 
   const paidAmountSum = useMemo(
     () =>
@@ -474,6 +482,9 @@ export default function WorkerSlotFlow({
   };
 
   const getItemBadge = (it: OrderItem) => {
+    if (it.sourceType === 'online') {
+      return { text: 'Online · Admin Ops', bg: '#ECFDF5', color: '#047857' };
+    }
     if (it.status === 'purchased' || it.collectedAt) {
       return { text: 'Collected', bg: '#DCFCE7', color: '#166534' };
     }
@@ -643,7 +654,8 @@ export default function WorkerSlotFlow({
                 {session.storeName || 'Any local market shop in Hyderabad'}
               </div>
               <div style={{ fontSize: 12.5, color: '#5B6578', marginTop: 4 }}>
-                Customer: {session.user?.name || 'Customer'} · {items.length} product{items.length === 1 ? '' : 's'} · Budget {getBudgetRange(items)}
+                Customer: {session.user?.name || 'Customer'} · {items.length} product{items.length === 1 ? '' : 's'}
+                {onlineItems.length > 0 ? ` (${marketItems.length} in-store · ${onlineItems.length} online via Ops)` : ''} · Budget {getBudgetRange(items)}
               </div>
 
               {session.order?.customerNotes && (
@@ -727,11 +739,15 @@ export default function WorkerSlotFlow({
                         <div style={{ fontWeight: 700, fontSize: 14, color: '#14213D', lineHeight: 1.3 }}>{it.name}</div>
                         <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>View</span>
                       </div>
-                      {it.category && (
+                      {it.sourceType === 'online' ? (
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#047857', marginTop: 2 }}>
+                          Online Store ({it.onlinePlatform || 'Web'}) · Handled by Admin Ops
+                        </div>
+                      ) : it.category ? (
                         <div style={{ fontSize: 11, fontWeight: 600, color: '#475569', marginTop: 2 }}>
                           {it.category}
                         </div>
-                      )}
+                      ) : null}
                       <div style={{ fontSize: 12, color: '#5B6578', marginTop: 3 }}>
                         Qty {it.qty} · Est ₹{it.estMin.toLocaleString('en-IN')}–₹{it.estMax.toLocaleString('en-IN')}
                       </div>
@@ -985,8 +1001,28 @@ export default function WorkerSlotFlow({
                             </div>
                           )}
 
-                          {/* SECTION A: NOT YET APPROVED -> ADD PHOTOS / COLORS & SEND */}
-                          {!isItemApproved && (
+                          {/* ONLINE STORE ITEM: HANDLED BY ADMIN OPS (NO IN-STORE WORKER ACTION NEEDED) */}
+                          {item.sourceType === 'online' ? (
+                            <div
+                              style={{
+                                background: '#ECFDF5',
+                                border: '1px solid #A7F3D0',
+                                borderRadius: 10,
+                                padding: 12,
+                                fontSize: 12.5,
+                                color: '#065F46',
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              <div style={{ fontWeight: 800 }}>Online Store Order · Managed by Visasra Admin Ops</div>
+                              <div style={{ marginTop: 3 }}>
+                                The customer ordered this product from <b>{item.onlinePlatform || 'an online store'}</b>. Admin Ops purchases online link items directly—you do not need to shop or collect this item in person.
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {/* SECTION A: NOT YET APPROVED -> ADD PHOTOS / COLORS & SEND */}
+                              {!isItemApproved && (
                             <>
                               {/* Already-sent active options on this item */}
                               {pendingOrApprovedOpts.length > 0 && (
@@ -1370,6 +1406,8 @@ export default function WorkerSlotFlow({
                               )}
                             </div>
                           )}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1625,7 +1663,7 @@ export default function WorkerSlotFlow({
           >
             {allActiveItemsCollected
               ? 'All Done · Return to Office (#423)'
-              : `Return to Office (${purchasedItems.length}/${items.length} Done)`}
+              : `Return to Office (${purchasedItems.length}/${marketItems.length || items.length} Done)`}
           </button>
         </div>
       )}

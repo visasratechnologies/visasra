@@ -304,31 +304,37 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                           fontWeight: 700,
                           padding: '3px 9px',
                           borderRadius: 999,
-                          background: item.status === 'purchased'
-                            ? '#DCFCE7'
-                            : item.shopPaymentStatus === 'paid'
+                          background: item.sourceType === 'online'
+                            ? '#ECFDF5'
+                            : item.status === 'purchased'
                               ? '#DCFCE7'
+                              : item.shopPaymentStatus === 'paid'
+                                ? '#DCFCE7'
+                                : item.status === 'approved'
+                                  ? '#DBEAFE'
+                                  : '#F1F5F9',
+                          color: item.sourceType === 'online'
+                            ? '#047857'
+                            : item.status === 'purchased' || item.shopPaymentStatus === 'paid'
+                              ? '#166534'
                               : item.status === 'approved'
-                                ? '#DBEAFE'
-                                : '#F1F5F9',
-                          color: item.status === 'purchased' || item.shopPaymentStatus === 'paid'
-                            ? '#166534'
-                            : item.status === 'approved'
-                              ? '#1E40AF'
-                              : '#475569',
+                                ? '#1E40AF'
+                                : '#475569',
                         }}
                       >
-                        {item.status === 'purchased'
-                          ? '✓ Purchased & Packed'
-                          : item.shopPaymentStatus === 'paid'
-                            ? '✓ Store Paid · Collecting'
-                            : item.shopPaymentStatus === 'qr_uploaded'
-                              ? 'Paying Store Counter...'
-                              : item.status === 'approved'
-                                ? 'Wallet Paid · At Billing'
-                                : item.status === 'options_ready'
-                                  ? 'Choose Option Below'
-                                  : 'Shopper Sourcing'}
+                        {item.sourceType === 'online'
+                          ? `Online · ${item.onlinePlatform || 'Visasra Ops'}`
+                          : item.status === 'purchased'
+                            ? '✓ Purchased & Packed'
+                            : item.shopPaymentStatus === 'paid'
+                              ? '✓ Store Paid · Collecting'
+                              : item.shopPaymentStatus === 'qr_uploaded'
+                                ? 'Paying Store Counter...'
+                                : item.status === 'approved'
+                                  ? 'Wallet Paid · At Billing'
+                                  : item.status === 'options_ready'
+                                    ? 'Choose Option Below'
+                                    : 'Shopper Sourcing'}
                       </span>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#0A3A6B' }}>
                         Budget ₹{Number(item.estMin ?? 0).toLocaleString('en-IN')} to ₹{Number(item.estMax ?? item.estMin ?? 0).toLocaleString('en-IN')}
@@ -336,6 +342,32 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                     </div>
                   </div>
 
+                  {item.sourceType === 'online' ? (
+                    <div style={{ background: '#ECFDF5', borderRadius: 12, padding: 16, marginTop: 10, border: '1px solid #A7F3D0', color: '#065F46', fontSize: 13, lineHeight: 1.5 }}>
+                      <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                        Managed Online Purchase ({item.onlinePlatform || 'Online Store'})
+                      </div>
+                      <div>
+                        Visasra Ops places this order directly from the web store link and consolidates it into your export parcel.
+                        {item.onlineOrderStatus === 'received_at_hub'
+                          ? ' Status: Received at Visasra Hub.'
+                          : item.onlineOrderStatus === 'ordered_online'
+                            ? ` Status: Ordered online${item.onlineOrderNumber ? ` (#${item.onlineOrderNumber})` : ''}.`
+                            : ' Status: Queued for Admin online checkout.'}
+                      </div>
+                      {item.sourceUrl && (
+                        <a
+                          href={item.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-block', marginTop: 8, fontSize: 12, fontWeight: 700, color: '#0B4F9C', textDecoration: 'underline' }}
+                        >
+                          View Store Link ↗
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   <div style={{ fontSize: 12.5, color: '#64748B', margin: '8px 0 10px' }}>
                     Shopper is sharing live options from store counters:
                   </div>
@@ -628,6 +660,8 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                         Photos and prices from the store will appear here as items are found.
                       </div>
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               ))}
