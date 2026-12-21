@@ -54,7 +54,7 @@ export async function POST(req: Request) {
         title: title.trim(),
         desktopImage: desktopImage.trim(),
         tabletImage: tabletImage ? tabletImage.trim() : null,
-        mobileImage: mobileImage ? mobileImage.trim() : desktopImage.trim(),
+        mobileImage: mobileImage ? mobileImage.trim() : null,
         linkUrl: linkUrl ? linkUrl.trim() : null,
         isActive: isActive !== false,
         sortOrder: Number(sortOrder) || 0,

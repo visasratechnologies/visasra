@@ -7,7 +7,6 @@ import {
   readBannersCache,
   writeBannersCache,
   readCatalogCache,
-  fetchServerCatalogVersion,
   preloadCatalogImages,
 } from '@/lib/catalogCache';
 
@@ -84,7 +83,7 @@ export const HOW_IT_WORKS: HowItWorksStep[] = [
 interface HomeTabProps {
   user: User;
   cart: CartItem[];
-  orders: Order[];
+  orders?: Order[];
   categories: Category[];
   specialCategories?: SpecialCategory[];
   onSelectSpecialCategory?: (slug: string) => void;
@@ -93,25 +92,19 @@ interface HomeTabProps {
   onNavigate: (tab: CustomerTab) => void;
   onSelectCategory: (cat: Category) => void;
   onAddToCart: (product: Product) => void;
-  onLiveSession: (slotKey: string) => void;
-  onTrackOrder: (slotKey: string) => void;
+  onLiveSession?: (slotKey: string) => void;
+  onTrackOrder?: (slotKey: string) => void;
   renderSearchBar: (isMobile: boolean) => React.ReactNode;
 }
 
 export function HomeTab({
   user,
   cart,
-  orders,
   categories,
   specialCategories,
   onSelectSpecialCategory,
-  popularProducts,
-  addedFeedbackId,
   onNavigate,
   onSelectCategory,
-  onAddToCart,
-  onLiveSession,
-  onTrackOrder,
   renderSearchBar,
 }: HomeTabProps) {
   const [activeBanners, setActiveBanners] = useState<Array<{
@@ -158,45 +151,28 @@ export function HomeTab({
   useEffect(() => {
     let active = true;
 
-    const syncBanners = async (force = false) => {
-      const cachedBanners = readBannersCache<{
-        id: string;
-        title: string;
-        desktopImage: string;
-        tabletImage?: string | null;
-        mobileImage?: string | null;
-        linkUrl?: string | null;
-      }>();
-
-      const serverVersion = await fetchServerCatalogVersion(force);
-      if (!active) return;
-
-      if (cachedBanners && serverVersion && cachedBanners.version === serverVersion) {
-        preloadCatalogImages(
-          cachedBanners.banners.flatMap(b => [b.desktopImage, b.tabletImage, b.mobileImage])
-        );
-        return;
-      }
-
-      fetch('/api/dev/banners?activeOnly=1', { cache: 'no-store' })
-        .then(r => r.ok ? r.json() : { banners: [] })
-        .then(d => {
-          if (!active) return;
-          if (Array.isArray(d.banners)) {
-            writeBannersCache(d.banners, serverVersion || undefined);
-            setActiveBanners(d.banners);
-            if (d.banners.length > 0) {
-              preloadCatalogImages(
-                d.banners.flatMap((b: { desktopImage: string; tabletImage?: string | null; mobileImage?: string | null }) => [
-                  b.desktopImage,
-                  b.tabletImage,
-                  b.mobileImage,
-                ])
-              );
-            }
+    const syncBanners = async () => {
+      try {
+        const res = await fetch('/api/dev/banners?activeOnly=1', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!active) return;
+        if (Array.isArray(d.banners)) {
+          writeBannersCache(d.banners);
+          setActiveBanners(d.banners);
+          if (d.banners.length > 0) {
+            preloadCatalogImages(
+              d.banners.flatMap((b: { desktopImage: string; tabletImage?: string | null; mobileImage?: string | null }) => [
+                b.desktopImage,
+                b.tabletImage,
+                b.mobileImage,
+              ])
+            );
           }
-        })
-        .catch(() => {});
+        }
+      } catch {
+        // Keep instant cached banners if offline
+      }
     };
 
     syncBanners();
@@ -243,7 +219,7 @@ export function HomeTab({
         >
           {activeBanners.length > 0 ? (
             <picture>
-              {activeBanners[0].mobileImage && !/900x450|_2x1/i.test(activeBanners[0].mobileImage) && (
+              {activeBanners[0].mobileImage && (
                 <source media="(max-width: 719px)" srcSet={activeBanners[0].mobileImage} />
               )}
               {activeBanners[0].tabletImage && (
@@ -261,7 +237,7 @@ export function HomeTab({
         </div>
       </div>
 
-      {/* Home Grid (Wallet Rail + Your Bookings) */}
+      {/* Visasra Money Rail */}
       <div className="home-grid">
         <div className="home-rail">
           <div className="wallet-card" onClick={() => onNavigate('wallet')} style={{ cursor: 'pointer' }}>
@@ -274,85 +250,6 @@ export function HomeTab({
             </button>
           </div>
           <p className="wallet-caption">Keep this loaded so a booking never stalls on payment.</p>
-        </div>
-
-        <div className="home-main">
-          <div className="section-title row">
-            <span>Your bookings</span>
-            <span className="see-all" onClick={() => onNavigate('orders')}>See all</span>
-          </div>
-
-          <div id="homeBookings">
-            {orders.filter(o => o && o.id).slice(0, 2).map(o => (
-              <div key={o.id} className="booking-card">
-                <div className="booking-strip"><span style={{ background: 'var(--gold)' }} /></div>
-                <div className="booking-main">
-                  <div className="booking-top">
-                    <div className="booking-top-left">
-                      <img
-                        src={o.items?.[0]?.image || '/images/placeholders/placeholder-item.svg'}
-                        alt=""
-                        style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover' }}
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = '/images/placeholders/placeholder-item.svg';
-                        }}
-                      />
-                      <div>
-                        <div className="booking-id">{o.orderNumber || 'Order'}</div>
-                        <div className="booking-slot">{o.slotLabel || o.slotKey || 'Scheduled Slot'}</div>
-                        <div className="booking-items">{(o.items || []).map(i => i?.name).filter(Boolean).join(', ') || 'Sourcing items'}</div>
-                        <div className="booking-meta">{(o.items || []).length} product(s)</div>
-                      </div>
-                    </div>
-                    <div className="booking-total">
-                      {o.items && o.items.length > 0
-                        ? getOrderBudgetRange(o.items).formatted
-                        : `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`}
-                    </div>
-                  </div>
-                  <div style={{ marginTop: 8 }}>
-                    <span className="order-status-badge">
-                      <span className="osb-dot" />
-                      {(o.trackingStage || 'slot_confirmed').replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <div className="booking-actions-row" style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="order-btn-live"
-                      onClick={() => onLiveSession(o.slotKey)}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M4.93 4.93a10 10 0 0 1 14.14 0" />
-                        <path d="M7.76 7.76a6 6 0 0 1 8.48 0" />
-                      </svg>
-                      <span>Live Shopping</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="order-btn-track"
-                      onClick={() => onTrackOrder(o.slotKey)}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="6" cy="18" r="2.5" />
-                        <circle cx="18" cy="6" r="2.5" />
-                        <path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5" />
-                      </svg>
-                      <span>Track Order</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {orders.length === 0 && (
-              <div className="booking-card" style={{ padding: '24px', textAlign: 'center' }}>
-                <b>No active shopping orders</b>
-                <div style={{ color: 'var(--text-dim)', margin: '4px 0 14px' }}>Upload photos or store links, and we&apos;ll take care of the rest.</div>
-                <button className="btn btn-primary" onClick={() => onNavigate('bookslot')}>Upload items to source</button>
-              </div>
-            )}
-          </div>
         </div>
       </div>
 
