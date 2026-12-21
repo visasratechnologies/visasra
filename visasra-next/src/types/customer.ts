@@ -285,6 +285,7 @@ export interface Order {
   shippingNote?: string | null;
   shippedAt?: string | Date;
   deliveredAt?: string | Date;
+  shippingAddress?: Partial<Address> | null;
   items: OrderItem[];
   liveSession?: {
     id: string;
