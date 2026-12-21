@@ -2159,7 +2159,7 @@ export default function DevPortalPage() {
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
                   <div style={{ fontSize: 11, color: '#FBBF24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(251,191,36,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
-                    📐 Ratio: 13:5 (2.6:1) · Recommended Size: 1200 × 460 px
+                    📐 Ratio: 16:5 · Recommended Size: 1200 × 375 px
                   </div>
                   {bannerForm.tabletImage && (
                     <div style={{ marginTop: 8, height: 64, width: 166, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
@@ -2202,7 +2202,7 @@ export default function DevPortalPage() {
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#070F1E', border: '1px solid #1E3A66', color: '#FFFFFF', fontSize: 13, outline: 'none', boxSizing: 'border-box' }}
                   />
                   <div style={{ fontSize: 11, color: '#34D399', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(52,211,153,0.22)', borderRadius: 6, padding: '4px 8px', marginTop: 5, fontWeight: 700 }}>
-                    📐 Ratio: 2:1 · Recommended Size: 900 × 450 px
+                    📐 Ratio: 16:5 · Recommended Size: 960 × 300 px
                   </div>
                   {bannerForm.mobileImage && (
                     <div style={{ marginTop: 8, height: 70, width: 120, borderRadius: 8, overflow: 'hidden', border: '1px solid #1E3A66' }}>
@@ -4571,9 +4571,9 @@ export default function DevPortalPage() {
                   {theaterDevice === 'tablet' && (
                     <div style={{ width: 520, background: '#000', borderRadius: 20, overflow: 'hidden', border: '3px solid #334155', boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
                       <div style={{ height: 18, background: '#1E293B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (~2.6:1 Viewport)</span>
+                        <span style={{ fontSize: 10, color: '#94A3B8' }}>iPad / Tablet (16:5 Unified Ratio)</span>
                       </div>
-                      <div style={{ position: 'relative', width: '100%', aspectRatio: '2.6 / 1', background: '#070F1E', overflow: 'hidden' }}>
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', background: '#070F1E', overflow: 'hidden' }}>
                         <img
                           src={theaterModal.data.tabletImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
                           alt={theaterModal.data.title}
@@ -4592,7 +4592,7 @@ export default function DevPortalPage() {
                         </div>
                       </div>
                       <div style={{ fontSize: 10, color: '#FBBF24', textAlign: 'center', padding: '6px 0', background: '#070F1E' }}>
-                        {theaterModal.data.tabletImage ? '✓ Tablet 13:5 Image Active' : '○ Fallback to Desktop Image'}
+                        {theaterModal.data.tabletImage ? '✓ Tablet 16:5 Image Active' : '○ Fallback to Desktop Image'}
                       </div>
                     </div>
                   )}
@@ -4604,7 +4604,7 @@ export default function DevPortalPage() {
                         <div style={{ width: 80, height: 12, background: '#1E293B', borderRadius: 8 }} />
                       </div>
                       <div style={{ background: '#070F1E', borderRadius: 24, padding: 10 }}>
-                        <div style={{ position: 'relative', width: '100%', aspectRatio: '2 / 1', background: '#070F1E', borderRadius: 16, overflow: 'hidden' }}>
+                        <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 5', background: '#070F1E', borderRadius: 14, overflow: 'hidden' }}>
                           <img
                             src={theaterModal.data.mobileImage || theaterModal.data.desktopImage || '/images/banner/home-banner.jpg'}
                             alt={theaterModal.data.title}
@@ -4623,7 +4623,7 @@ export default function DevPortalPage() {
                           </div>
                         </div>
                         <div style={{ fontSize: 10, color: '#38BDF8', textAlign: 'center', padding: '8px 0 3px' }}>
-                          {theaterModal.data.mobileImage ? '✓ Mobile 2:1 Image Active' : '○ Fallback to Desktop Image'}
+                          {theaterModal.data.mobileImage ? '✓ Mobile 16:5 Image Active' : '○ Fallback to Desktop Image'}
                         </div>
                       </div>
                     </div>

@@ -392,7 +392,7 @@ body.in-flow .topbar {
 
 .screen {
   display: none;
-  padding: 0 18px 12px;
+  padding: 8px 18px 12px;
   animation: fadeIn .18s ease;
   box-sizing: border-box;
   width: 100%;
@@ -624,7 +624,9 @@ body.in-flow .topbar {
 
 .hero-banner-wrap {
   position: relative;
-  height: 270px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 5;
 }
 
 .hero-banner {
@@ -3034,7 +3036,7 @@ body.in-flow .topbar {
   .screen {
     max-width: 1080px;
     margin: 0 auto;
-    padding: 0 28px 40px;
+    padding: 20px 28px 40px;
   }
 
   .screen.flow {
@@ -3060,7 +3062,7 @@ body.in-flow .topbar {
     display: flex;
     align-items: center;
     gap: 16px;
-    padding: 26px 0 0;
+    padding: 4px 0 0;
   }
 
   .desk-header .search-bar {
@@ -3124,7 +3126,9 @@ body.in-flow .topbar {
   }
 
   .hero-banner-wrap {
-    height: 340px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 5;
   }
 
   .hero-banner-copy {
@@ -3296,7 +3300,9 @@ body.in-flow .topbar {
   }
 
   .hero-banner-wrap {
-    height: 255px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 5;
   }
 
   .screen {
@@ -7680,7 +7686,7 @@ html.logged-out body {
   margin: 0 !important;
 }
 
-/* Bottom floral decor: sits flush at the very bottom */
+/* Bottom floral decor: sits flush at the very bottom, shifted down 40px cleanly */
 .cat-leaves-decor {
   width: 100% !important;
   max-width: 440px !important;
@@ -7694,6 +7700,7 @@ html.logged-out body {
   z-index: 0 !important;
   pointer-events: none !important;
   flex-shrink: 0 !important;
+  overflow: hidden !important;
 }
 
 .cat-leaves-decor img {
@@ -7703,6 +7710,7 @@ html.logged-out body {
   margin: 0 !important;
   padding: 0 !important;
   vertical-align: bottom !important;
+  transform: translateY(40px) !important;
 }
 
 /* Tablet & Desktop (>= 720px): bottom nav is hidden, flower rests flush on viewport bottom */
@@ -7743,7 +7751,7 @@ html.logged-out body {
     padding-top: 48px !important;
     margin-bottom: 0 !important;
     padding-bottom: 0 !important;
-    overflow: visible !important;
+    overflow: hidden !important;
   }
 }
 
@@ -7766,7 +7774,11 @@ html.logged-out body {
   .cat-leaves-decor {
     margin-bottom: 0 !important;
     padding-bottom: 0 !important;
-    transform: translateY(2px) !important;
+    overflow: hidden !important;
+  }
+
+  .cat-leaves-decor img {
+    transform: translateY(40px) !important;
   }
 }
 
@@ -11412,7 +11424,7 @@ html.logged-out body {
   }
 
   .screen:not(.screen-categories-root):not(.screen-orders-root):not(.screen-profile-root) {
-    padding: 0 20px 32px !important;
+    padding: 20px 20px 32px !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
   }
@@ -11421,7 +11433,7 @@ html.logged-out body {
     display: flex !important;
     align-items: center !important;
     gap: 14px !important;
-    padding: 18px 0 0 !important;
+    padding: 4px 0 0 !important;
   }
 
   .desk-header .search-bar {
@@ -11429,10 +11441,12 @@ html.logged-out body {
     max-width: 520px !important;
   }
 
-  /* Tablet Hero Banner (tight, well-proportioned, beautiful framing) */
+  /* Tablet Hero Banner (unified 16:5 ratio matching Laptop & Mobile) */
   .hero-banner-wrap {
-    height: 275px !important;
-    border-radius: 18px !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 16 / 5 !important;
+    border-radius: 16px !important;
     overflow: hidden !important;
   }
 
@@ -11595,7 +11609,7 @@ html.logged-out body {
 
   .screen:not(.screen-categories-root):not(.screen-orders-root):not(.screen-profile-root) {
     max-width: 1180px !important;
-    padding: 0 40px 40px !important;
+    padding: 22px 40px 40px !important;
   }
 
   .cat-grid {
@@ -11620,7 +11634,9 @@ html.logged-out body {
   }
 
   .hero-banner-wrap {
-    height: 290px !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 16 / 5 !important;
     border-radius: 20px !important;
   }
 
@@ -12194,14 +12210,14 @@ html.logged-out body {
     margin-bottom: 0 !important;
     padding-bottom: 0 !important;
     line-height: 0 !important;
-    overflow: visible !important;
+    overflow: hidden !important;
   }
 
   .cat-tier1-wrap .cat-leaves-decor img,
   .screen-categories-root .cat-leaves-decor img {
     margin-bottom: 0 !important;
     vertical-align: bottom !important;
-    transform: none !important;
+    transform: translateY(40px) !important;
   }
 }
 

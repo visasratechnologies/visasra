@@ -243,7 +243,7 @@ export function HomeTab({
         >
           {activeBanners.length > 0 ? (
             <picture>
-              {activeBanners[0].mobileImage && (
+              {activeBanners[0].mobileImage && !/900x450|_2x1/i.test(activeBanners[0].mobileImage) && (
                 <source media="(max-width: 719px)" srcSet={activeBanners[0].mobileImage} />
               )}
               {activeBanners[0].tabletImage && (

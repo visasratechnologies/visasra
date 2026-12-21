@@ -68,7 +68,7 @@ export const OrderPlacedModal: React.FC<OrderPlacedModalProps> = ({
           style={{
             maxWidth: 980,
             margin: '0 auto',
-            padding: 'calc(12px + env(safe-area-inset-top, 0px)) 24px 12px',
+            padding: 'calc(18px + env(safe-area-inset-top, 0px)) 24px 14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',

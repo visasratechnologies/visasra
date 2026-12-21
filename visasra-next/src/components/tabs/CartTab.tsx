@@ -63,7 +63,7 @@ export function CartTab({
   return (
     <section className="screen active" data-screen="cart" style={{ maxWidth: 1160, margin: '0 auto', paddingBottom: 60 }}>
       {/* Header & Back Navigation */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <button
           type="button"
           className="back-row"

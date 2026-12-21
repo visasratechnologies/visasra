@@ -799,7 +799,8 @@ export function CustomisationTab({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          marginBottom: 8,
+          marginTop: 8,
+          marginBottom: 12,
           flexWrap: 'wrap',
         }}
       >
