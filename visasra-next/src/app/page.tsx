@@ -3825,15 +3825,11 @@ export default function CustomerApp() {
                     <span>Back to {selectedCategoryForView.name}</span>
                   </button>
 
-                  <div className="cat-detail-hero">
-                    <img
-                      src={getProductImg(selectedCategoryForView.slug, selectedProductForTypes.name)}
-                      alt={selectedProductForTypes.name}
-                      className="cd-hero-banner-img"
-                    />
-                    <div className="cat-detail-hero-content">
-                      <h2>{selectedProductForTypes.name}</h2>
-                    </div>
+                  <div className="page-title" style={{ marginTop: 4, marginBottom: 4 }}>
+                    {selectedProductForTypes.name}
+                  </div>
+                  <div className="page-sub" style={{ marginBottom: 18 }}>
+                    {selectedCategoryForView.name} · Choose your exact variety to customize and add to cart.
                   </div>
 
                   <div className="cd-body">
