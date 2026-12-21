@@ -50,6 +50,26 @@ const COLOUR_SWATCHES: { name: string; hex: string }[] = [
   { name: 'Black', hex: '#14213D' },
 ];
 
+interface DraftOption {
+  id: string;
+  photos: string[];
+  colour: { name: string; hex: string } | null;
+  customColour: string;
+  price: string;
+  note: string;
+}
+
+function createEmptyDraft(): DraftOption {
+  return {
+    id: `opt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    photos: [],
+    colour: null,
+    customColour: '',
+    price: '',
+    note: '',
+  };
+}
+
 function mapInitialToFlow(sub?: SlotSubScreen, session?: LiveSession): FlowScreen {
   if (sub === 'handover' || sub === 'finish') return 'handover';
   if (
@@ -169,24 +189,15 @@ export default function WorkerSlotFlow({
   const [busy, setBusy] = useState(false);
   const [inspectItem, setInspectItem] = useState<OrderItem | null>(null);
 
-  // Per-item option composer state (used inside the expanded card)
-  const [compPhotos, setCompPhotos] = useState<string[]>([]);
-  const [compColour, setCompColour] = useState<{ name: string; hex: string } | null>(COLOUR_SWATCHES[0]);
-  const [compCustomColour, setCompCustomColour] = useState('');
-  const [compPrice, setCompPrice] = useState('');
-  const [compNote, setCompNote] = useState('');
+  // Per-item multi-option composer drafts (each customer product holds its own staged options)
+  const [draftsByItem, setDraftsByItem] = useState<Record<string, DraftOption[]>>({});
 
-  // Per-item Shop QR state
-  const [qrUploadByItem, setQrUploadByItem] = useState<Record<string, string>>({});
-  const [qrAmountByItem, setQrAmountByItem] = useState<Record<string, string>>({});
-  const [qrUpdateOpenFor, setQrUpdateOpenFor] = useState<Record<string, boolean>>({});
-
-  // Add Extra Product modal inside Live Workspace
-  const [showAddItemModal, setShowAddItemModal] = useState(false);
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemQty, setNewItemQty] = useState('1');
-  const [newItemEstMax, setNewItemEstMax] = useState('');
-  const [newItemNotes, setNewItemNotes] = useState('');
+  // Multi-product Store Counter QR state (select 1 or more approved items bought from same store)
+  const [selectedQrItemIds, setSelectedQrItemIds] = useState<string[]>([]);
+  const [batchQrImage, setBatchQrImage] = useState<string>('');
+  const [batchQrAmount, setBatchQrAmount] = useState<string>('');
+  const [batchQrAmountManual, setBatchQrAmountManual] = useState<boolean>(false);
+  const [replaceBatchQrTarget, setReplaceBatchQrTarget] = useState<{ itemIds: string[]; defaultAmt: number } | null>(null);
 
   // Handover state (Screen 3)
   const [finalNote, setFinalNote] = useState('');
@@ -194,12 +205,14 @@ export default function WorkerSlotFlow({
   const [showStoreDirections, setShowStoreDirections] = useState(false);
   const pinRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  // Camera & Gallery hidden refs (supporting both Direct Camera and Gallery)
+  // Camera & Gallery hidden refs (supporting Direct Camera + Gallery for Option drafts & Store QR)
   const optionCameraRef = useRef<HTMLInputElement | null>(null);
   const optionGalleryRef = useRef<HTMLInputElement | null>(null);
+  const optionTargetRef = useRef<{ itemId: string; draftIdx: number } | null>(null);
   const qrCameraRef = useRef<HTMLInputElement | null>(null);
   const qrGalleryRef = useRef<HTMLInputElement | null>(null);
-  const qrTargetItemRef = useRef<string | null>(null);
+  const qrReplaceCameraRef = useRef<HTMLInputElement | null>(null);
+  const qrReplaceGalleryRef = useRef<HTMLInputElement | null>(null);
   const billInputRef = useRef<HTMLInputElement | null>(null);
   const billTargetItemRef = useRef<string | null>(null);
 
@@ -276,6 +289,65 @@ export default function WorkerSlotFlow({
     return blockingItems.length === 0;
   }, [marketItems, purchasedItems.length]);
 
+  const waitingQrItems = useMemo(
+    () =>
+      marketItems.filter(
+        (i) =>
+          (i.status === 'approved' || i.status === 'purchased') &&
+          (!i.shopPaymentStatus || i.shopPaymentStatus === 'none')
+      ),
+    [marketItems]
+  );
+
+  const waitingQrKey = waitingQrItems.map((i) => i.id).join(',');
+  useEffect(() => {
+    const validIds = waitingQrItems.map((i) => i.id);
+    setSelectedQrItemIds((prev) => {
+      const kept = prev.filter((id) => validIds.includes(id));
+      return kept.length > 0 ? kept : validIds;
+    });
+  }, [waitingQrKey]);
+
+  const selectedQrSuggestedTotal = useMemo(
+    () =>
+      waitingQrItems
+        .filter((i) => selectedQrItemIds.includes(i.id))
+        .reduce((s, i) => s + (i.approvedAmount || i.estMin || 0), 0),
+    [waitingQrItems, selectedQrItemIds]
+  );
+
+  useEffect(() => {
+    if (!batchQrAmountManual) {
+      setBatchQrAmount(selectedQrSuggestedTotal > 0 ? String(selectedQrSuggestedTotal) : '');
+    }
+  }, [selectedQrSuggestedTotal, batchQrAmountManual]);
+
+  const qrBatches = useMemo(() => {
+    const sentItems = approvedOrPurchasedItems.filter(
+      (i) => i.shopPaymentStatus === 'qr_uploaded' || i.shopPaymentStatus === 'paid'
+    );
+    const groups = new Map<string, OrderItem[]>();
+    sentItems.forEach((it) => {
+      const key = it.shopPaymentQr || `noqr_${it.id}`;
+      const list = groups.get(key) || [];
+      list.push(it);
+      groups.set(key, list);
+    });
+    return Array.from(groups.entries()).map(([qrKey, batchItems]) => ({
+      qrUrl: batchItems[0].shopPaymentQr || '',
+      key: qrKey,
+      items: batchItems,
+      totalAmount: batchItems.reduce(
+        (s, it) => s + (it.shopPaymentAmount || it.approvedAmount || 0),
+        0
+      ),
+      isPaid: batchItems.every((it) => it.shopPaymentStatus === 'paid'),
+      allCollected: batchItems.every((it) => it.status === 'purchased' || Boolean(it.collectedAt)),
+      qrSentAt: batchItems[0].qrSentAt,
+      proofUrl: batchItems.find((it) => it.shopPaymentProof)?.shopPaymentProof,
+    }));
+  }, [approvedOrPurchasedItems]);
+
   const paidAmountSum = useMemo(
     () =>
       approvedOrPurchasedItems
@@ -321,77 +393,104 @@ export default function WorkerSlotFlow({
     }
   };
 
-  const handleOptionPhotoFiles = async (fileList: FileList | null, targetItem: OrderItem) => {
+  const getDraftsForItem = (itemId: string): DraftOption[] =>
+    draftsByItem[itemId] && draftsByItem[itemId].length > 0 ? draftsByItem[itemId] : [createEmptyDraft()];
+
+  const updateItemDraft = (itemId: string, draftIdx: number, updater: (d: DraftOption) => DraftOption) => {
+    setDraftsByItem((prev) => {
+      const list = prev[itemId] && prev[itemId].length > 0 ? [...prev[itemId]] : [createEmptyDraft()];
+      if (!list[draftIdx]) return prev;
+      list[draftIdx] = updater(list[draftIdx]);
+      return { ...prev, [itemId]: list };
+    });
+  };
+
+  const handleOptionPhotoFiles = async (fileList: FileList | null, targetItemId: string, draftIdx: number) => {
     if (!fileList || fileList.length === 0) return;
-    const remaining = Math.max(0, 4 - compPhotos.length);
+    const currentPhotos = getDraftsForItem(targetItemId)[draftIdx]?.photos || [];
+    const remaining = Math.max(0, 4 - currentPhotos.length);
     const slice = Array.from(fileList).slice(0, remaining);
     const added: string[] = [];
     for (const file of slice) {
-      const url = await onUploadPhoto(file, `option_${targetItem.id}`);
+      const url = await onUploadPhoto(file, `option_${targetItemId}_${draftIdx}`);
       if (url) added.push(url);
     }
     if (added.length > 0) {
-      setCompPhotos((prev) => [...prev, ...added].slice(0, 4));
+      updateItemDraft(targetItemId, draftIdx, (d) => ({
+        ...d,
+        photos: [...d.photos, ...added].slice(0, 4),
+      }));
     }
   };
 
-  const handleSendOptionToCustomer = async (item: OrderItem) => {
-    if (compPhotos.length === 0) {
-      showToast('Take or upload at least 1 photo first');
-      return;
-    }
-    const priceNum = Number(compPrice);
-    if (!priceNum || priceNum <= 0) {
-      showToast('Enter exact ₹ price for this item');
-      return;
-    }
+  const handleSendOptionsBatch = async (item: OrderItem) => {
+    const drafts = getDraftsForItem(item.id);
+    const payload: Array<{
+      images: string[];
+      image: string;
+      colorName?: string;
+      colorHex?: string;
+      price: number;
+      description: string;
+    }> = [];
 
-    const chosenColorName = compCustomColour.trim() || compColour?.name || '';
-    const desc = [
-      chosenColorName ? `Color/Style: ${chosenColorName}` : null,
-      compNote.trim() || null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || 'Sourced in store';
+    for (let i = 0; i < drafts.length; i++) {
+      const d = drafts[i];
+      if (d.photos.length === 0) {
+        showToast(`Take or upload at least 1 photo for Option ${i + 1}`);
+        return;
+      }
+      const priceNum = Number(d.price);
+      if (!priceNum || priceNum <= 0) {
+        showToast(`Enter valid ₹ price for Option ${i + 1}`);
+        return;
+      }
+      const chosenColorName = d.customColour.trim() || d.colour?.name || '';
+      const desc =
+        [chosenColorName ? `Color/Style: ${chosenColorName}` : null, d.note.trim() || null]
+          .filter(Boolean)
+          .join(' · ') || 'Verified in store';
+      payload.push({
+        images: d.photos,
+        image: d.photos[0],
+        colorName: chosenColorName || undefined,
+        colorHex: d.colour?.hex || undefined,
+        price: priceNum,
+        description: desc,
+      });
+    }
 
     setBusy(true);
     try {
+      const firstNote = drafts.map((d) => d.note.trim()).filter(Boolean)[0];
       const res = await onExecAction({
-        action: 'upload_option',
+        action: 'upload_options_batch',
         slotKey: session.slotKey,
         itemId: item.id,
-        autoShare: true,
-        workerNote: compNote.trim() || undefined,
-        optionData: {
-          images: compPhotos,
-          image: compPhotos[0],
-          colorName: chosenColorName || undefined,
-          colorHex: compColour?.hex || undefined,
-          price: priceNum,
-          description: desc,
-        },
+        workerNote: firstNote || undefined,
+        options: payload,
       });
       if (res) {
-        setCompPhotos([]);
-        setCompPrice('');
-        setCompNote('');
-        setCompCustomColour('');
-        showToast('Sent to customer for approval');
+        setDraftsByItem((prev) => ({ ...prev, [item.id]: [createEmptyDraft()] }));
+        showToast(`Sent ${payload.length} option${payload.length > 1 ? 's' : ''} to customer`);
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSendShopQr = async (item: OrderItem) => {
-    const qrUrl = qrUploadByItem[item.id];
-    const amt = Number(qrAmountByItem[item.id] ?? (item.approvedAmount || item.estMin || 0));
-    if (!qrUrl) {
-      showToast('Scan or upload the shop counter QR first');
+  const handleSendBatchShopQr = async () => {
+    if (selectedQrItemIds.length === 0) {
+      showToast('Select at least 1 approved product bought at this store');
       return;
     }
+    if (!batchQrImage) {
+      showToast('Scan or upload the store counter QR first');
+      return;
+    }
+    const amt = Number(batchQrAmount);
     if (!amt || amt <= 0) {
-      showToast('Enter valid ₹ amount to pay the shop');
+      showToast('Enter valid ₹ bill amount to pay shop');
       return;
     }
 
@@ -400,44 +499,17 @@ export default function WorkerSlotFlow({
       const res = await onExecAction({
         action: 'upload_qr',
         slotKey: session.slotKey,
-        itemId: item.id,
-        qrImage: qrUrl,
+        itemId: selectedQrItemIds[0],
+        itemIds: selectedQrItemIds,
+        qrImage: batchQrImage,
         amount: amt,
       });
       if (res) {
-        setQrUpdateOpenFor((prev) => ({ ...prev, [item.id]: false }));
-        showToast('Shop QR & ₹ amount sent to Admin');
+        const count = selectedQrItemIds.length;
+        setBatchQrImage('');
+        setBatchQrAmountManual(false);
+        showToast(`Store QR sent to Admin for ${count} item${count > 1 ? 's' : ''} (₹${amt.toLocaleString('en-IN')})`);
       }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAddExtraItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName.trim()) {
-      showToast('Enter product name');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await onExecAction({
-        action: 'add_item',
-        slotKey: session.slotKey,
-        newName: newItemName.trim(),
-        qty: Math.max(1, Number(newItemQty) || 1),
-        estMax: Math.max(100, Number(newItemEstMax) || 1500),
-        notes: newItemNotes.trim() || undefined,
-      });
-      if (res?.createdItemId) {
-        setActiveItemId(String(res.createdItemId));
-      }
-      setNewItemName('');
-      setNewItemQty('1');
-      setNewItemEstMax('');
-      setNewItemNotes('');
-      setShowAddItemModal(false);
-      showToast('Item added to slot');
     } finally {
       setBusy(false);
     }
@@ -507,7 +579,7 @@ export default function WorkerSlotFlow({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh', paddingBottom: 105 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       {/* Hidden Direct Camera + Gallery Inputs */}
       <input
         ref={optionCameraRef}
@@ -516,8 +588,8 @@ export default function WorkerSlotFlow({
         capture="environment"
         style={{ display: 'none' }}
         onChange={async (e) => {
-          const item = items.find((i) => i.id === activeItemId);
-          if (item) await handleOptionPhotoFiles(e.target.files, item);
+          const t = optionTargetRef.current;
+          if (t) await handleOptionPhotoFiles(e.target.files, t.itemId, t.draftIdx);
           e.target.value = '';
         }}
       />
@@ -528,8 +600,8 @@ export default function WorkerSlotFlow({
         multiple
         style={{ display: 'none' }}
         onChange={async (e) => {
-          const item = items.find((i) => i.id === activeItemId);
-          if (item) await handleOptionPhotoFiles(e.target.files, item);
+          const t = optionTargetRef.current;
+          if (t) await handleOptionPhotoFiles(e.target.files, t.itemId, t.draftIdx);
           e.target.value = '';
         }}
       />
@@ -541,11 +613,10 @@ export default function WorkerSlotFlow({
         style={{ display: 'none' }}
         onChange={async (e) => {
           const f = e.target.files?.[0];
-          const targetId = qrTargetItemRef.current;
           e.target.value = '';
-          if (f && targetId) {
-            const url = await onUploadPhoto(f, `shop_qr_${targetId}`);
-            if (url) setQrUploadByItem((prev) => ({ ...prev, [targetId]: url }));
+          if (f) {
+            const url = await onUploadPhoto(f, 'shop_qr_batch');
+            if (url) setBatchQrImage(url);
           }
         }}
       />
@@ -556,11 +627,63 @@ export default function WorkerSlotFlow({
         style={{ display: 'none' }}
         onChange={async (e) => {
           const f = e.target.files?.[0];
-          const targetId = qrTargetItemRef.current;
           e.target.value = '';
-          if (f && targetId) {
-            const url = await onUploadPhoto(f, `shop_qr_${targetId}`);
-            if (url) setQrUploadByItem((prev) => ({ ...prev, [targetId]: url }));
+          if (f) {
+            const url = await onUploadPhoto(f, 'shop_qr_batch');
+            if (url) setBatchQrImage(url);
+          }
+        }}
+      />
+      <input
+        ref={qrReplaceCameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          const target = replaceBatchQrTarget;
+          e.target.value = '';
+          if (f && target) {
+            const url = await onUploadPhoto(f, `shop_qr_${target.itemIds[0]}`);
+            if (url) {
+              await onExecAction({
+                action: 'upload_qr',
+                slotKey: session.slotKey,
+                itemId: target.itemIds[0],
+                itemIds: target.itemIds,
+                qrImage: url,
+                amount: target.defaultAmt,
+              });
+              setReplaceBatchQrTarget(null);
+              showToast('Updated Store QR sent to Admin');
+            }
+          }
+        }}
+      />
+      <input
+        ref={qrReplaceGalleryRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          const target = replaceBatchQrTarget;
+          e.target.value = '';
+          if (f && target) {
+            const url = await onUploadPhoto(f, `shop_qr_${target.itemIds[0]}`);
+            if (url) {
+              await onExecAction({
+                action: 'upload_qr',
+                slotKey: session.slotKey,
+                itemId: target.itemIds[0],
+                itemIds: target.itemIds,
+                qrImage: url,
+                amount: target.defaultAmt,
+              });
+              setReplaceBatchQrTarget(null);
+              showToast('Updated Store QR sent to Admin');
+            }
           }
         }}
       />
@@ -636,8 +759,8 @@ export default function WorkerSlotFlow({
         </button>
       </header>
 
-      {/* BODY */}
-      <main style={{ flex: 1, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* SCROLLABLE BODY (uses .w2-scroll inside .w2-app flex container so touch scrolling works smoothly) */}
+      <main className="w2-scroll" style={{ padding: '14px 16px 120px' }}>
         {/* ==================== SCREEN 1: SLOT OVERVIEW & GO LIVE ==================== */}
         {flowScreen === 'overview' && (
           <>
@@ -795,23 +918,51 @@ export default function WorkerSlotFlow({
         {/* ==================== SCREEN 2: UNIFIED LIVE WORKSPACE ==================== */}
         {flowScreen === 'live' && (
           <>
-            {/* Top Mode Toggle: Items vs QR History */}
+            {/* Top Mode Toggle: Products vs Store QR */}
             <div className="w2-seg">
               <button
                 type="button"
                 className={`w2-seg-btn ${workspaceTab === 'items' ? 'active' : ''}`}
                 onClick={() => setWorkspaceTab('items')}
               >
-                Items ({items.length})
+                Products ({items.length})
               </button>
               <button
                 type="button"
                 className={`w2-seg-btn ${workspaceTab === 'payments' ? 'active' : ''}`}
                 onClick={() => setWorkspaceTab('payments')}
               >
-                QR History ({approvedOrPurchasedItems.length})
+                Store QR ({waitingQrItems.length > 0 ? `${waitingQrItems.length} ready` : qrBatches.length})
               </button>
             </div>
+
+            {workspaceTab === 'items' && waitingQrItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setWorkspaceTab('payments')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  width: '100%',
+                  background: '#EFF6FF',
+                  border: '1.5px solid #0C4DA2',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  color: '#0C4DA2',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span>
+                  {waitingQrItems.length} item{waitingQrItems.length > 1 ? 's' : ''} approved — select product(s) &amp; send Store QR
+                </span>
+                <span style={{ flexShrink: 0, fontWeight: 800 }}>Send QR →</span>
+              </button>
+            )}
 
             {/* SUB-TAB A: EXPANDABLE ITEM CARDS (ALL IN ONE PLACE) */}
             {workspaceTab === 'items' && (
@@ -826,6 +977,7 @@ export default function WorkerSlotFlow({
                   const isPaid = item.shopPaymentStatus === 'paid';
                   const isQrSent = item.shopPaymentStatus === 'qr_uploaded';
                   const isCollected = item.status === 'purchased' || Boolean(item.collectedAt);
+                  const itemDrafts = getDraftsForItem(item.id);
 
                   return (
                     <div
@@ -840,146 +992,117 @@ export default function WorkerSlotFlow({
                             : '1px solid #E2E8F0',
                       }}
                     >
-                      {/* Compact Header Row (Always Visible) */}
+                      {/* Single Product Header Row (No Duplicate Box Underneath) */}
                       <div
-                        style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}
+                        style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer' }}
                         onClick={() => setActiveItemId(isOpen ? null : item.id)}
                       >
-                        {item.image ? (
-                          <div
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setInspectItem(item);
-                            }}
-                            title="Tap to enlarge reference photo"
-                            style={{ flexShrink: 0, cursor: 'zoom-in' }}
-                          >
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectItem(item);
+                          }}
+                          title="Tap to zoom full photo & specs"
+                          style={{ position: 'relative', flexShrink: 0, cursor: 'zoom-in' }}
+                        >
+                          {item.image ? (
                             <LoadingImage
                               src={item.image}
                               alt={item.name}
                               loadingText=""
-                              style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid #CBD5E1' }}
+                              style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', border: '1px solid #CBD5E1', display: 'block' }}
                             />
-                          </div>
-                        ) : (
-                          <div style={{ width: 52, height: 52, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
-                            #{idx + 1}
-                          </div>
-                        )}
+                          ) : (
+                            <div style={{ width: 64, height: 64, borderRadius: 10, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', fontSize: 12 }}>
+                              #{idx + 1}
+                            </div>
+                          )}
+                          <span
+                            style={{
+                              position: 'absolute',
+                              bottom: 3,
+                              right: 3,
+                              background: 'rgba(15, 23, 42, 0.78)',
+                              color: '#fff',
+                              borderRadius: 5,
+                              padding: '2px 4px',
+                              fontSize: 9,
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                              <circle cx="11" cy="11" r="7" />
+                              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                            </svg>
+                          </span>
+                        </div>
+
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14, color: '#14213D' }}>{item.name}</div>
-                          <div style={{ fontSize: 11.5, color: '#5B6578' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                            <div style={{ fontWeight: 700, fontSize: 14.5, color: '#14213D', lineHeight: 1.3 }}>
+                              {idx + 1}. {item.name}
+                            </div>
+                            <span
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: 999,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                background: badge.bg,
+                                color: badge.color,
+                                flexShrink: 0,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {badge.text}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
                             Qty {item.qty} · Budget ₹{item.estMin.toLocaleString('en-IN')}–₹{item.estMax.toLocaleString('en-IN')}
+                            {item.category ? ` · ${item.category}` : ''}
+                          </div>
+                          {item.notes && (
+                            <div style={{ fontSize: 12, color: '#1E3A8A', background: '#EFF6FF', padding: '5px 8px', borderRadius: 7, marginTop: 6, lineHeight: 1.35 }}>
+                              <b>Customer note:</b> {item.notes}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectItem(item);
+                              }}
+                              style={{ border: 'none', background: 'none', padding: 0, color: '#0C4DA2', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Zoom Photo &amp; Specs
+                            </button>
+                            {item.sourceUrl && (
+                              <a
+                                href={item.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                style={{ fontSize: 11.5, fontWeight: 700, color: '#047857', textDecoration: 'none' }}
+                              >
+                                Store Link ↗
+                              </a>
+                            )}
+                            {!isOpen && item.sourceType !== 'online' && !isItemApproved && (
+                              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0C4DA2', marginLeft: 'auto' }}>
+                                + Add Option
+                              </span>
+                            )}
                           </div>
                         </div>
-                        <span
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: 999,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: badge.bg,
-                            color: badge.color,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {badge.text}
-                        </span>
                       </div>
 
                       {/* Expanded Workspace Inside Card */}
                       {isOpen && (
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #EDF0F5', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                          {/* Customer Reference Preview (Photo + Category + Specs + Store Link) */}
-                          <div
-                            style={{
-                              display: 'flex',
-                              gap: 12,
-                              alignItems: 'flex-start',
-                              background: '#F8FAFC',
-                              padding: 10,
-                              borderRadius: 12,
-                              border: '1px solid #E2E8F0',
-                            }}
-                          >
-                            {item.image && (
-                              <button
-                                type="button"
-                                onClick={() => setInspectItem(item)}
-                                style={{
-                                  border: '1px solid #CBD5E1',
-                                  borderRadius: 10,
-                                  padding: 0,
-                                  background: '#fff',
-                                  cursor: 'zoom-in',
-                                  flexShrink: 0,
-                                  overflow: 'hidden',
-                                }}
-                              >
-                                <LoadingImage
-                                  src={item.image}
-                                  alt={item.name}
-                                  loadingText=""
-                                  style={{ width: 72, height: 72, objectFit: 'cover', display: 'block' }}
-                                />
-                              </button>
-                            )}
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#5B6578' }}>
-                                  Requested Item Reference
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectItem(item)}
-                                  style={{
-                                    border: 'none',
-                                    background: 'none',
-                                    color: '#0C4DA2',
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                  }}
-                                >
-                                  Zoom &amp; Details
-                                </button>
-                              </div>
-                              {item.category && (
-                                <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, marginTop: 2 }}>
-                                  Category: {item.category}
-                                </div>
-                              )}
-                              {item.notes ? (
-                                <div style={{ fontSize: 12.5, color: '#1E3A8A', marginTop: 4, lineHeight: 1.4 }}>
-                                  <b>Customer note:</b> {item.notes}
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                                  Tap Zoom &amp; Details to inspect full product photo.
-                                </div>
-                              )}
-                              {item.sourceUrl && (
-                                <a
-                                  href={item.sourceUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{
-                                    display: 'inline-block',
-                                    marginTop: 6,
-                                    fontSize: 12,
-                                    fontWeight: 700,
-                                    color: '#0C4DA2',
-                                    textDecoration: 'none',
-                                  }}
-                                >
-                                  Open Reference / Store Link ↗
-                                </a>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Bold Customer Change Request Banner (when customer clicked Request Change / Different color) */}
+                          {/* Bold Customer Change Request Banner */}
                           {(item.status === 'needs_options' || item.rejectionReason) && (
                             <div
                               style={{
@@ -1062,156 +1185,241 @@ export default function WorkerSlotFlow({
                                 </div>
                               )}
 
-                              {/* Inline Option Composer (Camera + Gallery + Swatches + Price -> 1-Tap Send) */}
-                              <div style={{ background: '#F8FAFC', borderRadius: 12, padding: 12, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                <div style={{ fontWeight: 700, fontSize: 13, color: '#14213D' }}>
-                                  {item.status === 'needs_options' ? 'Send New Matching Option' : 'Add Option Photos & Price'}
-                                </div>
-
-                                {/* Direct Camera vs Gallery Buttons */}
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(uploadingDoc)}
-                                    onClick={() => optionCameraRef.current?.click()}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {itemDrafts.map((draft, dIdx) => (
+                                  <div
+                                    key={draft.id}
                                     style={{
-                                      padding: '10px 8px',
-                                      borderRadius: 10,
-                                      border: '1.5px solid #0C4DA2',
-                                      background: '#0C4DA2',
-                                      color: '#fff',
-                                      fontWeight: 700,
-                                      fontSize: 12.5,
-                                      cursor: 'pointer',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      gap: 6,
+                                      background: '#F8FAFC',
+                                      borderRadius: 12,
+                                      padding: 12,
+                                      border: '1px solid #DCE4F0',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 10,
                                     }}
                                   >
-                                    {uploadingDoc === `option_${item.id}` ? (
-                                      <LoadingSpinner size={14} color="#fff" />
-                                    ) : (
-                                      <span>Open Camera</span>
-                                    )}
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(uploadingDoc)}
-                                    onClick={() => optionGalleryRef.current?.click()}
-                                    style={{
-                                      padding: '10px 8px',
-                                      borderRadius: 10,
-                                      border: '1.5px solid #CBD5E1',
-                                      background: '#fff',
-                                      color: '#14213D',
-                                      fontWeight: 700,
-                                      fontSize: 12.5,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    Choose Gallery
-                                  </button>
-                                </div>
-
-                                {/* Preview Staged Photos */}
-                                {compPhotos.length > 0 && (
-                                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    {compPhotos.map((pUrl, pIdx) => (
-                                      <div key={`${pUrl}-${pIdx}`} style={{ position: 'relative' }}>
-                                        <LoadingImage
-                                          src={pUrl}
-                                          alt={`Option ${pIdx + 1}`}
-                                          loadingText=""
-                                          style={{ width: 58, height: 58, borderRadius: 8, objectFit: 'cover', border: '1px solid #CBD5E1' }}
-                                        />
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <span style={{ fontWeight: 800, fontSize: 13, color: '#14213D' }}>
+                                        {item.status === 'needs_options'
+                                          ? `Replacement Option ${dIdx + 1}`
+                                          : `Shop Option ${dIdx + 1}`}
+                                      </span>
+                                      {itemDrafts.length > 1 && (
                                         <button
                                           type="button"
-                                          onClick={() => setCompPhotos((prev) => prev.filter((_, x) => x !== pIdx))}
+                                          onClick={() =>
+                                            setDraftsByItem((prev) => ({
+                                              ...prev,
+                                              [item.id]: itemDrafts.filter((_, x) => x !== dIdx),
+                                            }))
+                                          }
+                                          style={{ border: 'none', background: 'none', color: '#B91C1C', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                                        >
+                                          Remove
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {/* Visual Camera & Gallery SVG Upload Tiles */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(uploadingDoc)}
+                                        onClick={() => {
+                                          optionTargetRef.current = { itemId: item.id, draftIdx: dIdx };
+                                          optionCameraRef.current?.click();
+                                        }}
+                                        style={{
+                                          padding: '12px 8px',
+                                          borderRadius: 12,
+                                          border: '1.5px solid #0C4DA2',
+                                          background: '#0C4DA2',
+                                          color: '#fff',
+                                          fontWeight: 700,
+                                          fontSize: 12.5,
+                                          cursor: 'pointer',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          gap: 5,
+                                        }}
+                                      >
+                                        {uploadingDoc === `option_${item.id}_${dIdx}` ? (
+                                          <LoadingSpinner size={18} color="#fff" />
+                                        ) : (
+                                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                                            <circle cx="12" cy="13" r="4" />
+                                          </svg>
+                                        )}
+                                        <span>Take Photo</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(uploadingDoc)}
+                                        onClick={() => {
+                                          optionTargetRef.current = { itemId: item.id, draftIdx: dIdx };
+                                          optionGalleryRef.current?.click();
+                                        }}
+                                        style={{
+                                          padding: '12px 8px',
+                                          borderRadius: 12,
+                                          border: '1.5px dashed #94A3B8',
+                                          background: '#FFFFFF',
+                                          color: '#14213D',
+                                          fontWeight: 700,
+                                          fontSize: 12.5,
+                                          cursor: 'pointer',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          gap: 5,
+                                        }}
+                                      >
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0C4DA2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                          <rect x="3" y="3" width="18" height="18" rx="3" />
+                                          <circle cx="8.5" cy="8.5" r="1.5" />
+                                          <path d="M21 15l-5-5L5 21" />
+                                          <path d="M12 10v6" />
+                                          <path d="M9 13h6" />
+                                        </svg>
+                                        <span>Upload Photo</span>
+                                      </button>
+                                    </div>
+
+                                    {draft.photos.length > 0 && (
+                                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                        {draft.photos.map((pUrl, pIdx) => (
+                                          <div key={`${pUrl}-${pIdx}`} style={{ position: 'relative' }}>
+                                            <LoadingImage
+                                              src={pUrl}
+                                              alt={`Option ${pIdx + 1}`}
+                                              loadingText=""
+                                              style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', border: '1px solid #CBD5E1' }}
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateItemDraft(item.id, dIdx, (cur) => ({
+                                                  ...cur,
+                                                  photos: cur.photos.filter((_, x) => x !== pIdx),
+                                                }))
+                                              }
+                                              style={{
+                                                position: 'absolute',
+                                                top: -6,
+                                                right: -6,
+                                                width: 19,
+                                                height: 19,
+                                                borderRadius: 999,
+                                                border: 'none',
+                                                background: '#EF4444',
+                                                color: '#fff',
+                                                fontSize: 11,
+                                                cursor: 'pointer',
+                                              }}
+                                            >
+                                              ×
+                                            </button>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                      {COLOUR_SWATCHES.map((sw) => (
+                                        <button
+                                          key={sw.name}
+                                          type="button"
+                                          onClick={() =>
+                                            updateItemDraft(item.id, dIdx, (cur) => ({
+                                              ...cur,
+                                              colour: sw,
+                                              customColour: '',
+                                            }))
+                                          }
                                           style={{
-                                            position: 'absolute',
-                                            top: -6,
-                                            right: -6,
-                                            width: 18,
-                                            height: 18,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '4px 8px',
                                             borderRadius: 999,
-                                            border: 'none',
-                                            background: '#EF4444',
-                                            color: '#fff',
                                             fontSize: 11,
+                                            fontWeight: 700,
+                                            border: draft.colour?.name === sw.name && !draft.customColour ? '1.5px solid #0C4DA2' : '1px solid #CBD5E1',
+                                            background: '#fff',
                                             cursor: 'pointer',
                                           }}
                                         >
-                                          ×
+                                          <span style={{ width: 10, height: 10, borderRadius: '50%', background: sw.hex, border: '1px solid #CBD5E1' }} />
+                                          <span>{sw.name}</span>
                                         </button>
-                                      </div>
-                                    ))}
+                                      ))}
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                      <input
+                                        type="number"
+                                        className="w2-input"
+                                        placeholder="Price (₹) *"
+                                        value={draft.price}
+                                        onChange={(e) =>
+                                          updateItemDraft(item.id, dIdx, (cur) => ({ ...cur, price: e.target.value }))
+                                        }
+                                      />
+                                      <input
+                                        type="text"
+                                        className="w2-input"
+                                        placeholder="Color / size (optional)"
+                                        value={draft.customColour}
+                                        onChange={(e) =>
+                                          updateItemDraft(item.id, dIdx, (cur) => ({ ...cur, customColour: e.target.value }))
+                                        }
+                                      />
+                                    </div>
+
+                                    <input
+                                      type="text"
+                                      className="w2-input"
+                                      placeholder="Note (store, material, weight)..."
+                                      value={draft.note}
+                                      onChange={(e) =>
+                                        updateItemDraft(item.id, dIdx, (cur) => ({ ...cur, note: e.target.value }))
+                                      }
+                                    />
                                   </div>
-                                )}
+                                ))}
 
-                                {/* Colour Swatches */}
-                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                                  {COLOUR_SWATCHES.map((sw) => (
-                                    <button
-                                      key={sw.name}
-                                      type="button"
-                                      onClick={() => {
-                                        setCompColour(sw);
-                                        setCompCustomColour('');
-                                      }}
-                                      style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 5,
-                                        padding: '4px 8px',
-                                        borderRadius: 999,
-                                        fontSize: 11,
-                                        fontWeight: 700,
-                                        border: compColour?.name === sw.name && !compCustomColour ? '1.5px solid #0C4DA2' : '1px solid #CBD5E1',
-                                        background: '#fff',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: sw.hex, border: '1px solid #CBD5E1' }} />
-                                      <span>{sw.name}</span>
-                                    </button>
-                                  ))}
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                  <button
+                                    type="button"
+                                    className="w2-btn w2-btn-outline"
+                                    style={{ flex: 0.9, fontSize: 12.5, padding: '11px 10px' }}
+                                    onClick={() =>
+                                      setDraftsByItem((prev) => ({
+                                        ...prev,
+                                        [item.id]: [...getDraftsForItem(item.id), createEmptyDraft()],
+                                      }))
+                                    }
+                                  >
+                                    + Add More Option
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="w2-btn w2-btn-primary"
+                                    style={{ flex: 1.4, fontSize: 13, padding: '11px 12px' }}
+                                    disabled={busy || Boolean(uploadingDoc) || itemDrafts.every((d) => d.photos.length === 0)}
+                                    onClick={() => handleSendOptionsBatch(item)}
+                                  >
+                                    {busy
+                                      ? 'Sending...'
+                                      : `Send ${itemDrafts.length > 1 ? `${itemDrafts.length} Options` : 'Option'} to Customer`}
+                                  </button>
                                 </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                                  <input
-                                    type="number"
-                                    className="w2-input"
-                                    placeholder="Price (₹) *"
-                                    value={compPrice}
-                                    onChange={(e) => setCompPrice(e.target.value)}
-                                  />
-                                  <input
-                                    type="text"
-                                    className="w2-input"
-                                    placeholder="Color / size (optional)"
-                                    value={compCustomColour}
-                                    onChange={(e) => setCompCustomColour(e.target.value)}
-                                  />
-                                </div>
-
-                                <input
-                                  type="text"
-                                  className="w2-input"
-                                  placeholder="Note for customer (fabric, weight, store)..."
-                                  value={compNote}
-                                  onChange={(e) => setCompNote(e.target.value)}
-                                />
-
-                                <button
-                                  type="button"
-                                  className="w2-btn w2-btn-primary"
-                                  disabled={busy || Boolean(uploadingDoc) || compPhotos.length === 0}
-                                  onClick={() => handleSendOptionToCustomer(item)}
-                                >
-                                  {busy ? 'Sending...' : 'Send Photo Option to Customer'}
-                                </button>
                               </div>
 
                               {/* Previous Rejected Options History */}
@@ -1257,115 +1465,37 @@ export default function WorkerSlotFlow({
                                 </div>
                               )}
 
-                              {/* Shop QR History Box (if already uploaded or paid) */}
-                              {(isQrSent || isPaid) && !qrUpdateOpenFor[item.id] && (
-                                <div style={{ background: isPaid ? '#ECFDF5' : '#FFFBEB', border: `1px solid ${isPaid ? '#A7F3D0' : '#FDE68A'}`, borderRadius: 12, padding: 12 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <strong style={{ fontSize: 13, color: isPaid ? '#065F46' : '#92400E' }}>
-                                      {isPaid ? 'Paid by Admin' : 'Shop QR Sent · Waiting Admin Payment'}
-                                    </strong>
-                                    <span style={{ fontSize: 11.5, color: '#5B6578' }}>
-                                      {item.qrSentAt ? formatClock(item.qrSentAt) : ''}
-                                    </span>
-                                  </div>
-                                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                                    {item.shopPaymentQr && (
-                                      <LoadingImage
-                                        src={item.shopPaymentQr}
-                                        alt="Sent Shop QR"
-                                        loadingText="QR..."
-                                        style={{ width: 72, height: 72, borderRadius: 8, objectFit: 'contain', background: '#fff', border: '1px solid #CBD5E1' }}
-                                      />
-                                    )}
-                                    <div style={{ flex: 1, fontSize: 12.5 }}>
-                                      <div><b>Requested:</b> ₹{(item.shopPaymentAmount || item.approvedAmount || 0).toLocaleString('en-IN')}</div>
-                                      {isPaid && item.shopPaymentProof && (
-                                        <a href={item.shopPaymentProof} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 700, display: 'inline-block', marginTop: 4 }}>
-                                          View Admin Payment Proof ↗
-                                        </a>
-                                      )}
-                                      {!isPaid && (
-                                        <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                                          <button
-                                            type="button"
-                                            onClick={async () => {
-                                              await onExecAction({ action: 'nudge_payment', slotKey: session.slotKey, itemId: item.id });
-                                              showToast('Admin reminded to pay this counter QR');
-                                            }}
-                                            style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#D97706', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                                          >
-                                            Remind Admin
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setQrUpdateOpenFor((prev) => ({ ...prev, [item.id]: true }))}
-                                            style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#fff', color: '#14213D', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                                          >
-                                            Change QR
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Upload New / Updated QR Form */}
-                              {(!isQrSent && !isPaid) || qrUpdateOpenFor[item.id] ? (
-                                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                  <div style={{ fontWeight: 700, fontSize: 13, color: '#14213D' }}>
-                                    Send Shop Counter QR &amp; Price to Admin
-                                  </div>
-                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                  {!isQrSent && !isPaid && (
                                     <button
                                       type="button"
+                                      className="w2-btn w2-btn-primary"
                                       onClick={() => {
-                                        qrTargetItemRef.current = item.id;
-                                        qrCameraRef.current?.click();
+                                        setSelectedQrItemIds((prev) =>
+                                          prev.includes(item.id) ? prev : [...prev, item.id]
+                                        );
+                                        setWorkspaceTab('payments');
                                       }}
-                                      style={{ padding: '9px 8px', borderRadius: 8, border: 'none', background: '#0C4DA2', color: '#fff', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
                                     >
-                                      Scan QR (Camera)
+                                      Select for Store Counter QR →
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        qrTargetItemRef.current = item.id;
-                                        qrGalleryRef.current?.click();
-                                      }}
-                                      style={{ padding: '9px 8px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#fff', color: '#14213D', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
-                                    >
-                                      QR from Gallery
-                                    </button>
-                                  </div>
-
-                                  {qrUploadByItem[item.id] && (
-                                    <LoadingImage
-                                      src={qrUploadByItem[item.id]}
-                                      alt="Shop QR Preview"
-                                      loadingText="Loading QR..."
-                                      style={{ width: '100%', height: 130, objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid #CBD5E1' }}
-                                    />
                                   )}
 
-                                  <input
-                                    type="number"
-                                    className="w2-input"
-                                    placeholder={`Shop counter ₹ price (default ${item.approvedAmount || item.estMin})`}
-                                    value={qrAmountByItem[item.id] ?? String(item.approvedAmount || item.estMin || '')}
-                                    onChange={(e) => setQrAmountByItem((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                                  />
-
-                                  <button
-                                    type="button"
-                                    className="w2-btn w2-btn-green"
-                                    disabled={busy || !qrUploadByItem[item.id]}
-                                    onClick={() => handleSendShopQr(item)}
-                                  >
-                                    {busy ? 'Sending...' : 'Send QR & Price to Admin'}
-                                  </button>
-                                </div>
-                              ) : null}
+                                  {(isQrSent || isPaid) && (
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderRadius: 10, background: isPaid ? '#ECFDF5' : '#FFFBEB', border: `1px solid ${isPaid ? '#A7F3D0' : '#FDE68A'}` }}>
+                                      <div style={{ fontSize: 12.5, fontWeight: 700, color: isPaid ? '#065F46' : '#92400E' }}>
+                                        {isPaid
+                                          ? `Paid by Admin (₹${(item.shopPaymentAmount || item.approvedAmount || 0).toLocaleString('en-IN')})`
+                                          : 'QR sent — waiting Admin payment'}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setWorkspaceTab('payments')}
+                                        style={{ border: 'none', background: 'none', color: '#0C4DA2', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
+                                      >
+                                        View QR →
+                                      </button>
+                                    </div>
+                                  )}
 
                               {/* Collect Button once Paid + Optional Store Bill */}
                               {isPaid && !isCollected && (
@@ -1416,9 +1546,185 @@ export default function WorkerSlotFlow({
               </div>
             )}
 
-            {/* SUB-TAB B: SHOP QR & PAYMENT HISTORY */}
+            {/* SUB-TAB B: MULTI-PRODUCT STORE COUNTER QR & QR HISTORY */}
             {workspaceTab === 'payments' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {waitingQrItems.length > 0 && (
+                  <div className="w2-card" style={{ border: '1.5px solid #0C4DA2', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 14.5, color: '#14213D' }}>
+                          Send Store Counter QR
+                        </div>
+                        <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
+                          Tick 1 product or all products from the same store counter to pay together on 1 QR.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBatchQrAmountManual(false);
+                          setSelectedQrItemIds(
+                            selectedQrItemIds.length === waitingQrItems.length
+                              ? []
+                              : waitingQrItems.map((i) => i.id)
+                          );
+                        }}
+                        style={{ border: '1px solid #CBD5E1', background: '#F8FAFC', borderRadius: 8, padding: '5px 10px', fontSize: 11.5, fontWeight: 700, color: '#0C4DA2', cursor: 'pointer', flexShrink: 0 }}
+                      >
+                        {selectedQrItemIds.length === waitingQrItems.length ? 'Clear All' : 'Select All'}
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {waitingQrItems.map((it) => {
+                        const checked = selectedQrItemIds.includes(it.id);
+                        const amt = it.approvedAmount || it.estMin || 0;
+                        return (
+                          <label
+                            key={it.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              padding: 10,
+                              borderRadius: 10,
+                              background: checked ? '#EFF6FF' : '#F8FAFC',
+                              border: checked ? '1.5px solid #0C4DA2' : '1px solid #E2E8F0',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setBatchQrAmountManual(false);
+                                setSelectedQrItemIds((prev) =>
+                                  prev.includes(it.id) ? prev.filter((x) => x !== it.id) : [...prev, it.id]
+                                );
+                              }}
+                              style={{ width: 18, height: 18, accentColor: '#0C4DA2', flexShrink: 0 }}
+                            />
+                            {it.image && (
+                              <LoadingImage
+                                src={it.image}
+                                alt={it.name}
+                                loadingText=""
+                                style={{ width: 38, height: 38, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }}
+                              />
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: 13, color: '#14213D' }}>{it.name}</div>
+                              <div style={{ fontSize: 11.5, color: '#5B6578' }}>Qty {it.qty} · Approved</div>
+                            </div>
+                            <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0C4DA2', flexShrink: 0 }}>
+                              ₹{amt.toLocaleString('en-IN')}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <button
+                        type="button"
+                        disabled={Boolean(uploadingDoc)}
+                        onClick={() => qrCameraRef.current?.click()}
+                        style={{
+                          padding: '12px 8px',
+                          borderRadius: 12,
+                          border: '1.5px solid #0C4DA2',
+                          background: '#0C4DA2',
+                          color: '#fff',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                          <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                          <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                          <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                          <rect x="7" y="7" width="4" height="4" />
+                          <rect x="13" y="7" width="4" height="4" />
+                          <rect x="7" y="13" width="4" height="4" />
+                          <path d="M13 13h4v4" />
+                        </svg>
+                        <span>Scan Store QR</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(uploadingDoc)}
+                        onClick={() => qrGalleryRef.current?.click()}
+                        style={{
+                          padding: '12px 8px',
+                          borderRadius: 12,
+                          border: '1.5px dashed #94A3B8',
+                          background: '#FFFFFF',
+                          color: '#14213D',
+                          fontWeight: 700,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0C4DA2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span>Upload QR Image</span>
+                      </button>
+                    </div>
+
+                    {batchQrImage && (
+                      <LoadingImage
+                        src={batchQrImage}
+                        alt="Counter QR Preview"
+                        loadingText="Loading QR..."
+                        style={{ width: '100%', height: 140, objectFit: 'contain', background: '#F8FAFC', borderRadius: 10, border: '1px solid #CBD5E1' }}
+                      />
+                    )}
+
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#5B6578', marginBottom: 4 }}>
+                        Combined Shop Counter Bill (₹)
+                      </div>
+                      <input
+                        type="number"
+                        className="w2-input"
+                        placeholder="Total counter bill (₹)"
+                        value={batchQrAmount}
+                        onChange={(e) => {
+                          setBatchQrAmountManual(true);
+                          setBatchQrAmount(e.target.value);
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      className="w2-btn w2-btn-green"
+                      disabled={busy || selectedQrItemIds.length === 0 || !batchQrImage}
+                      onClick={handleSendBatchShopQr}
+                    >
+                      {busy
+                        ? 'Sending...'
+                        : `Send QR to Admin (${selectedQrItemIds.length} item${selectedQrItemIds.length === 1 ? '' : 's'} · ₹${(Number(batchQrAmount) || 0).toLocaleString('en-IN')})`}
+                    </button>
+                  </div>
+                )}
+
                 <div className="w2-card" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <div style={{ fontSize: 11.5, color: '#5B6578' }}>Admin Paid to Shop</div>
@@ -1430,53 +1736,130 @@ export default function WorkerSlotFlow({
                   </div>
                 </div>
 
-                {approvedOrPurchasedItems.length === 0 ? (
+                {qrBatches.length === 0 && waitingQrItems.length === 0 ? (
                   <div className="w2-card" style={{ textAlign: 'center', padding: 24, color: '#5B6578', fontSize: 13 }}>
-                    Once the customer approves items, their Shop QR history and Admin payments appear here.
+                    Once the customer approves items, select 1 or more products from the same store here to send their Counter QR.
                   </div>
                 ) : (
-                  approvedOrPurchasedItems.map((it) => {
-                    const paid = it.shopPaymentStatus === 'paid';
-                    const sent = it.shopPaymentStatus === 'qr_uploaded';
-                    return (
-                      <div key={it.id} className="w2-card" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 12 }}>
-                        {it.shopPaymentQr ? (
+                  qrBatches.map((batch) => (
+                    <div
+                      key={batch.key}
+                      className="w2-card"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        border: batch.isPaid ? '1px solid #A7F3D0' : '1px solid #FDE68A',
+                        background: batch.isPaid ? '#F0FDF4' : '#FFFBEB',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        {batch.qrUrl ? (
                           <LoadingImage
-                            src={it.shopPaymentQr}
-                            alt="QR"
+                            src={batch.qrUrl}
+                            alt="Store QR"
                             loadingText=""
-                            style={{ width: 58, height: 58, borderRadius: 8, objectFit: 'contain', background: '#fff', border: '1px solid #CBD5E1', flexShrink: 0 }}
+                            style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'contain', background: '#fff', border: '1px solid #CBD5E1', flexShrink: 0 }}
                           />
                         ) : (
-                          <div style={{ width: 58, height: 58, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
-                            No QR
+                          <div style={{ width: 64, height: 64, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
+                            QR
                           </div>
                         )}
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: 13.5, color: '#14213D' }}>{it.name}</div>
-                          <div style={{ fontSize: 12, color: '#5B6578' }}>
-                            ₹{(it.shopPaymentAmount || it.approvedAmount || 0).toLocaleString('en-IN')} ·{' '}
-                            {paid ? 'Paid by Admin' : sent ? `QR sent ${formatClock(it.qrSentAt)}` : 'Needs QR upload'}
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <strong style={{ fontSize: 14, color: batch.isPaid ? '#065F46' : '#92400E' }}>
+                              {batch.isPaid ? 'Paid by Admin' : 'Waiting Admin Payment'} · ₹{batch.totalAmount.toLocaleString('en-IN')}
+                            </strong>
+                            <span style={{ fontSize: 11, color: '#5B6578' }}>
+                              {batch.qrSentAt ? formatClock(batch.qrSentAt) : ''}
+                            </span>
                           </div>
-                          {paid && it.shopPaymentProof && (
-                            <a href={it.shopPaymentProof} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11.5, color: '#166534', fontWeight: 700 }}>
-                              View Admin Proof ↗
+                          <div style={{ fontSize: 12.5, color: '#14213D', marginTop: 3, lineHeight: 1.35 }}>
+                            {batch.items.map((bi) => `${bi.name} (x${bi.qty})`).join(' + ')}
+                          </div>
+                          {batch.isPaid && batch.proofUrl && (
+                            <a href={batch.proofUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 4, fontSize: 12, color: '#047857', fontWeight: 700 }}>
+                              View Admin Payment Proof ↗
                             </a>
                           )}
                         </div>
+                      </div>
+
+                      {!batch.isPaid && (
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onExecAction({
+                                action: 'nudge_payment',
+                                slotKey: session.slotKey,
+                                itemId: batch.items[0].id,
+                                itemIds: batch.items.map((bi) => bi.id),
+                              });
+                              showToast('Admin reminded to pay this counter QR');
+                            }}
+                            style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: 'none', background: '#D97706', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Remind Admin
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplaceBatchQrTarget({
+                                itemIds: batch.items.map((bi) => bi.id),
+                                defaultAmt: batch.totalAmount,
+                              });
+                              qrReplaceCameraRef.current?.click();
+                            }}
+                            style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#fff', color: '#14213D', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Retake QR
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplaceBatchQrTarget({
+                                itemIds: batch.items.map((bi) => bi.id),
+                                defaultAmt: batch.totalAmount,
+                              });
+                              qrReplaceGalleryRef.current?.click();
+                            }}
+                            style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#fff', color: '#14213D', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Replace QR
+                          </button>
+                        </div>
+                      )}
+
+                      {batch.isPaid && !batch.allCollected && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setActiveItemId(it.id);
-                            setWorkspaceTab('items');
+                          className="w2-btn w2-btn-primary"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              const uncollectedIds = batch.items
+                                .filter((bi) => bi.status !== 'purchased' && !bi.collectedAt)
+                                .map((bi) => bi.id);
+                              await onExecAction({
+                                action: 'bought',
+                                slotKey: session.slotKey,
+                                itemId: uncollectedIds[0],
+                                itemIds: uncollectedIds,
+                              });
+                              showToast('Marked items collected from shop!');
+                            } finally {
+                              setBusy(false);
+                            }
                           }}
-                          style={{ border: '1px solid #CBD5E1', background: '#fff', borderRadius: 8, padding: '6px 10px', fontSize: 12, fontWeight: 700, color: '#0C4DA2', cursor: 'pointer' }}
                         >
-                          Open
+                          Mark {batch.items.length > 1 ? `All ${batch.items.length} Items` : 'Item'} Collected from Shop
                         </button>
-                      </div>
-                    );
-                  })
+                      )}
+                    </div>
+                  ))
                 )}
               </div>
             )}
@@ -1646,19 +2029,10 @@ export default function WorkerSlotFlow({
       )}
 
       {flowScreen === 'live' && !isCompleted && (
-        <div className="w2-sticky-bar row">
-          <button
-            type="button"
-            className="w2-btn w2-btn-outline"
-            style={{ flex: 0.9, fontSize: 13 }}
-            onClick={() => setShowAddItemModal(true)}
-          >
-            + Add Item
-          </button>
+        <div className="w2-sticky-bar">
           <button
             type="button"
             className={`w2-btn ${allActiveItemsCollected ? 'w2-btn-green' : 'w2-btn-primary'}`}
-            style={{ flex: 1.7, fontSize: 13 }}
             onClick={handleGoToOfficeHandover}
           >
             {allActiveItemsCollected
@@ -1814,83 +2188,6 @@ export default function WorkerSlotFlow({
               Close Preview
             </button>
           </div>
-        </div>
-      )}
-
-      {/* ADD EXTRA PRODUCT MODAL */}
-      {showAddItemModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.55)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-          }}
-          onClick={() => setShowAddItemModal(false)}
-        >
-          <form
-            onSubmit={handleAddExtraItem}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: '#fff',
-              width: '100%',
-              maxWidth: 460,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
-            <div style={{ fontWeight: 800, fontSize: 16, color: '#14213D' }}>Add Product to This Slot</div>
-            <input
-              type="text"
-              className="w2-input"
-              placeholder="Product name *"
-              value={newItemName}
-              onChange={(e) => setNewItemName(e.target.value)}
-            />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <input
-                type="number"
-                className="w2-input"
-                placeholder="Qty"
-                value={newItemQty}
-                onChange={(e) => setNewItemQty(e.target.value)}
-              />
-              <input
-                type="number"
-                className="w2-input"
-                placeholder="Est. Price (₹)"
-                value={newItemEstMax}
-                onChange={(e) => setNewItemEstMax(e.target.value)}
-              />
-            </div>
-            <input
-              type="text"
-              className="w2-input"
-              placeholder="Notes (size, brand, color)..."
-              value={newItemNotes}
-              onChange={(e) => setNewItemNotes(e.target.value)}
-            />
-            <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-              <button
-                type="button"
-                className="w2-btn w2-btn-outline"
-                style={{ flex: 1 }}
-                onClick={() => setShowAddItemModal(false)}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="w2-btn w2-btn-primary" style={{ flex: 1.5 }} disabled={busy}>
-                {busy ? 'Adding...' : 'Add Item'}
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

@@ -576,26 +576,30 @@ export default function AdminCockpit() {
     }
   };
 
-  // Action: Approve In-Store QR Payment
-  const handleApproveShopPayment = async (itemId: string, defaultAmount: number) => {
-    if (!confirm(`Confirm store payment clearance of ₹${defaultAmount.toLocaleString('en-IN')}?`)) return;
-    const proofUrl = shopProofUploads[itemId];
+  // Action: Approve In-Store QR Payment (supports single itemId or combined Store QR batch)
+  const handleApproveShopPayment = async (target: string | string[], defaultAmount: number, proofKey?: string) => {
+    const itemIds = Array.isArray(target) ? target : [target];
+    if (!confirm(`Confirm store payment clearance of ₹${defaultAmount.toLocaleString('en-IN')}${itemIds.length > 1 ? ` for ${itemIds.length} items` : ''}?`)) return;
+    const resolvedProofKey = proofKey || itemIds[0];
+    const proofUrl = shopProofUploads[resolvedProofKey] || itemIds.map((id) => shopProofUploads[id]).find(Boolean);
     const res = await adminActionFetch({
       action: 'approve_shop_payment',
-      itemId,
+      itemId: itemIds[0],
+      itemIds,
       amount: defaultAmount,
       proofUrl,
     });
     if (res.success) {
-      showToast('Shop counter payment approved and recorded!');
+      showToast(itemIds.length > 1 ? `Store batch payment (${itemIds.length} items) approved!` : 'Shop counter payment approved and recorded!');
       fetchAdminData();
       if (selectedOrder) {
+        const idSet = new Set(itemIds);
         setSelectedOrder((prev) =>
           prev
             ? {
               ...prev,
               items: prev.items.map((it) =>
-                it.id === itemId
+                idSet.has(it.id)
                   ? { ...it, shopPaymentStatus: 'paid', shopPaymentProof: proofUrl || it.shopPaymentProof }
                   : it
               ),
@@ -2619,6 +2623,116 @@ export default function AdminCockpit() {
                               {selectedOrder.liveSession?.handoverCompletedAt ? `Credited ₹${workerPayDue}` : `₹${workerPayDue} on handover`}
                             </div>
                           </div>
+                        </div>
+                      );
+                    })()}
+
+                    {(() => {
+                      const pendingQrMap = new Map<string, typeof selectedOrder.items>();
+                      selectedOrder.items.forEach((it) => {
+                        if (isShopQrPending(it.shopPaymentStatus) && it.shopPaymentQr) {
+                          const list = pendingQrMap.get(it.shopPaymentQr) || [];
+                          list.push(it);
+                          pendingQrMap.set(it.shopPaymentQr, list);
+                        }
+                      });
+                      const multiBatches = Array.from(pendingQrMap.entries()).filter(([, list]) => list.length > 1);
+                      if (multiBatches.length === 0) return null;
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+                          {multiBatches.map(([qrUrl, batchItems], bIdx) => {
+                            const batchTotal = batchItems.reduce(
+                              (s, it) => s + (it.shopPaymentAmount || it.approvedAmount || it.estMin || 0),
+                              0
+                            );
+                            const batchProofKey = batchItems[0].id;
+                            const proofPreview = shopProofUploads[batchProofKey];
+                            return (
+                              <div
+                                key={`${qrUrl}-${bIdx}`}
+                                style={{
+                                  border: '2px solid #F59E0B',
+                                  borderRadius: 12,
+                                  padding: 14,
+                                  background: '#FFFBEB',
+                                  display: 'flex',
+                                  gap: 14,
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <LoadingImage
+                                  src={qrUrl}
+                                  alt="Combined Store QR"
+                                  loadingText="QR..."
+                                  onClick={() => setZoomImg(qrUrl)}
+                                  style={{ width: 120, height: 120, objectFit: 'contain', background: '#fff', padding: 4, borderRadius: 10, border: '1px solid #F59E0B', cursor: 'zoom-in' }}
+                                />
+                                <div style={{ flex: 1, minWidth: 220 }}>
+                                  <div style={{ fontSize: 11, fontWeight: 800, color: '#92400E', textTransform: 'uppercase' }}>
+                                    Combined Same-Store Counter QR · {batchItems.length} Products
+                                  </div>
+                                  <div style={{ fontSize: 16, fontWeight: 800, color: '#092B55', marginTop: 2 }}>
+                                    Total Bill: ₹{batchTotal.toLocaleString('en-IN')}
+                                  </div>
+                                  <div style={{ fontSize: 12, color: '#334155', marginTop: 4, lineHeight: 1.45 }}>
+                                    Covers: {batchItems.map((bi) => `${bi.name} (x${bi.qty})`).join(', ')}
+                                  </div>
+                                  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <label
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        background: '#FFFFFF',
+                                        border: '1px solid #CBD5E1',
+                                        borderRadius: 8,
+                                        padding: '7px 11px',
+                                        fontSize: 11.5,
+                                        fontWeight: 700,
+                                        color: '#334155',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <span>
+                                        {uploadingProofItemId === batchProofKey
+                                          ? 'Uploading receipt...'
+                                          : proofPreview
+                                            ? '✓ Receipt Attached'
+                                            : '+ Attach 1 UPI Proof'}
+                                      </span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        hidden
+                                        disabled={uploadingProofItemId === batchProofKey}
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) handleUploadShopProof(batchProofKey, f);
+                                        }}
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveShopPayment(batchItems.map((bi) => bi.id), batchTotal, batchProofKey)}
+                                      style={{
+                                        background: '#2F7D4A',
+                                        color: '#fff',
+                                        border: 'none',
+                                        borderRadius: 8,
+                                        padding: '8px 14px',
+                                        fontSize: 12.5,
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Pay Store Batch (₹{batchTotal.toLocaleString('en-IN')})
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })()}

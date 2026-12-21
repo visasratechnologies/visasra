@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { getAdminFromRequest } from '@/lib/jwt';
 import { broadcastLiveEvent } from '@/lib/eventBus';
 
+export const preferredRegion = 'sin1';
+
 export async function POST(req: Request) {
   try {
     const adminSession = await getAdminFromRequest(req);
@@ -160,15 +162,25 @@ export async function POST(req: Request) {
       });
     }
 
-    // 5. Settle Shop Payment
-    if (action === 'approve_shop_payment' && itemId) {
-      const updatedItem = await prisma.orderItem.update({
-        where: { id: itemId },
+    // 5. Settle Shop Payment (supports single itemId OR batch itemIds[] for same store QR)
+    const payTargetIds: string[] = Array.isArray(body.itemIds) && body.itemIds.length > 0
+      ? body.itemIds.map(String)
+      : itemId
+        ? [String(itemId)]
+        : [];
+    if (action === 'approve_shop_payment' && payTargetIds.length > 0) {
+      const cleanProof = typeof proofUrl === 'string' && proofUrl.trim() ? proofUrl.trim() : null;
+      await prisma.orderItem.updateMany({
+        where: { id: { in: payTargetIds } },
         data: {
           shopPaymentStatus: 'paid',
           paymentNudgeAt: null,
-          shopPaymentProof: typeof proofUrl === 'string' && proofUrl.trim() ? proofUrl.trim() : null,
+          shopPaymentProof: cleanProof,
         },
+      });
+
+      const sampleItem = await prisma.orderItem.findFirst({
+        where: { id: { in: payTargetIds } },
         include: {
           order: {
             include: {
@@ -178,15 +190,16 @@ export async function POST(req: Request) {
         },
       });
 
-      if (updatedItem.order?.liveSession?.slotKey) {
-        broadcastLiveEvent(updatedItem.order.liveSession.slotKey, 'qr_cleared', {
-          itemId,
-          amount: updatedItem.shopPaymentAmount,
-          proofUrl: updatedItem.shopPaymentProof,
+      if (sampleItem?.order?.liveSession?.slotKey) {
+        broadcastLiveEvent(sampleItem.order.liveSession.slotKey, 'qr_cleared', {
+          itemId: payTargetIds[0],
+          itemIds: payTargetIds,
+          amount: sampleItem.shopPaymentAmount,
+          proofUrl: sampleItem.shopPaymentProof,
         });
       }
 
-      return NextResponse.json({ success: true, message: 'Shop payment cleared in PostgreSQL' });
+      return NextResponse.json({ success: true, message: 'Shop payment cleared in PostgreSQL', count: payTargetIds.length });
     }
 
     // 6. Settle Worker Payout

@@ -589,6 +589,66 @@ export async function POST(req: Request) {
       broadcastLiveEvent(decodedKey, 'option_created', { itemId, option: effectiveOptionData, status: nextStatus });
     }
 
+    // 5a-batch. Upload multiple photo options for one item atomically
+    if (action === 'upload_options_batch' && itemId && Array.isArray(body.options) && body.options.length > 0) {
+      const incoming = body.options as Array<{
+        image?: string;
+        images?: string[];
+        colorName?: string;
+        colorHex?: string;
+        price?: number;
+        description?: string;
+      }>;
+      const validOptions = incoming
+        .map((o) => {
+          const photos =
+            Array.isArray(o.images) && o.images.length > 0
+              ? o.images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 4)
+              : typeof o.image === 'string' && o.image.trim()
+                ? [o.image.trim()]
+                : [];
+          const priceNum = Number(o.price);
+          if (photos.length === 0 || !priceNum || priceNum <= 0) return null;
+          const colorName = typeof o.colorName === 'string' && o.colorName.trim() ? o.colorName.trim() : null;
+          const colorHex = typeof o.colorHex === 'string' && o.colorHex.trim() ? o.colorHex.trim() : null;
+          return {
+            orderItemId: itemId,
+            image: photos[0],
+            images: photos,
+            colorName,
+            colorHex,
+            price: priceNum,
+            description: o.description?.trim() || (colorName ? `${colorName} · Verified in store` : 'Verified in store'),
+            status: 'pending',
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      if (validOptions.length === 0) {
+        return NextResponse.json(
+          { error: 'Add at least 1 option with photo and valid ₹ price before sending.' },
+          { status: 400 }
+        );
+      }
+
+      await prisma.$transaction([
+        ...validOptions.map((data) => prisma.productOption.create({ data })),
+        prisma.orderItem.update({
+          where: { id: itemId },
+          data: {
+            status: 'options_ready',
+            ...(typeof workerNote === 'string' ? { workerNote: workerNote.trim() || null } : {}),
+          },
+        }),
+        prisma.liveSession.update({
+          where: { slotKey: decodedKey },
+          data: { status: 'live', stage: 'shopping' },
+        }),
+      ]);
+
+      broadcastLiveEvent(decodedKey, 'option_created', { itemId, count: validOptions.length, status: 'options_ready' });
+    }
+
     // 5b. Update an existing option (Screen 07 "Edit")
     if (action === 'update_option' && optionId && effectiveOptionData) {
       const photos: string[] = Array.isArray(effectiveOptionData.images) && effectiveOptionData.images.length > 0
@@ -689,30 +749,68 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, createdItemId: createdItem.id, newItem: createdItem, session: sanitizeWorkerSession(refreshed) });
     }
 
-    // 8. Upload Shop QR & price to Admin (supports nested qrData or top-level qrImage + amount)
+    // 8. Upload Shop QR & price to Admin (supports single itemId OR batch itemIds[] from same store)
     const effectiveQrImage = qrData?.qr || body.qrImage;
     const effectiveQrAmount = Number(qrData?.amount ?? body.amount);
-    if (action === 'upload_qr' && itemId && effectiveQrImage) {
-      await prisma.orderItem.update({
-        where: { id: itemId },
-        data: {
-          shopPaymentStatus: 'qr_uploaded',
-          shopPaymentQr: String(effectiveQrImage),
-          shopPaymentAmount: Number.isFinite(effectiveQrAmount) && effectiveQrAmount > 0 ? effectiveQrAmount : undefined,
-          qrSentAt: new Date(),
-          paymentNudgeAt: null,
-        },
-      });
-      broadcastLiveEvent(decodedKey, 'qr_uploaded', { itemId, amount: effectiveQrAmount });
+    const qrTargetIds: string[] = Array.isArray(body.itemIds) && body.itemIds.length > 0
+      ? body.itemIds.map(String)
+      : itemId
+        ? [String(itemId)]
+        : [];
+
+    if (action === 'upload_qr' && qrTargetIds.length > 0 && effectiveQrImage) {
+      const orderItems = session.order?.items || [];
+      const matchedItems = orderItems.filter((it) => qrTargetIds.includes(it.id) && it.sourceType !== 'online');
+      if (matchedItems.length === 0) {
+        return NextResponse.json({ error: 'Select at least one approved in-store item for this QR.' }, { status: 400 });
+      }
+
+      const nowTime = new Date();
+      const totalRequested = Number.isFinite(effectiveQrAmount) && effectiveQrAmount > 0
+        ? effectiveQrAmount
+        : matchedItems.reduce((s, it) => s + (Number(it.approvedAmount || it.estMin) || 0), 0);
+
+      // Proportionally distribute counter total across selected items so sum(shopPaymentAmount) === exact QR bill total
+      const weights = matchedItems.map((it) => Math.max(1, Number(it.approvedAmount || it.estMin) || 1));
+      const weightSum = weights.reduce((a, b) => a + b, 0) || matchedItems.length;
+      let allocatedSoFar = 0;
+
+      await prisma.$transaction(
+        matchedItems.map((it, idx) => {
+          const share =
+            totalRequested > 0
+              ? idx === matchedItems.length - 1
+                ? Math.max(0, Math.round((totalRequested - allocatedSoFar) * 100) / 100)
+                : Math.round(((totalRequested * weights[idx]) / weightSum) * 100) / 100
+              : undefined;
+          if (typeof share === 'number') allocatedSoFar += share;
+          return prisma.orderItem.update({
+            where: { id: it.id },
+            data: {
+              shopPaymentStatus: 'qr_uploaded',
+              shopPaymentQr: String(effectiveQrImage),
+              shopPaymentAmount: share,
+              qrSentAt: nowTime,
+              paymentNudgeAt: null,
+            },
+          });
+        })
+      );
+      broadcastLiveEvent(decodedKey, 'qr_uploaded', { itemIds: matchedItems.map((i) => i.id), amount: totalRequested });
     }
 
-    // 8b. Nudge Admin to check shop QR payment (Screen 11)
-    if (action === 'nudge_payment' && itemId) {
-      await prisma.orderItem.update({
-        where: { id: itemId },
+    // 8b. Nudge Admin to check shop QR payment (supports single itemId OR batch itemIds[])
+    const nudgeIds: string[] = Array.isArray(body.itemIds) && body.itemIds.length > 0
+      ? body.itemIds.map(String)
+      : itemId
+        ? [String(itemId)]
+        : [];
+    if (action === 'nudge_payment' && nudgeIds.length > 0) {
+      await prisma.orderItem.updateMany({
+        where: { id: { in: nudgeIds } },
         data: { paymentNudgeAt: new Date() },
       });
-      broadcastLiveEvent(decodedKey, 'payment_nudge', { itemId });
+      broadcastLiveEvent(decodedKey, 'payment_nudge', { itemId: nudgeIds[0], itemIds: nudgeIds });
     }
 
     // 8c. Attach store bill photo (Screen 11, 12, 13)
@@ -724,18 +822,24 @@ export async function POST(req: Request) {
       broadcastLiveEvent(decodedKey, 'session_refresh', { itemId, billAttached: true });
     }
 
-    // 9. Mark item collected / bought (requires Admin QR clearance; accepts optional bill photo)
-    if ((action === 'bought' || action === 'collect_item') && itemId) {
-      const targetItem = session.order?.items.find((i) => i.id === itemId);
-      if (!targetItem || targetItem.status !== 'approved' || targetItem.shopPaymentStatus !== 'paid') {
+    // 9. Mark item(s) collected / bought (supports single itemId OR batch itemIds[] from a paid QR group)
+    const collectTargetIds: string[] = Array.isArray(body.itemIds) && body.itemIds.length > 0
+      ? body.itemIds.map(String)
+      : itemId
+        ? [String(itemId)]
+        : [];
+    if ((action === 'bought' || action === 'collect_item') && collectTargetIds.length > 0) {
+      const targetItems = (session.order?.items || []).filter((i) => collectTargetIds.includes(i.id));
+      const unpaidOrUnapproved = targetItems.filter((i) => i.status !== 'approved' || i.shopPaymentStatus !== 'paid');
+      if (targetItems.length === 0 || unpaidOrUnapproved.length > 0) {
         return NextResponse.json(
           { error: 'Please send the shop counter QR and wait for Admin payment confirmation first' },
           { status: 400 }
         );
       }
 
-      await prisma.orderItem.update({
-        where: { id: itemId },
+      await prisma.orderItem.updateMany({
+        where: { id: { in: targetItems.map((i) => i.id) } },
         data: {
           status: 'purchased',
           collectedAt: new Date(),
@@ -745,9 +849,10 @@ export async function POST(req: Request) {
 
       const allItems = (session.order?.items || []).filter((it) => it.sourceType !== 'online');
       // Items without a replacement needed that are purchased or replaced
+      const collectedSet = new Set(targetItems.map((i) => i.id));
       const allActivePurchased = allItems
         .filter((it) => it.status !== 'needs_options')
-        .every((it) => (it.id === itemId ? true : it.status === 'purchased'));
+        .every((it) => (collectedSet.has(it.id) ? true : it.status === 'purchased'));
 
       if (allActivePurchased) {
         const otpCode = session.handoverOtp || String(Math.floor(1000 + Math.random() * 9000));
@@ -757,8 +862,8 @@ export async function POST(req: Request) {
         });
       }
 
-      broadcastLiveEvent(decodedKey, 'stage_changed', { itemId, status: 'purchased' });
-      return NextResponse.json({ success: true, message: 'Item collected and ready for dark store' });
+      broadcastLiveEvent(decodedKey, 'stage_changed', { itemIds: targetItems.map((i) => i.id), status: 'purchased' });
+      return NextResponse.json({ success: true, message: 'Items collected and ready for dark store' });
     }
 
     // Helper: Ensure at least 1 in-store item is purchased and NO active in-store items await action
