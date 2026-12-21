@@ -9,6 +9,7 @@ import { AdminCustomOrdersTab } from '@/components/admin/CustomOrdersTab';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import type { CustomOrder } from '@/types/customer';
 import { formatItemBudgetLine, formatRupeeRange, getOrderBudgetRange } from '@/lib/priceFormat';
+import { getSlotFeeForDuration, getWorkerPayForDuration } from '@/lib/slotSchedule';
 import '@/styles/admin.css';
 
 const LeafletMap = dynamic(() => import('@/components/LeafletMap'), {
@@ -2592,8 +2593,8 @@ export default function AdminCockpit() {
                       const pendingPayCount = selectedOrder.items.filter((it) => it.shopPaymentStatus !== 'paid').length;
 
                       const slotHrs = selectedOrder.liveSession?.slotDurationHours || 3;
-                      const slotFeeDisplay = slotHrs === 1 ? 150 : slotHrs === 2 ? 250 : slotHrs === 5 ? 600 : 400;
-                      const workerPayDue = selectedOrder.liveSession?.worker ? 350 : 0;
+                      const slotFeeDisplay = getSlotFeeForDuration(slotHrs);
+                      const workerPayDue = selectedOrder.liveSession?.worker ? getWorkerPayForDuration(slotHrs) : 0;
 
                       return (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 14, padding: '12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0' }}>

@@ -4303,7 +4303,7 @@ export default function CustomerApp() {
                     </button>
                   </div>
                   {cart.map(item => (
-                    <div key={item.id} className="basket-item-row" style={{ padding: '10px 0', borderBottom: '1px solid #F1F5F9' }}>
+                    <div key={item.id} className="basket-item-row">
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
                         <img
                           src={resolveItemImage(item.image, item.sourceType)}

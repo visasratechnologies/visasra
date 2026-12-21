@@ -7,11 +7,11 @@ import VisasraLaunchLoader from '@/components/worker/VisasraLaunchLoader';
 import type { LiveSession, OrderItem, ProductOption, WorkerNotification, WorkerProfile } from '@/types/worker';
 import { compressImageClient } from '@/lib/imageCompression';
 import { chime } from '@/lib/chime';
+import { getWorkerPayForDuration } from '@/lib/slotSchedule';
 
 // =====================================================================
 // CONSTANTS & HELPERS (Mirroring visasra-app/worker/worker.js)
 // =====================================================================
-const PAY_PER_SLOT = 350;
 const ACCEPT_LEAD_MS = 4 * 3600000; // 4 hours lead time
 
 const SLOT_START: Record<string, number> = (() => {
@@ -1481,8 +1481,9 @@ export default function WorkerApp() {
       handoverOtp: cleanOtp,
     });
     if (ok) {
+      const slotPay = getWorkerPayForDuration(currentSession?.slotDurationHours || 3);
       setHandoverVerified(true);
-      showToast(`Warehouse Handover Verified! +₹${PAY_PER_SLOT} credited to wallet!`);
+      showToast(`Warehouse Handover Verified! +₹${slotPay.toLocaleString('en-IN')} credited to wallet!`);
       setTimeout(() => {
         setHandoverVerified(false);
         setWarehouseOtp('');

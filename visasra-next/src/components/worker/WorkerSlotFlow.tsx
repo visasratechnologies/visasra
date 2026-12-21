@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LiveSession, OrderItem, ProductOption } from '@/types/worker';
 import { LoadingImage, LoadingSpinner } from '@/components/ui/LoadingImage';
 import { formatItemBudgetLine, getOrderBudgetRange } from '@/lib/priceFormat';
+import { getWorkerPayForDuration } from '@/lib/slotSchedule';
 
 export type SlotSubScreen =
   | 'detail'
@@ -234,6 +235,7 @@ export default function WorkerSlotFlow({
   const tier = (session.slotTier || session.order?.slotTier || 'local').toLowerCase();
   const isPremium = tier === 'premium';
   const durationHours = session.slotDurationHours || 3;
+  const slotPay = getWorkerPayForDuration(durationHours);
   const shortDate = formatShortDate(session.order?.slotDate);
   const scheduledStartLabel = formatSlotStartTime(session.order?.slotLabel);
   const isCompleted = phaseOf(session) === 'done' || session.stage === 'packed' || session.status === 'completed';
@@ -544,7 +546,7 @@ export default function WorkerSlotFlow({
         finalNote: finalNote.trim() || undefined,
       });
       if (res) {
-        showToast('Handover verified! +₹350 credited to your Earnings');
+        showToast(`Handover verified! +₹${slotPay.toLocaleString('en-IN')} credited to your Earnings`);
         await onRefresh();
         onExitToSlots();
       }
@@ -1951,7 +1953,7 @@ export default function WorkerSlotFlow({
             disabled={busy || pinDigits.join('').length !== 4}
             onClick={handleCompleteHandover}
           >
-            {busy ? 'Verifying...' : 'Confirm Office Handover (+₹350)'}
+            {busy ? 'Verifying...' : `Confirm Office Handover (+₹${slotPay.toLocaleString('en-IN')})`}
           </button>
         </div>
       )}

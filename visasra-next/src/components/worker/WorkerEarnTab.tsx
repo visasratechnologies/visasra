@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { WorkerProfile, LiveSession } from '@/types/worker';
+import { getWorkerPayForDuration } from '@/lib/slotSchedule';
 
 interface WorkerEarnTabProps {
   worker: WorkerProfile | null;
@@ -92,12 +93,14 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
         <div className="w2-card" style={{ textAlign: 'center', padding: '26px 16px' }}>
           <div style={{ fontSize: 14, fontWeight: 600, color: '#14213D' }}>No completed slots yet</div>
           <div style={{ fontSize: 12.5, color: '#5B6578', marginTop: 4 }}>
-            Once you confirm a 4-digit handover code at the Dark Store, your ₹350 slot credit appears here.
+            Once you confirm a 4-digit handover code at the Dark Store, your slot payout (based on slot duration) appears here.
           </div>
         </div>
       ) : (
         completedSessions.map((s) => {
           const tier = (s.slotTier || s.order?.slotTier) === 'premium' ? 'Premium' : 'Local';
+          const dur = s.slotDurationHours || 3;
+          const slotPay = getWorkerPayForDuration(dur);
           const dateStr = fmtShortDate(s.order?.slotDate || s.slotKey.split('|')[0]);
           const itemCount = s.order?.items.filter((it) => it.status === 'purchased').length || s.order?.items.length || 0;
           const winRange = s.onlineStartedAt && s.windowEndsAt
@@ -110,13 +113,13 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: '#14213D' }}>
-                    {s.order?.orderNumber || s.slotKey} · {tier}
+                    {s.order?.orderNumber || s.slotKey} · {tier} · {dur}h
                   </div>
                   <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
                     {dateStr} · {itemCount} {itemCount === 1 ? 'item' : 'items'} · {winRange}{lateText}
                   </div>
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#1B5E20' }}>+₹350</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#1B5E20' }}>+₹{slotPay.toLocaleString('en-IN')}</div>
               </div>
             </div>
           );
@@ -124,7 +127,7 @@ export const WorkerEarnTab: React.FC<WorkerEarnTabProps> = ({
       )}
 
       <div style={{ fontSize: 12, color: '#5B6578', lineHeight: 1.5, padding: '0 4px' }}>
-        Slot pay (₹350/slot) credits automatically once Admin confirms your 4-digit handover PIN at Visasra Office (#423). Store counter product purchases are paid directly by Admin and do not deduct from your earnings.
+        Slot pay (₹150 for 1h · ₹250 for 2h · ₹400 for 3h · ₹600 for 5h) credits automatically once Admin confirms your 4-digit handover PIN at Visasra Office (#423). Store counter product purchases are paid directly by Admin and do not deduct from your earnings.
       </div>
 
       {(worker?.walletBalance || 0) > 0 && (

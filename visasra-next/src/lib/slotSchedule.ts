@@ -170,3 +170,7 @@ export function getSlotFeeForDuration(duration: number): number {
   if (duration === 5) return SLOT_FEES[5];
   return SLOT_FEES[3];
 }
+
+export function getWorkerPayForDuration(duration: number): number {
+  return getSlotFeeForDuration(duration);
+}

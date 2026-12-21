@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminFromRequest } from '@/lib/jwt';
 import { broadcastLiveEvent } from '@/lib/eventBus';
+import { getWorkerPayForDuration } from '@/lib/slotSchedule';
 
 export const preferredRegion = 'sin1';
 
@@ -362,11 +363,12 @@ export async function POST(req: Request) {
         });
       }
 
+      const slotPay = getWorkerPayForDuration(session.slotDurationHours || 3);
       if (session.workerId) {
         await prisma.worker.update({
           where: { id: session.workerId },
           data: {
-            walletBalance: { increment: 350 },
+            walletBalance: { increment: slotPay },
             ordersDone: { increment: 1 },
           },
         });
@@ -374,7 +376,7 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         success: true,
-        message: 'Shopper packages inspected & Handover verified! ₹350 payout credited to shopper wallet.',
+        message: `Shopper packages inspected & Handover verified! ₹${slotPay.toLocaleString('en-IN')} payout credited to shopper wallet.`,
       });
     }
 

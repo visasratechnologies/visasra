@@ -4,6 +4,7 @@ import { getWorkerFromRequest } from '@/lib/jwt';
 import { broadcastLiveEvent } from '@/lib/eventBus';
 import { computeGoLiveTiming } from '@/lib/liveSessionHelpers';
 import { sanitizeWorkerSession } from '@/lib/orderNormalizer';
+import { getWorkerPayForDuration } from '@/lib/slotSchedule';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -987,10 +988,11 @@ export async function POST(req: Request) {
       }
 
       if (session.workerId) {
+        const slotPay = getWorkerPayForDuration(session.slotDurationHours || 3);
         await prisma.worker.update({
           where: { id: session.workerId },
           data: {
-            walletBalance: { increment: 350 },
+            walletBalance: { increment: slotPay },
             ordersDone: { increment: 1 },
           },
         });

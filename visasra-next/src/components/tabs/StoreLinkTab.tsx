@@ -181,7 +181,7 @@ export function StoreLinkTab({
             </button>
           </div>
           {cart.map((item) => (
-            <div key={item.id} className="basket-item-row" style={{ padding: '10px 0', borderBottom: '1px solid #F1F5F9' }}>
+            <div key={item.id} className="basket-item-row">
               <img
                 src={resolveItemImage(item.image, item.sourceType)}
                 alt=""
