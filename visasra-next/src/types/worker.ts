@@ -14,11 +14,13 @@ export interface ProductOption {
 export interface OrderItem {
   id: string;
   name: string;
+  category?: string | null;
   qty: number;
   estMin: number;
   estMax: number;
   image?: string;
   notes?: string;
+  sourceUrl?: string | null;
   workerNote?: string | null;
   rejectionReason?: string | null;
   rejectedAt?: string | null;
@@ -77,6 +79,7 @@ export interface LiveSession {
     slotLabel: string;
     slotTier?: string;
     totalAmount: number;
+    customerNotes?: string | null;
     items: OrderItem[];
     shippingAddress?: {
       line1?: string;

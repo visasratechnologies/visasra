@@ -167,6 +167,7 @@ export default function WorkerSlotFlow({
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [inspectItem, setInspectItem] = useState<OrderItem | null>(null);
 
   // Per-item option composer state (used inside the expanded card)
   const [compPhotos, setCompPhotos] = useState<string[]>([]);
@@ -645,6 +646,22 @@ export default function WorkerSlotFlow({
                 Customer: {session.user?.name || 'Customer'} · {items.length} product{items.length === 1 ? '' : 's'} · Budget {getBudgetRange(items)}
               </div>
 
+              {session.order?.customerNotes && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    fontSize: 12.5,
+                    color: '#1E293B',
+                  }}
+                >
+                  <b>Slot note:</b> {session.order.customerNotes}
+                </div>
+              )}
+
               {session.storeName && (
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(session.storeAddress || session.storeName)}`}
@@ -668,21 +685,29 @@ export default function WorkerSlotFlow({
             </div>
 
             <div className="w2-card">
-              <div style={{ fontWeight: 700, fontSize: 14, color: '#14213D', marginBottom: 10 }}>
-                Products Requested ({items.length})
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: '#14213D' }}>
+                  Products Requested ({items.length})
+                </div>
+                <span style={{ fontSize: 11.5, color: '#5B6578' }}>Tap item to inspect</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {items.map((it, idx) => (
-                  <div
+                {items.map((it) => (
+                  <button
                     key={it.id}
+                    type="button"
+                    onClick={() => setInspectItem(it)}
                     style={{
                       display: 'flex',
-                      gap: 10,
-                      alignItems: 'center',
+                      gap: 12,
+                      alignItems: 'flex-start',
                       padding: 10,
                       borderRadius: 12,
                       background: '#F8FAFC',
                       border: '1px solid #E2E8F0',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      width: '100%',
                     }}
                   >
                     {it.image ? (
@@ -690,21 +715,47 @@ export default function WorkerSlotFlow({
                         src={it.image}
                         alt={it.name}
                         loadingText=""
-                        style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                        style={{ width: 68, height: 68, borderRadius: 10, objectFit: 'cover', flexShrink: 0, border: '1px solid #CBD5E1' }}
                       />
                     ) : (
-                      <div style={{ width: 52, height: 52, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', fontSize: 12, flexShrink: 0 }}>
-                        #{idx + 1}
+                      <div style={{ width: 68, height: 68, borderRadius: 10, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', fontSize: 12, flexShrink: 0 }}>
+                        No Photo
                       </div>
                     )}
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#14213D' }}>{it.name}</div>
-                      <div style={{ fontSize: 12, color: '#5B6578' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14, color: '#14213D', lineHeight: 1.3 }}>{it.name}</div>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>View</span>
+                      </div>
+                      {it.category && (
+                        <div style={{ fontSize: 11, fontWeight: 600, color: '#475569', marginTop: 2 }}>
+                          {it.category}
+                        </div>
+                      )}
+                      <div style={{ fontSize: 12, color: '#5B6578', marginTop: 3 }}>
                         Qty {it.qty} · Est ₹{it.estMin.toLocaleString('en-IN')}–₹{it.estMax.toLocaleString('en-IN')}
                       </div>
-                      {it.notes && <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 2 }}>{it.notes}</div>}
+                      {it.notes && (
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: '#0C4DA2',
+                            marginTop: 4,
+                            background: '#EFF6FF',
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                          }}
+                        >
+                          {it.notes}
+                        </div>
+                      )}
+                      {it.sourceUrl && (
+                        <div style={{ fontSize: 11, color: '#047857', fontWeight: 600, marginTop: 4 }}>
+                          Includes reference / store link
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -779,14 +830,23 @@ export default function WorkerSlotFlow({
                         onClick={() => setActiveItemId(isOpen ? null : item.id)}
                       >
                         {item.image ? (
-                          <LoadingImage
-                            src={item.image}
-                            alt={item.name}
-                            loadingText=""
-                            style={{ width: 46, height: 46, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
-                          />
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInspectItem(item);
+                            }}
+                            title="Tap to enlarge reference photo"
+                            style={{ flexShrink: 0, cursor: 'zoom-in' }}
+                          >
+                            <LoadingImage
+                              src={item.image}
+                              alt={item.name}
+                              loadingText=""
+                              style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid #CBD5E1' }}
+                            />
+                          </div>
                         ) : (
-                          <div style={{ width: 46, height: 46, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
+                          <div style={{ width: 52, height: 52, borderRadius: 8, background: '#EFF6FF', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0C4DA2', flexShrink: 0 }}>
                             #{idx + 1}
                           </div>
                         )}
@@ -814,11 +874,94 @@ export default function WorkerSlotFlow({
                       {/* Expanded Workspace Inside Card */}
                       {isOpen && (
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #EDF0F5', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                          {item.notes && (
-                            <div style={{ fontSize: 12.5, color: '#1E3A8A', background: '#EFF6FF', padding: '8px 10px', borderRadius: 8 }}>
-                              <b>Customer request note:</b> {item.notes}
+                          {/* Customer Reference Preview (Photo + Category + Specs + Store Link) */}
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: 12,
+                              alignItems: 'flex-start',
+                              background: '#F8FAFC',
+                              padding: 10,
+                              borderRadius: 12,
+                              border: '1px solid #E2E8F0',
+                            }}
+                          >
+                            {item.image && (
+                              <button
+                                type="button"
+                                onClick={() => setInspectItem(item)}
+                                style={{
+                                  border: '1px solid #CBD5E1',
+                                  borderRadius: 10,
+                                  padding: 0,
+                                  background: '#fff',
+                                  cursor: 'zoom-in',
+                                  flexShrink: 0,
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                <LoadingImage
+                                  src={item.image}
+                                  alt={item.name}
+                                  loadingText=""
+                                  style={{ width: 72, height: 72, objectFit: 'cover', display: 'block' }}
+                                />
+                              </button>
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#5B6578' }}>
+                                  Requested Item Reference
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectItem(item)}
+                                  style={{
+                                    border: 'none',
+                                    background: 'none',
+                                    color: '#0C4DA2',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                  }}
+                                >
+                                  Zoom &amp; Details
+                                </button>
+                              </div>
+                              {item.category && (
+                                <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, marginTop: 2 }}>
+                                  Category: {item.category}
+                                </div>
+                              )}
+                              {item.notes ? (
+                                <div style={{ fontSize: 12.5, color: '#1E3A8A', marginTop: 4, lineHeight: 1.4 }}>
+                                  <b>Customer note:</b> {item.notes}
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+                                  Tap Zoom &amp; Details to inspect full product photo.
+                                </div>
+                              )}
+                              {item.sourceUrl && (
+                                <a
+                                  href={item.sourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    display: 'inline-block',
+                                    marginTop: 6,
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    color: '#0C4DA2',
+                                    textDecoration: 'none',
+                                  }}
+                                >
+                                  Open Reference / Store Link ↗
+                                </a>
+                              )}
                             </div>
-                          )}
+                          </div>
 
                           {/* Bold Customer Change Request Banner (when customer clicked Request Change / Different color) */}
                           {(item.status === 'needs_options' || item.rejectionReason) && (
@@ -1427,18 +1570,40 @@ export default function WorkerSlotFlow({
       {/* STICKY BOTTOM CTA PER SCREEN */}
       {flowScreen === 'overview' && !isCompleted && (
         <div className="w2-sticky-bar">
-          <button
-            type="button"
-            className="w2-btn w2-btn-primary"
-            disabled={busy || Boolean(anotherLiveSession) || isBeforeScheduledStart || isCheckInExpired}
-            onClick={handleGoLive}
-          >
-            {isCheckInExpired
-              ? 'Check-in Window Expired'
-              : isBeforeScheduledStart
-                ? `Unlocks at ${scheduledStartLabel}`
-                : `Go Live Now · ${formatClock(new Date(nowMs).toISOString())}`}
-          </button>
+          {!session.workerId ? (
+            <button
+              type="button"
+              className="w2-btn w2-btn-primary"
+              disabled={busy || Boolean(anotherLiveSession)}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await onExecAction({ action: 'accept', slotKey: session.slotKey });
+                  if (res) {
+                    showToast('Slot accepted');
+                    await onRefresh();
+                  }
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? 'Claiming slot...' : 'Accept This Slot'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="w2-btn w2-btn-primary"
+              disabled={busy || Boolean(anotherLiveSession) || isBeforeScheduledStart || isCheckInExpired}
+              onClick={handleGoLive}
+            >
+              {isCheckInExpired
+                ? 'Check-in Window Expired'
+                : isBeforeScheduledStart
+                  ? `Unlocks at ${scheduledStartLabel}`
+                  : `Go Live Now · ${formatClock(new Date(nowMs).toISOString())}`}
+            </button>
+          )}
         </div>
       )}
 
@@ -1475,6 +1640,142 @@ export default function WorkerSlotFlow({
           >
             {busy ? 'Verifying...' : 'Confirm Office Handover (+₹350)'}
           </button>
+        </div>
+      )}
+
+      {/* PRODUCT DETAIL & FULL REFERENCE PHOTO MODAL */}
+      {inspectItem && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setInspectItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              width: '100%',
+              maxWidth: 440,
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              borderRadius: 18,
+              padding: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              boxShadow: '0 24px 48px rgba(15, 23, 42, 0.35)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <div>
+                {inspectItem.category && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#0C4DA2', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {inspectItem.category}
+                  </div>
+                )}
+                <div style={{ fontSize: 17, fontWeight: 800, color: '#14213D', marginTop: 2 }}>
+                  {inspectItem.name}
+                </div>
+                <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
+                  Qty {inspectItem.qty} · Budget ₹{inspectItem.estMin.toLocaleString('en-IN')}–₹{inspectItem.estMax.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectItem(null)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 999,
+                  border: '1px solid #CBD5E1',
+                  background: '#F8FAFC',
+                  color: '#334155',
+                  fontSize: 18,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {inspectItem.image ? (
+              <div
+                style={{
+                  background: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 12,
+                  padding: 8,
+                  display: 'flex',
+                  justifyContent: 'center',
+                }}
+              >
+                <LoadingImage
+                  src={inspectItem.image}
+                  alt={inspectItem.name}
+                  loadingText="Loading product photo..."
+                  style={{ width: '100%', maxHeight: '52vh', objectFit: 'contain', borderRadius: 8 }}
+                />
+              </div>
+            ) : (
+              <div
+                style={{
+                  background: '#F8FAFC',
+                  border: '1px dashed #CBD5E1',
+                  borderRadius: 12,
+                  padding: 24,
+                  textAlign: 'center',
+                  fontSize: 13,
+                  color: '#64748B',
+                }}
+              >
+                Customer did not attach a reference photo for this item. Follow the item title &amp; notes below.
+              </div>
+            )}
+
+            {inspectItem.notes && (
+              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 10, padding: 10, fontSize: 13, color: '#1E3A8A', lineHeight: 1.45 }}>
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>Customer Instructions</div>
+                <div>{inspectItem.notes}</div>
+              </div>
+            )}
+
+            {inspectItem.rejectionReason && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: 10, fontSize: 13, color: '#991B1B', lineHeight: 1.45 }}>
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>Customer Requested Change</div>
+                <div>{inspectItem.rejectionReason}</div>
+              </div>
+            )}
+
+            {inspectItem.sourceUrl && (
+              <a
+                href={inspectItem.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w2-btn w2-btn-outline"
+                style={{ textDecoration: 'none', textAlign: 'center', fontSize: 13 }}
+              >
+                Open Reference / Store Link ↗
+              </a>
+            )}
+
+            <button
+              type="button"
+              className="w2-btn w2-btn-primary"
+              onClick={() => setInspectItem(null)}
+            >
+              Close Preview
+            </button>
+          </div>
         </div>
       )}
 

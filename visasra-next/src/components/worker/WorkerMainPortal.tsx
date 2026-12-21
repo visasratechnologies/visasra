@@ -785,14 +785,12 @@ export default function WorkerMainPortal({
                     <div
                       key={s.slotKey}
                       className="w2-card"
-                      style={{ cursor: isOpen ? 'default' : 'pointer' }}
+                      style={{ cursor: 'pointer' }}
                       onClick={() => {
-                        if (!isOpen) {
-                          openSlotFlow(
-                            s.slotKey,
-                            p === 'handover' ? 'handover' : p === 'shopping' ? 'live' : 'detail'
-                          );
-                        }
+                        openSlotFlow(
+                          s.slotKey,
+                          p === 'handover' ? 'handover' : p === 'shopping' ? 'live' : 'detail'
+                        );
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
