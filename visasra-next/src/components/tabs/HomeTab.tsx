@@ -231,7 +231,15 @@ export function HomeTab({
 
       {/* Hero Banner Wrap */}
       <div className="hero" id="homeBanner">
-        <div className="hero-banner-wrap">
+        <div
+          className="hero-banner-wrap"
+          style={activeBanners[0]?.linkUrl ? { cursor: 'pointer' } : undefined}
+          onClick={() => {
+            if (activeBanners[0]?.linkUrl) {
+              window.location.href = activeBanners[0].linkUrl;
+            }
+          }}
+        >
           {activeBanners.length > 0 ? (
             <picture>
               {activeBanners[0].mobileImage && (
@@ -249,24 +257,6 @@ export function HomeTab({
           ) : (
             <img className="hero-banner" src="/images/banner/home-banner.jpg" alt="Charminar, Hyderabad at sunset" />
           )}
-          <div className="hero-banner-copy">
-            <div className="hbc-eyebrow">Authentic Indian products</div>
-            <h1 className="hbc-title">{activeBanners[0]?.title || 'Bringing India to the World'}</h1>
-            <p className="hbc-sub">Shop from local stores in India with trusted shoppers.</p>
-            <button
-              className="hbc-btn"
-              onClick={() => {
-                if (activeBanners[0]?.linkUrl) {
-                  window.location.href = activeBanners[0].linkUrl;
-                } else {
-                  onNavigate('categories');
-                }
-              }}
-            >
-              Shop Now
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
-          </div>
         </div>
       </div>
 
