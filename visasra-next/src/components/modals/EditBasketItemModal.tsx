@@ -28,8 +28,8 @@ export default function EditBasketItemModal({
     if (item) {
       setEditTitle(item.name || '');
       setEditNotes(item.notes || '');
-      setEditMin(item.priceMin ? String(item.priceMin) : '');
-      setEditMax(item.priceMax ? String(item.priceMax) : '');
+      setEditMin(item.priceMin !== undefined && item.priceMin !== null ? String(item.priceMin) : '');
+      setEditMax(item.priceMax !== undefined && item.priceMax !== null ? String(item.priceMax) : '');
       setEditQty(String(item.qty || 1));
       setEditImgs(item.images?.length ? item.images : item.image ? [item.image] : []);
     }
@@ -41,8 +41,9 @@ export default function EditBasketItemModal({
     e.preventDefault();
     if (!editTitle.trim()) return;
 
-    const min = Number(editMin) || 0;
-    const max = Number(editMax) || min;
+    const min = editMin !== '' ? Math.max(0, Number(editMin) || 0) : 0;
+    const rawMax = editMax !== '' ? Math.max(0, Number(editMax) || 0) : min;
+    const max = rawMax >= min ? rawMax : min;
     const qty = Math.max(1, Number(editQty) || 1);
 
     onSave({
@@ -50,7 +51,7 @@ export default function EditBasketItemModal({
       name: editTitle.trim(),
       notes: editNotes.trim(),
       priceMin: min,
-      priceMax: max >= min ? max : min,
+      priceMax: max,
       qty,
       image: editImgs[0] || item.image || '',
       images: editImgs,
@@ -113,9 +114,9 @@ export default function EditBasketItemModal({
             />
           </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 16 }}>
-            <label>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Min Budget (₹)</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 16, alignItems: 'end' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Min (₹)</span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -128,8 +129,8 @@ export default function EditBasketItemModal({
                 }}
               />
             </label>
-            <label>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Max Budget (₹)</span>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Max (₹)</span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -142,8 +143,8 @@ export default function EditBasketItemModal({
                 }}
               />
             </label>
-            <label>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Quantity</span>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Quantity</span>
               <input
                 type="text"
                 inputMode="numeric"

@@ -331,7 +331,7 @@ export const LiveShoppingTab: React.FC<LiveShoppingTabProps> = ({
                                   : 'Shopper Sourcing'}
                       </span>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#0A3A6B' }}>
-                        Budget ₹{item.estMin} to ₹{item.estMax}
+                        Budget ₹{Number(item.estMin ?? 0).toLocaleString('en-IN')} to ₹{Number(item.estMax ?? item.estMin ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>

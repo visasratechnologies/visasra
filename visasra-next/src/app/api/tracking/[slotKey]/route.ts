@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+export const preferredRegion = 'sin1';
+
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ slotKey: string }> }
@@ -72,23 +76,29 @@ export async function GET(
       trackingStage: order.trackingStage,
       slotDate: order.slotDate,
       slotLabel: order.slotLabel,
-      totalAmount: order.totalAmount,
+      totalAmount: Number(order.totalAmount) || 0,
       customerNotes: order.customerNotes,
       carrier: order.carrier,
       trackingNumber: order.trackingNumber,
       trackingUrl: order.trackingUrl,
-      parcelWeightKg: order.parcelWeightKg,
+      parcelWeightKg: order.parcelWeightKg !== null && order.parcelWeightKg !== undefined ? Number(order.parcelWeightKg) : null,
       parcelDimensions: order.parcelDimensions,
       parcelPhoto: order.parcelPhoto,
-      shippingFee: order.shippingFee,
-      customsFee: order.customsFee,
+      shippingFee: order.shippingFee !== null && order.shippingFee !== undefined ? Number(order.shippingFee) : null,
+      customsFee: order.customsFee !== null && order.customsFee !== undefined ? Number(order.customsFee) : null,
       shippingPaymentStatus: order.shippingPaymentStatus,
       shippingRequestedAt: order.shippingRequestedAt,
       shippingPaidAt: order.shippingPaidAt,
       shippingNote: order.shippingNote,
       shippedAt: order.shippedAt,
       deliveredAt: order.deliveredAt,
-      items: order.items,
+      items: order.items.map((it) => ({
+        ...it,
+        estMin: Number(it.estMin) || 0,
+        estMax: Number(it.estMax) || 0,
+        approvedAmount: it.approvedAmount !== null && it.approvedAmount !== undefined ? Number(it.approvedAmount) : undefined,
+        shopPaymentAmount: it.shopPaymentAmount !== null && it.shopPaymentAmount !== undefined ? Number(it.shopPaymentAmount) : undefined,
+      })),
       stages,
       shopper: worker
         ? {

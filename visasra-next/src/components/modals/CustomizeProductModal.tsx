@@ -6,7 +6,7 @@ import { Product } from '@/types';
 interface CustomizeProductModalProps {
   product: Product | null;
   onClose: () => void;
-  onAdd: (customized: { qty: number; notes: string; images: string[] }) => Promise<void> | void;
+  onAdd: (customized: { qty: number; priceMin: number; priceMax: number; notes: string; images: string[] }) => Promise<void> | void;
   handleFileUpload: (file: File) => Promise<string | null>;
 }
 
@@ -17,6 +17,8 @@ export default function CustomizeProductModal({
   handleFileUpload,
 }: CustomizeProductModalProps) {
   const [qty, setQty] = useState(1);
+  const [budgetMin, setBudgetMin] = useState('');
+  const [budgetMax, setBudgetMax] = useState('');
   const [notes, setNotes] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -26,6 +28,8 @@ export default function CustomizeProductModal({
   useEffect(() => {
     if (product) {
       setQty(1);
+      setBudgetMin(product.estMin !== undefined && product.estMin !== null ? String(product.estMin) : '');
+      setBudgetMax(product.estMax !== undefined && product.estMax !== null ? String(product.estMax) : '');
       setNotes('');
       setImages([]);
       setActivePhotoIdx(0);
@@ -42,8 +46,11 @@ export default function CustomizeProductModal({
 
   const handleConfirmAdd = async () => {
     setIsAdding(true);
+    const parsedMin = budgetMin !== '' ? Math.max(0, Number(budgetMin) || 0) : Number(product.estMin ?? 0);
+    const rawMax = budgetMax !== '' ? Math.max(0, Number(budgetMax) || 0) : parsedMin;
+    const parsedMax = rawMax >= parsedMin ? rawMax : parsedMin;
     try {
-      await onAdd({ qty, notes, images });
+      await onAdd({ qty, priceMin: parsedMin, priceMax: parsedMax, notes, images });
     } finally {
       setTimeout(() => {
         setIsAdding(false);
@@ -126,24 +133,54 @@ export default function CustomizeProductModal({
           </div>
         </div>
 
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Quantity</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button
-              type="button"
-              style={{ width: 34, height: 34, borderRadius: 8, border: '1.5px solid var(--border)', background: '#fff', fontSize: 18, fontWeight: 700, cursor: 'pointer' }}
-              onClick={() => setQty(Math.max(1, qty - 1))}
-            >
-              -
-            </button>
-            <span style={{ fontWeight: 800, fontSize: 16 }}>{qty}</span>
-            <button
-              type="button"
-              style={{ width: 34, height: 34, borderRadius: 8, border: '1.5px solid var(--border)', background: '#fff', fontSize: 18, fontWeight: 700, cursor: 'pointer' }}
-              onClick={() => setQty(qty + 1)}
-            >
-              +
-            </button>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14, alignItems: 'end' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0B192E', whiteSpace: 'nowrap' }}>Min (₹)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              className="inp"
+              placeholder={String(product.estMin)}
+              value={budgetMin}
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, '');
+                setBudgetMin(val.replace(/^0+(?=\d)/, ''));
+              }}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0B192E', whiteSpace: 'nowrap' }}>Max (₹)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              className="inp"
+              placeholder={String(product.estMax)}
+              value={budgetMax}
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, '');
+                setBudgetMax(val.replace(/^0+(?=\d)/, ''));
+              }}
+            />
+          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#0B192E', whiteSpace: 'nowrap' }}>Quantity</label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, height: 42, padding: '0 6px', borderRadius: 10, border: '1.5px solid var(--border)', background: '#fff' }}>
+              <button
+                type="button"
+                style={{ width: 28, height: 28, borderRadius: 7, border: 'none', background: '#F1F5F9', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+                onClick={() => setQty(Math.max(1, qty - 1))}
+              >
+                -
+              </button>
+              <span style={{ fontWeight: 800, fontSize: 15 }}>{qty}</span>
+              <button
+                type="button"
+                style={{ width: 28, height: 28, borderRadius: 7, border: 'none', background: '#F1F5F9', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+                onClick={() => setQty(qty + 1)}
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
 

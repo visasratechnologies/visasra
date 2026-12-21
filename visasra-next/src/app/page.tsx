@@ -2803,14 +2803,14 @@ export default function CustomerApp() {
     const title = onlineTitle.trim() || `${onlinePlatform} Product`;
     const primaryImg = onlineImgs[0] || onlineImg.trim() || '/images/placeholders/placeholder-online.svg';
     const allImgs = onlineImgs.length > 0 ? onlineImgs : [primaryImg];
-    const parsedPrice = parseInt(onlinePrice, 10) || 1500;
+    const parsedPrice = onlinePrice !== '' ? Math.max(0, parseInt(onlinePrice, 10) || 0) : 1500;
 
     const newItem: CartItem = {
       id: 'online-' + Date.now(),
       name: title,
       qty: 1,
       priceMin: parsedPrice,
-      priceMax: parsedPrice ? Math.round(parsedPrice * 1.1) : 3500,
+      priceMax: parsedPrice,
       image: primaryImg,
       images: allImgs,
       notes: `Store: ${onlinePlatform}. Link: ${onlineUrl.trim()}. ${onlineNotes.trim()}`,
@@ -2831,8 +2831,8 @@ export default function CustomerApp() {
   const handleStartEditCartItem = (item: CartItem) => {
     setEditingCartItem(item);
     setEditTitle(item.name);
-    setEditMin(item.priceMin ? String(item.priceMin) : '');
-    setEditMax(item.priceMax ? String(item.priceMax) : '');
+    setEditMin(item.priceMin !== undefined && item.priceMin !== null ? String(item.priceMin) : '');
+    setEditMax(item.priceMax !== undefined && item.priceMax !== null ? String(item.priceMax) : '');
     setEditQty(String(item.qty || 1));
     setEditNotes(item.notes || '');
     setEditImgs(item.images && item.images.length > 0 ? [...item.images] : (item.image ? [item.image] : []));
@@ -5011,15 +5011,15 @@ export default function CustomerApp() {
         <CustomizeProductModal
           product={customizingProduct}
           onClose={() => setCustomizingProduct(null)}
-          onAdd={async ({ qty, notes, images }) => {
+          onAdd={async ({ qty, priceMin, priceMax, notes, images }) => {
             const prod = customizingProduct;
             const newItem: CartItem = {
               id: `${prod.id}-${Date.now()}`,
               productId: prod.id,
               name: prod.name,
               qty,
-              priceMin: prod.estMin,
-              priceMax: prod.estMax,
+              priceMin,
+              priceMax,
               image: images[0] || prod.image,
               images: images.length > 0 ? images : (prod.images || [prod.image]),
               notes: notes.trim() || undefined,

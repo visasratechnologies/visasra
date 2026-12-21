@@ -97,7 +97,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: true, orders: [] });
     }
 
-    const orders = await prisma.order.findMany({
+    const rawOrders = await prisma.order.findMany({
       where: { userId: authUser.id },
       include: {
         items: {
@@ -123,6 +123,27 @@ export async function GET(req: Request) {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+
+    const orders = rawOrders.map((o) => ({
+      ...o,
+      totalAmount: Number(o.totalAmount) || 0,
+      shippingFee: o.shippingFee !== null && o.shippingFee !== undefined ? Number(o.shippingFee) : null,
+      customsFee: o.customsFee !== null && o.customsFee !== undefined ? Number(o.customsFee) : null,
+      parcelWeightKg: o.parcelWeightKg !== null && o.parcelWeightKg !== undefined ? Number(o.parcelWeightKg) : null,
+      items: o.items.map((it) => ({
+        ...it,
+        estMin: Number(it.estMin) || 0,
+        estMax: Number(it.estMax) || 0,
+        approvedAmount: it.approvedAmount !== null && it.approvedAmount !== undefined ? Number(it.approvedAmount) : undefined,
+        shopPaymentAmount: it.shopPaymentAmount !== null && it.shopPaymentAmount !== undefined ? Number(it.shopPaymentAmount) : undefined,
+        options: Array.isArray(it.options)
+          ? it.options.map((opt) => ({
+              ...opt,
+              price: Number(opt.price) || 0,
+            }))
+          : [],
+      })),
+    }));
 
     return NextResponse.json(
       { success: true, orders },
@@ -224,12 +245,17 @@ export async function POST(req: Request) {
         else detectedPlatform = 'Online Store';
       }
 
+      const rawMin = it.estMin !== undefined && it.estMin !== null ? Number(it.estMin) : it.priceMin !== undefined && it.priceMin !== null ? Number(it.priceMin) : NaN;
+      const rawMax = it.estMax !== undefined && it.estMax !== null ? Number(it.estMax) : it.priceMax !== undefined && it.priceMax !== null ? Number(it.priceMax) : NaN;
+      const resolvedMin = !Number.isNaN(rawMin) ? Math.max(0, rawMin) : 0;
+      const resolvedMax = !Number.isNaN(rawMax) ? Math.max(resolvedMin, rawMax) : resolvedMin;
+
       return {
         name: it.name,
         category: it.category || (isOnline ? 'Online Concierge' : 'General'),
         qty: it.qty || 1,
-        estMin: it.estMin || it.priceMin || 1000,
-        estMax: it.estMax || it.priceMax || 3000,
+        estMin: resolvedMin,
+        estMax: resolvedMax,
         image: it.image || null,
         notes: it.notes || null,
         sourceType: isOnline ? 'online' : (it.sourceType || 'market'),
@@ -306,7 +332,7 @@ export async function POST(req: Request) {
     }
 
     const slotFee = getSlotFeeForDuration(validDuration);
-    const merchandiseBudget = processedItems.reduce((acc, it) => acc + (it.estMax || it.estMin || 1000) * (it.qty || 1), 0);
+    const merchandiseBudget = processedItems.reduce((acc, it) => acc + (Number(it.estMax ?? it.estMin ?? 0)) * (it.qty || 1), 0);
 
     const customerNotes = body.customerNotes || body.itemRequirement || (shippingAddress && shippingAddress.deliveryNotes) || null;
     const preferredStoreName = typeof body.preferredStore === 'string' && body.preferredStore.trim()

@@ -29,13 +29,17 @@ interface IncomingCartItem {
 
 // Helper to format CartItem create/createMany payload consistently
 function buildCartItemData(cartId: string, raw: IncomingCartItem) {
+  const hasMin = raw.priceMin !== undefined && raw.priceMin !== null && !Number.isNaN(Number(raw.priceMin));
+  const hasMax = raw.priceMax !== undefined && raw.priceMax !== null && !Number.isNaN(Number(raw.priceMax));
+  const minVal = hasMin ? Math.max(0, Number(raw.priceMin)) : 0;
+  const maxVal = hasMax ? Math.max(minVal, Number(raw.priceMax)) : minVal;
   return {
     cartId,
     productId: raw.productId || null,
     name: raw.name.trim(),
     qty: Math.max(1, raw.qty || 1),
-    priceMin: Number(raw.priceMin) || 0,
-    priceMax: Number(raw.priceMax) || Number(raw.priceMin) || 1000,
+    priceMin: minVal,
+    priceMax: maxVal,
     image: raw.image || null,
     images: raw.images && raw.images.length > 0 ? (raw.images as unknown as Prisma.InputJsonValue) : undefined,
     notes: raw.notes?.trim() || null,
@@ -158,12 +162,23 @@ export async function POST(req: Request) {
 
         if (existing) {
           const desiredQty = Math.max(existing.qty, raw.qty || 1);
-          if (desiredQty !== existing.qty || (raw.notes && raw.notes.trim() && raw.notes.trim() !== (existing.notes || ''))) {
+          const hasIncomingMin = raw.priceMin !== undefined && raw.priceMin !== null && !Number.isNaN(Number(raw.priceMin));
+          const hasIncomingMax = raw.priceMax !== undefined && raw.priceMax !== null && !Number.isNaN(Number(raw.priceMax));
+          const nextMin = hasIncomingMin ? Math.max(0, Number(raw.priceMin)) : Number(existing.priceMin);
+          const nextMax = hasIncomingMax ? Math.max(nextMin, Number(raw.priceMax)) : Number(existing.priceMax);
+          if (
+            desiredQty !== existing.qty ||
+            nextMin !== Number(existing.priceMin) ||
+            nextMax !== Number(existing.priceMax) ||
+            (raw.notes && raw.notes.trim() && raw.notes.trim() !== (existing.notes || ''))
+          ) {
             ops.push(
               prisma.cartItem.update({
                 where: { id: existing.id },
                 data: {
                   qty: desiredQty,
+                  priceMin: nextMin,
+                  priceMax: nextMax,
                   notes: raw.notes?.trim() || existing.notes,
                 },
               })

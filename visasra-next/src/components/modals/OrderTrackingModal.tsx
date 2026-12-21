@@ -629,7 +629,11 @@ export default function OrderTrackingModal({
                             {it.name}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
-                            Qty {it.qty || 1} · Budget ₹{(it.priceMin || 1450).toLocaleString('en-IN')} to ₹{(it.priceMax || 1800).toLocaleString('en-IN')}
+                            {(() => {
+                              const minRate = Number(it.estMin ?? it.priceMin ?? 0);
+                              const maxRate = Number(it.estMax ?? it.priceMax ?? minRate);
+                              return `Qty ${it.qty || 1} · Budget ₹${minRate.toLocaleString('en-IN')} to ₹${maxRate.toLocaleString('en-IN')}`;
+                            })()}
                           </div>
                         </div>
                       </div>
