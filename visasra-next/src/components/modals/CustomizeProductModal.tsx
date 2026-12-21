@@ -46,7 +46,12 @@ export default function CustomizeProductModal({
 
   const handleConfirmAdd = async () => {
     setIsAdding(true);
-    const parsedMin = budgetMin !== '' ? Math.max(0, Number(budgetMin) || 0) : Number(product.estMin ?? 0);
+    const parsedMin =
+      budgetMin !== ''
+        ? Math.max(0, Number(budgetMin) || 0)
+        : budgetMax !== ''
+          ? Math.max(0, Number(budgetMax) || 0)
+          : Number(product.estMin ?? 0);
     const rawMax = budgetMax !== '' ? Math.max(0, Number(budgetMax) || 0) : parsedMin;
     const parsedMax = rawMax >= parsedMin ? rawMax : parsedMin;
     try {

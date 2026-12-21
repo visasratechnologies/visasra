@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LiveSession, OrderItem, ProductOption } from '@/types/worker';
 import { LoadingImage, LoadingSpinner } from '@/components/ui/LoadingImage';
+import { formatItemBudgetLine, getOrderBudgetRange } from '@/lib/priceFormat';
 
 export type SlotSubScreen =
   | 'detail'
@@ -156,10 +157,7 @@ function getOptionImages(opt: ProductOption): string[] {
 }
 
 function getBudgetRange(items: OrderItem[]): string {
-  const minSum = items.reduce((s, i) => s + (i.estMin || 0) * (i.qty || 1), 0);
-  const maxSum = items.reduce((s, i) => s + (i.estMax || i.estMin || 0) * (i.qty || 1), 0);
-  if (minSum === maxSum) return `₹${Math.round(maxSum).toLocaleString('en-IN')}`;
-  return `₹${Math.round(minSum).toLocaleString('en-IN')}–₹${Math.round(maxSum).toLocaleString('en-IN')}`;
+  return getOrderBudgetRange(items).formatted;
 }
 
 export default function WorkerSlotFlow({
@@ -891,7 +889,7 @@ export default function WorkerSlotFlow({
                         </div>
                       ) : null}
                       <div style={{ fontSize: 12, color: '#5B6578', marginTop: 3 }}>
-                        Qty {it.qty} · Est ₹{it.estMin.toLocaleString('en-IN')}–₹{it.estMax.toLocaleString('en-IN')}
+                        Qty {it.qty} · Est {formatItemBudgetLine(it)}
                       </div>
                       {it.notes && (
                         <div
@@ -1034,7 +1032,7 @@ export default function WorkerSlotFlow({
                             {item.name}
                           </div>
                           <div style={{ fontSize: 12, color: '#5B6578', marginTop: 2 }}>
-                            Qty {item.qty} · Budget ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
+                            Qty {item.qty} · Budget {formatItemBudgetLine(item)}
                           </div>
                           {item.notes && (
                             <div style={{ fontSize: 11.5, color: '#0C4DA2', marginTop: 3, lineHeight: 1.3 }}>
@@ -2000,7 +1998,7 @@ export default function WorkerSlotFlow({
                   {inspectItem.name}
                 </div>
                 <div style={{ fontSize: 13, color: '#5B6578', marginTop: 2 }}>
-                  Qty {inspectItem.qty} · Budget ₹{inspectItem.estMin.toLocaleString('en-IN')}–₹{inspectItem.estMax.toLocaleString('en-IN')}
+                  Qty {inspectItem.qty} · Budget {formatItemBudgetLine(inspectItem)}
                 </div>
               </div>
               <button

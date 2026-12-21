@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import type { User, CartItem, Order, Category, Product, CustomerTab, SpecialCategory } from '@/types/customer';
+import { getOrderBudgetRange } from '@/lib/priceFormat';
 import {
   readBannersCache,
   writeBannersCache,
@@ -303,7 +304,11 @@ export function HomeTab({
                         <div className="booking-meta">{(o.items || []).length} product(s)</div>
                       </div>
                     </div>
-                    <div className="booking-total">₹{Number(o.totalAmount || 0)}</div>
+                    <div className="booking-total">
+                      {o.items && o.items.length > 0
+                        ? getOrderBudgetRange(o.items).formatted
+                        : `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`}
+                    </div>
                   </div>
                   <div style={{ marginTop: 8 }}>
                     <span className="order-status-badge">

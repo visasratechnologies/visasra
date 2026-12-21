@@ -3,6 +3,7 @@
 import React from 'react';
 import { Order, TrackingDetails } from '@/types/customer';
 import { resolveItemImage } from '@/lib/placeholders';
+import { formatItemBudgetLine } from '@/lib/priceFormat';
 
 interface OrderTrackingModalProps {
   slotKey: string | null;
@@ -629,11 +630,7 @@ export default function OrderTrackingModal({
                             {it.name}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
-                            {(() => {
-                              const minRate = Number(it.estMin ?? it.priceMin ?? 0);
-                              const maxRate = Number(it.estMax ?? it.priceMax ?? minRate);
-                              return `Qty ${it.qty || 1} · Budget ₹${minRate.toLocaleString('en-IN')} to ₹${maxRate.toLocaleString('en-IN')}`;
-                            })()}
+                            {`Qty ${it.qty || 1} · Budget ${formatItemBudgetLine(it)}`}
                           </div>
                         </div>
                       </div>

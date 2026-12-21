@@ -385,15 +385,50 @@ export default function CustomerApp() {
   const manualLiveSlotSelectedRef = useRef(false);
   const justAuthenticatedUserIdRef = useRef<string | null>(null);
 
-  // Helper to determine storage key scoped to user or guest
+  const createClientCartId = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `cart-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  // Helper to determine storage key scoped to user or guest (v2 purges stale pre-fix caches)
   const getCartStorageKey = (targetUserId?: string | null) => {
     const uid = targetUserId || (user?.id ? user.id : null);
-    return uid ? `visasra_customer_cart_${uid}` : 'visasra_customer_cart_guest';
+    return uid ? `visasra_cart_v2_${uid}` : 'visasra_cart_v2_guest';
   };
 
   const getCartDirtyKey = (targetUserId?: string | null) => {
     const uid = targetUserId || (user?.id ? user.id : null);
-    return uid ? `visasra_customer_cart_dirty_${uid}` : 'visasra_customer_cart_dirty_guest';
+    return uid ? `visasra_cart_dirty_v2_${uid}` : 'visasra_cart_dirty_v2_guest';
+  };
+
+  const purgeLegacyCartStorage = (targetUserId?: string | null) => {
+    try {
+      localStorage.removeItem('visasra_customer_cart_v1');
+      localStorage.removeItem('visasra_customer_cart_guest');
+      localStorage.removeItem('visasra_customer_cart_dirty_guest');
+      localStorage.removeItem('visasra_customer_active_tab');
+      if (targetUserId) {
+        localStorage.removeItem(`visasra_customer_cart_${targetUserId}`);
+        localStorage.removeItem(`visasra_customer_cart_dirty_${targetUserId}`);
+      }
+      for (let idx = localStorage.length - 1; idx >= 0; idx--) {
+        const k = localStorage.key(idx);
+        if (k && (k.startsWith('visasra_customer_cart_') || k.startsWith('visasra_customer_cart_dirty_'))) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch { }
+  };
+
+  const broadcastCartToTabs = (items: CartItem[], targetUserId?: string | null) => {
+    try {
+      if (typeof BroadcastChannel === 'undefined') return;
+      const ch = new BroadcastChannel('visasra_cart_sync');
+      ch.postMessage({ userId: targetUserId || null, items });
+      ch.close();
+    } catch { }
   };
 
   const markCartDirty = (targetUserId?: string | null) => {
@@ -413,14 +448,17 @@ export default function CustomerApp() {
     try {
       const key = getCartStorageKey(targetUserId);
       localStorage.setItem(key, JSON.stringify(newCart));
-      // Always purge obsolete global cart key to prevent cross-contamination
-      localStorage.removeItem('visasra_customer_cart_v1');
     } catch { }
   };
 
-  // Apply a local cart mutation synchronously and serialize authoritative replacement to PostgreSQL
-  const commitCartChange = (
+  // Apply an atomic cart mutation (add | update | remove | replace) and sync cleanly with PostgreSQL
+  const commitCartMutation = (
     updater: (current: CartItem[]) => CartItem[],
+    op:
+      | { kind: 'add'; item: CartItem }
+      | { kind: 'update'; item: CartItem }
+      | { kind: 'remove'; id: string }
+      | { kind: 'replace' },
     targetUser?: Partial<User> | null
   ) => {
     const u = targetUser ?? user;
@@ -431,23 +469,56 @@ export default function CustomerApp() {
     setCart(nextCart);
     markCartDirty(u?.id);
     persistCartLocally(nextCart, u?.id);
+    broadcastCartToTabs(nextCart, u?.id);
 
     if (!isLoggedIn || !(u?.id || u?.email)) return;
 
     const snapshot = nextCart;
     cartSyncChainRef.current = cartSyncChainRef.current.then(async () => {
       try {
-        const res = await fetch('/api/cart', {
-          method: 'POST',
-          cache: 'no-store',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
-          body: JSON.stringify({
-            action: 'replace',
-            items: snapshot,
-            userId: u.id,
-            email: u.email,
-          }),
-        });
+        let res: Response;
+        if (op.kind === 'add') {
+          res = await fetch('/api/cart', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
+            body: JSON.stringify({ item: op.item }),
+          });
+        } else if (op.kind === 'update') {
+          res = await fetch('/api/cart', {
+            method: 'PUT',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
+            body: JSON.stringify({
+              id: op.item.id,
+              name: op.item.name,
+              qty: op.item.qty,
+              priceMin: op.item.priceMin,
+              priceMax: op.item.priceMax,
+              notes: op.item.notes || '',
+              image: op.item.image || '',
+              images: op.item.images || [],
+            }),
+          });
+        } else if (op.kind === 'remove') {
+          res = await fetch(`/api/cart?id=${encodeURIComponent(op.id)}`, {
+            method: 'DELETE',
+            cache: 'no-store',
+            headers: { ...getAuthHeaders(u) },
+          });
+        } else {
+          res = await fetch('/api/cart', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders(u) },
+            body: JSON.stringify({
+              action: 'replace',
+              items: snapshot,
+              userId: u.id,
+              email: u.email,
+            }),
+          });
+        }
         if (!res.ok) return;
         const data = await res.json();
         if (data.success && Array.isArray(data.items) && cartRevisionRef.current === rev) {
@@ -455,6 +526,7 @@ export default function CustomerApp() {
           setCart(data.items);
           persistCartLocally(data.items, u.id);
           clearCartDirty(u.id);
+          broadcastCartToTabs(data.items, u.id);
         }
       } catch { }
     });
@@ -463,8 +535,8 @@ export default function CustomerApp() {
   // Load saved session, active tab & cart on mount (runs strictly client-side post-hydration)
   useEffect(() => {
     try {
-      // Purge legacy generic cart key if present
-      localStorage.removeItem('visasra_customer_cart_v1');
+      // Purge obsolete v1 cart keys so stale items can never resurface
+      purgeLegacyCartStorage();
 
       // 1. Restore user session only when both saved profile and an auth token exist
       const saved = localStorage.getItem('visasra_customer_session_v1');
@@ -473,6 +545,7 @@ export default function CustomerApp() {
       if (saved && savedToken && savedToken.trim()) {
         const u = JSON.parse(saved);
         if (u && (u.id || u.email)) {
+          purgeLegacyCartStorage(u.id);
           if (u.email === 'customer@visasra.com') {
             u.walletBalance = 0;
           } else {
@@ -513,7 +586,7 @@ export default function CustomerApp() {
       }
 
       // 2. Restore local cart scoped to the active user (or guest)
-      const cartKey = restoredUser?.id ? `visasra_customer_cart_${restoredUser.id}` : 'visasra_customer_cart_guest';
+      const cartKey = restoredUser?.id ? `visasra_cart_v2_${restoredUser.id}` : 'visasra_cart_v2_guest';
       const savedCart = localStorage.getItem(cartKey);
       if (savedCart) {
         const parsedCart = JSON.parse(savedCart);
@@ -608,7 +681,7 @@ export default function CustomerApp() {
     }
   }, []);
 
-  // Live Auto-Save cart to localStorage (protected against initial mount wipe)
+  // Live Auto-Save cart to localStorage + cross-tab sync (protected against initial mount wipe)
   useEffect(() => {
     cartRef.current = cart;
     if (!mounted) return;
@@ -618,6 +691,28 @@ export default function CustomerApp() {
     }
     persistCartLocally(cart, user?.id);
   }, [cart, mounted, user?.id]);
+
+  // Listen for cart updates from other tabs in the same browser
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel('visasra_cart_sync');
+      ch.onmessage = (ev) => {
+        const payload = ev.data as { userId?: string | null; items?: CartItem[] } | null;
+        if (!payload || !Array.isArray(payload.items)) return;
+        const activeUid = user?.id || null;
+        if ((payload.userId || null) !== activeUid) return;
+        cartRevisionRef.current++;
+        cartRef.current = payload.items;
+        setCart(payload.items);
+        persistCartLocally(payload.items, activeUid);
+      };
+    } catch { }
+    return () => {
+      try { ch?.close(); } catch { }
+    };
+  }, [user?.id]);
 
   // Keep active tab only for the current open browser tab (resets cleanly to Home when tab is closed & reopened)
   useEffect(() => {
@@ -701,7 +796,6 @@ export default function CustomerApp() {
     setManualReferralPromptOpen(false);
     loadData(normalizedUser, true);
     fetchReferralSummary(normalizedUser);
-    syncCartWithDatabase(normalizedUser);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -709,14 +803,15 @@ export default function CustomerApp() {
 
   const handleLogout = () => {
     if (user?.id) {
-      localStorage.removeItem(`visasra_customer_cart_${user.id}`);
+      localStorage.removeItem(`visasra_cart_v2_${user.id}`);
       clearCartDirty(user.id);
     }
+    purgeLegacyCartStorage(user?.id);
     localStorage.removeItem('visasra_customer_session_v1');
     localStorage.removeItem('visasra_token');
-    localStorage.removeItem('visasra_customer_cart_guest');
-    localStorage.removeItem('visasra_customer_cart_dirty_guest');
-    localStorage.removeItem('visasra_customer_cart_v1');
+    localStorage.removeItem('visasra_cart_v2_guest');
+    localStorage.removeItem('visasra_cart_dirty_v2_guest');
+    broadcastCartToTabs([], user?.id);
     setIsLoggedIn(false);
     setUser({
       id: '',
@@ -2247,7 +2342,7 @@ export default function CustomerApp() {
       const startRev = cartRevisionRef.current;
       try {
         // 1. If guest had items in their guest cart before logging in, merge them once
-        const guestKey = 'visasra_customer_cart_guest';
+        const guestKey = 'visasra_cart_v2_guest';
         const guestSaved = localStorage.getItem(guestKey);
         if (guestSaved) {
           try {
@@ -2266,16 +2361,20 @@ export default function CustomerApp() {
                 const mergeData = await mergeRes.json();
                 if (mergeData.success && Array.isArray(mergeData.items)) {
                   localStorage.removeItem(guestKey);
-                  localStorage.removeItem('visasra_customer_cart_dirty_guest');
+                  localStorage.removeItem('visasra_cart_dirty_v2_guest');
                   if (cartRevisionRef.current === startRev) {
                     cartRef.current = mergeData.items;
                     setCart(mergeData.items);
                     persistCartLocally(mergeData.items, activeUser.id);
                     clearCartDirty(activeUser.id);
+                    broadcastCartToTabs(mergeData.items, activeUser.id);
                   }
                   return;
                 }
               }
+            } else {
+              localStorage.removeItem(guestKey);
+              localStorage.removeItem('visasra_cart_dirty_v2_guest');
             }
           } catch { }
         }
@@ -2353,6 +2452,7 @@ export default function CustomerApp() {
         setCart(dbItems);
         persistCartLocally(dbItems, activeUser.id);
         clearCartDirty(activeUser.id);
+        broadcastCartToTabs(dbItems, activeUser.id);
       } catch (err) {
         console.error('Failed to sync cart with database:', err);
       }
@@ -2361,12 +2461,15 @@ export default function CustomerApp() {
 
   // Remove an item from the cart & sync atomically with PostgreSQL
   const handleRemoveCartItem = (itemId: string) => {
-    commitCartChange(prev => {
-      const hasExactId = prev.some(i => i.id === itemId);
-      return hasExactId
-        ? prev.filter(i => i.id !== itemId)
-        : prev.filter(i => i.productId !== itemId && i.name.toLowerCase() !== itemId.toLowerCase());
-    });
+    commitCartMutation(
+      prev => {
+        const hasExactId = prev.some(i => i.id === itemId);
+        return hasExactId
+          ? prev.filter(i => i.id !== itemId)
+          : prev.filter(i => i.productId !== itemId && i.name.toLowerCase() !== itemId.toLowerCase());
+      },
+      { kind: 'remove', id: itemId }
+    );
     showToast('Item removed from basket');
   };
 
@@ -2450,10 +2553,21 @@ export default function CustomerApp() {
     fetchReferralSummary(active);
     syncCartWithDatabase(active);
 
+    const onCartFocusSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (localStorage.getItem(getCartDirtyKey(active.id))) return;
+      syncCartWithDatabase(active);
+    };
+    window.addEventListener('focus', onCartFocusSync);
+    document.addEventListener('visibilitychange', onCartFocusSync);
+
     // Login/signup already returned fresh authoritative user + referral flags
     if (justAuthenticatedUserIdRef.current && justAuthenticatedUserIdRef.current === active.id) {
       justAuthenticatedUserIdRef.current = null;
-      return;
+      return () => {
+        window.removeEventListener('focus', onCartFocusSync);
+        document.removeEventListener('visibilitychange', onCartFocusSync);
+      };
     }
 
     const controller = new AbortController();
@@ -2468,6 +2582,7 @@ export default function CustomerApp() {
           try {
             localStorage.removeItem('visasra_customer_session_v1');
             localStorage.removeItem('visasra_token');
+            purgeLegacyCartStorage(active.id);
           } catch { }
           setIsLoggedIn(false);
           setReferralCheckReady(false);
@@ -2499,7 +2614,11 @@ export default function CustomerApp() {
       })
       .catch(() => { });
 
-    return () => controller.abort();
+    return () => {
+      window.removeEventListener('focus', onCartFocusSync);
+      document.removeEventListener('visibilitychange', onCartFocusSync);
+      controller.abort();
+    };
   }, [isLoggedIn, user?.email, user?.id]);
 
   useEffect(() => {
@@ -2695,26 +2814,41 @@ export default function CustomerApp() {
       setAddedFeedbackId(prev => (prev === product.id ? null : prev));
     }, 1600);
 
-    commitCartChange(prev => {
-      const existing = prev.find(i => (i.id === product.id || (i.productId && i.productId === product.id)) && !i.notes);
-      if (existing) {
-        return prev.map(i => i.id === existing.id ? { ...i, qty: i.qty + 1 } : i);
-      }
-      return [
-        ...prev,
-        {
-          id: product.id,
-          productId: product.id,
-          name: product.name,
-          qty: 1,
-          priceMin: product.estMin,
-          priceMax: product.estMax,
-          image: product.image,
-          sourceType: 'catalog',
-          categoryName: product.categoryName,
-        },
-      ];
-    });
+    const rawProdImg = product.image && !product.image.startsWith('/images/categories/') ? product.image : '';
+    const cleanImg = resolveItemImage(rawProdImg, 'catalog', product.name);
+    const minVal = Math.max(0, Number(product.estMin ?? product.price ?? 0) || 0);
+    const maxVal = Math.max(minVal, Number(product.estMax ?? minVal) || minVal);
+
+    const existing = cartRef.current.find(
+      i =>
+        (i.id === product.id || (i.productId && i.productId === product.id)) &&
+        !i.notes &&
+        (i.sourceType || 'catalog') === 'catalog' &&
+        i.priceMin === minVal &&
+        i.priceMax === maxVal
+    );
+
+    if (existing) {
+      const updatedItem: CartItem = { ...existing, qty: existing.qty + 1 };
+      commitCartMutation(
+        prev => prev.map(i => (i.id === existing.id ? updatedItem : i)),
+        { kind: 'update', item: updatedItem }
+      );
+    } else {
+      const newItem: CartItem = {
+        id: createClientCartId(),
+        productId: product.id,
+        name: product.name,
+        qty: 1,
+        priceMin: minVal,
+        priceMax: maxVal,
+        image: cleanImg,
+        images: [cleanImg],
+        sourceType: 'catalog',
+        categoryName: product.categoryName,
+      };
+      commitCartMutation(prev => [...prev, newItem], { kind: 'add', item: newItem });
+    }
 
     showToast(`Added ${product.name} to sourcing basket`);
   };
@@ -2724,20 +2858,24 @@ export default function CustomerApp() {
     if (!customizingProduct) return;
     setIsAddingBasket(true);
     const prod = customizingProduct;
+    const rawProdImg = prod.image && !prod.image.startsWith('/images/categories/') ? prod.image : '';
+    const chosenImg = customizingImgs[0] || resolveItemImage(rawProdImg || customizingImg.trim(), 'catalog', prod.name);
+    const cleanImgs = (customizingImgs.length > 0 ? customizingImgs : (prod.images || []))
+      .filter((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/categories/'));
     const newItem: CartItem = {
-      id: `${prod.id}-${Date.now()}`,
+      id: createClientCartId(),
       productId: prod.id,
       name: prod.name,
       qty: customizingQty,
       priceMin: prod.estMin,
       priceMax: prod.estMax,
-      image: customizingImgs[0] || customizingImg.trim() || prod.image,
-      images: customizingImgs.length > 0 ? customizingImgs : (prod.images || [prod.image]),
+      image: chosenImg,
+      images: cleanImgs.length > 0 ? cleanImgs : [chosenImg],
       notes: customizingNotes.trim() || undefined,
       sourceType: 'catalog',
       categoryName: prod.categoryName,
     };
-    commitCartChange(prev => [...prev, newItem]);
+    commitCartMutation(prev => [...prev, newItem], { kind: 'add', item: newItem });
     showToast(`Added ${prod.name} to basket`);
     setTimeout(() => {
       setIsAddingBasket(false);
@@ -2763,8 +2901,10 @@ export default function CustomerApp() {
     const primaryImg = customImgs[0] || customImg.trim() || '/images/placeholders/placeholder-custom.svg';
     const allImgs = customImgs.length > 0 ? customImgs : [primaryImg];
 
-    const minVal = parseInt(customMin, 10) || 0;
-    const maxVal = parseInt(customMax, 10) || minVal || 3500;
+    const parsedMin = parseInt(customMin, 10);
+    const parsedMax = parseInt(customMax, 10);
+    const minVal = !Number.isNaN(parsedMin) ? Math.max(0, parsedMin) : 0;
+    const maxVal = !Number.isNaN(parsedMax) ? Math.max(minVal, parsedMax) : minVal;
     const qtyVal = Math.max(1, parseInt(customQty, 10) || 1);
     const cleanStoreLoc = customStoreLocation.trim();
     const extractedMapUrl = cleanStoreLoc.match(/https?:\/\/[^\s]+/)?.[0];
@@ -2776,7 +2916,7 @@ export default function CustomerApp() {
       .join('\n\n');
 
     const newItem: CartItem = {
-      id: 'custom-' + Date.now(),
+      id: createClientCartId(),
       name: customTitle.trim(),
       qty: qtyVal,
       priceMin: minVal,
@@ -2787,7 +2927,7 @@ export default function CustomerApp() {
       sourceType: 'mind',
       sourceUrl: extractedMapUrl,
     };
-    commitCartChange(prev => [...prev, newItem]);
+    commitCartMutation(prev => [...prev, newItem], { kind: 'add', item: newItem });
     showToast(`Added "${customTitle}" to sourcing basket`);
     setCustomTitle('');
     setCustomDesc('');
@@ -2815,7 +2955,7 @@ export default function CustomerApp() {
     const parsedPrice = onlinePrice !== '' ? Math.max(0, parseInt(onlinePrice, 10) || 0) : 1500;
 
     const newItem: CartItem = {
-      id: 'online-' + Date.now(),
+      id: createClientCartId(),
       name: title,
       qty: 1,
       priceMin: parsedPrice,
@@ -2826,7 +2966,7 @@ export default function CustomerApp() {
       sourceType: 'online',
       sourceUrl: onlineUrl.trim(),
     };
-    commitCartChange(prev => [...prev, newItem]);
+    commitCartMutation(prev => [...prev, newItem], { kind: 'add', item: newItem });
     showToast(`Added online product to sourcing basket`);
     setOnlineUrl('');
     setOnlineTitle('');
@@ -2860,7 +3000,8 @@ export default function CustomerApp() {
         : '/images/placeholders/placeholder-item.svg';
     const primaryImg = editImgs[0] || resolveItemImage(editingCartItem.image, editingCartItem.sourceType) || fallbackImg;
 
-    const updated = {
+    const updatedItem: CartItem = {
+      ...editingCartItem,
       name: editTitle.trim() || editingCartItem.name,
       priceMin: minVal,
       priceMax: maxVal,
@@ -2871,7 +3012,10 @@ export default function CustomerApp() {
     };
 
     const targetId = editingCartItem.id;
-    commitCartChange(prev => prev.map(c => c.id === targetId ? { ...c, ...updated } : c));
+    commitCartMutation(
+      prev => prev.map(c => (c.id === targetId ? updatedItem : c)),
+      { kind: 'update', item: updatedItem }
+    );
 
     showToast(`Updated "${editTitle || editingCartItem.name}"`);
     setEditingCartItem(null);
@@ -3011,12 +3155,13 @@ export default function CustomerApp() {
           cartRef.current = [];
           setCart([]);
           if (user?.id) {
-            localStorage.removeItem(`visasra_customer_cart_${user.id}`);
+            localStorage.removeItem(`visasra_cart_v2_${user.id}`);
             clearCartDirty(user.id);
           }
-          localStorage.removeItem('visasra_customer_cart_guest');
-          localStorage.removeItem('visasra_customer_cart_dirty_guest');
-          localStorage.removeItem('visasra_customer_cart_v1');
+          purgeLegacyCartStorage(user?.id);
+          localStorage.removeItem('visasra_cart_v2_guest');
+          localStorage.removeItem('visasra_cart_dirty_v2_guest');
+          broadcastCartToTabs([], user?.id);
           setItemRequirement('');
           setDeliveryNotes('');
           setBookingStep(1);
@@ -5029,7 +5174,7 @@ export default function CustomerApp() {
             const cleanCardPhotos = (images.length > 0 ? images : (prod.images || []))
               .filter((u) => typeof u === 'string' && u.trim() && !u.startsWith('/images/categories/'));
             const newItem: CartItem = {
-              id: `${prod.id}-${Date.now()}`,
+              id: createClientCartId(),
               productId: prod.id,
               name: prod.name,
               qty,
@@ -5041,7 +5186,7 @@ export default function CustomerApp() {
               sourceType: 'catalog',
               categoryName: prod.categoryName,
             };
-            commitCartChange(prev => [...prev, newItem]);
+            commitCartMutation(prev => [...prev, newItem], { kind: 'add', item: newItem });
             showToast('Added to cart');
           }}
           handleFileUpload={handleFileUpload}
@@ -5093,7 +5238,10 @@ export default function CustomerApp() {
         item={editingCartItem}
         onClose={() => setEditingCartItem(null)}
         onSave={(updated) => {
-          commitCartChange(prev => prev.map(c => c.id === updated.id ? updated : c));
+          commitCartMutation(
+            prev => prev.map(c => c.id === updated.id ? updated : c),
+            { kind: 'update', item: updated }
+          );
           showToast(`Saved instructions for "${updated.name}"`);
           setEditingCartItem(null);
         }}

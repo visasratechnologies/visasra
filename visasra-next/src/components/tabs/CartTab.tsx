@@ -3,6 +3,7 @@
 import React from 'react';
 import type { CartItem, CustomerTab } from '@/types/customer';
 import { resolveItemImage } from '@/lib/placeholders';
+import { formatRupeeRange, getItemBudgetTotals, getOrderBudgetRange } from '@/lib/priceFormat';
 
 interface CartTabProps {
   cart: CartItem[];
@@ -26,8 +27,7 @@ export function CartTab({
   checkoutBody,
 }: CartTabProps) {
   const activeStep: 1 | 2 | 3 = cart.length === 0 ? 1 : checkoutStep;
-  const totalMin = cart.reduce((acc, item) => acc + (item.priceMin || 0) * (item.qty || 1), 0);
-  const totalMax = cart.reduce((acc, item) => acc + (item.priceMax || item.priceMin || 0) * (item.qty || 1), 0);
+  const { minSum: totalMin, maxSum: totalMax } = getOrderBudgetRange(cart);
 
   const handleBackClick = () => {
     if (activeStep === 3 && onStepChange) {
@@ -311,16 +311,21 @@ export function CartTab({
                       {item.name}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0B4F9C' }}>
-                        ₹{(item.priceMin * item.qty).toLocaleString('en-IN')} – ₹{(item.priceMax * item.qty).toLocaleString('en-IN')}
-                      </span>
-                      {item.qty > 1 && (
-                        <span style={{ fontSize: 11.5, color: '#64748B' }}>
-                          (₹{item.priceMin.toLocaleString('en-IN')} – ₹{item.priceMax.toLocaleString('en-IN')} each)
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const t = getItemBudgetTotals(item);
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0B4F9C' }}>
+                            {formatRupeeRange(t.totalMin, t.totalMax)}
+                          </span>
+                          {t.qty > 1 && (
+                            <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                              ({formatRupeeRange(t.unitMin, t.unitMax)} × {t.qty})
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Reference Photos Preview */}
                     {item.images && item.images.length > 1 && (
@@ -420,7 +425,7 @@ export function CartTab({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span>Est. Merchandise Budget:</span>
                   <b style={{ color: '#0B4F9C', fontSize: 14 }}>
-                    ₹{totalMin.toLocaleString('en-IN')} – ₹{totalMax.toLocaleString('en-IN')}
+                    {formatRupeeRange(totalMin, totalMax)}
                   </b>
                 </div>
 

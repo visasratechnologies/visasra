@@ -8,6 +8,7 @@ import UpiQrCode from '@/components/UpiQrCode';
 import { AdminCustomOrdersTab } from '@/components/admin/CustomOrdersTab';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import type { CustomOrder } from '@/types/customer';
+import { formatItemBudgetLine, formatRupeeRange, getOrderBudgetRange } from '@/lib/priceFormat';
 import '@/styles/admin.css';
 
 const LeafletMap = dynamic(() => import('@/components/LeafletMap'), {
@@ -1456,7 +1457,11 @@ export default function AdminCockpit() {
 
                         {/* Items & Basket */}
                         <td>
-                          <div style={{ fontWeight: 700, color: '#092B55' }}>₹{o.totalAmount.toLocaleString('en-IN')}</div>
+                          <div style={{ fontWeight: 700, color: '#092B55' }}>
+                            {o.items && o.items.length > 0
+                              ? getOrderBudgetRange(o.items).formatted
+                              : `₹${o.totalAmount.toLocaleString('en-IN')}`}
+                          </div>
                           <div style={{ fontSize: 12, color: '#4C6180' }}>{o.items.length} item(s) requested</div>
                           <div style={{ fontSize: 11, color: '#8B9CB5', maxWidth: 180, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {o.items.map((i) => i.name).join(', ')}
@@ -2573,8 +2578,7 @@ export default function AdminCockpit() {
                     </div>
 
                     {(() => {
-                      const totalEstMin = selectedOrder.items.reduce((sum, it) => sum + (it.estMin || 0) * (it.qty || 1), 0);
-                      const totalEstMax = selectedOrder.items.reduce((sum, it) => sum + (it.estMax || it.estMin || 0) * (it.qty || 1), 0);
+                      const { minSum: totalEstMin, maxSum: totalEstMax } = getOrderBudgetRange(selectedOrder.items);
                       const totalAccepted = selectedOrder.items.reduce((sum, it) => {
                         const accOpt = (it.options || []).find((op) => op.status === 'approved');
                         const itemPrice = it.approvedAmount || (accOpt ? accOpt.price * (it.qty || 1) : 0);
@@ -2602,7 +2606,7 @@ export default function AdminCockpit() {
                           <div>
                             <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Budget</div>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#092B55', marginTop: 2 }}>
-                              ₹{totalEstMin.toLocaleString('en-IN')} – ₹{totalEstMax.toLocaleString('en-IN')}
+                              {formatRupeeRange(totalEstMin, totalEstMax)}
                             </div>
                           </div>
                           <div>
@@ -2768,7 +2772,7 @@ export default function AdminCockpit() {
                                   </div>
                                   <div style={{ fontWeight: 800, color: '#092B55', fontSize: 14.5 }}>{item.name}</div>
                                   <div style={{ fontSize: 12, color: '#4C6180', marginTop: 2 }}>
-                                    Qty: {item.qty} &bull; Customer Est: ₹{item.estMin.toLocaleString('en-IN')} – ₹{item.estMax.toLocaleString('en-IN')}
+                                    Qty: {item.qty} &bull; Customer Est: {formatItemBudgetLine(item)}
                                     {resolvedItemPrice > 0 ? ` · Accepted Price: ₹${resolvedItemPrice.toLocaleString('en-IN')}` : ''}
                                   </div>
                                   {item.notes && (

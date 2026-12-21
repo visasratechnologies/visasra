@@ -6,6 +6,7 @@ import { WorkerEarnTab } from '@/components/worker/WorkerEarnTab';
 import { WorkerProfileTab } from '@/components/worker/WorkerProfileTab';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import WorkerSlotFlow, { SlotSubScreen } from '@/components/worker/WorkerSlotFlow';
+import { getOrderBudgetRange } from '@/lib/priceFormat';
 
 export type PortalTab = 'home' | 'slots' | 'earn' | 'profile';
 
@@ -99,11 +100,7 @@ function formatDayAndTime(slotDate?: string, slotLabel?: string, todayIsoStr?: s
 }
 
 function budgetRangeOf(items?: OrderItem[]): string {
-  if (!items || items.length === 0) return '₹0';
-  const minSum = items.reduce((s, i) => s + (i.estMin || 0) * (i.qty || 1), 0);
-  const maxSum = items.reduce((s, i) => s + (i.estMax || i.estMin || 0) * (i.qty || 1), 0);
-  if (minSum === maxSum) return `₹${Math.round(maxSum).toLocaleString('en-IN')}`;
-  return `₹${Math.round(minSum).toLocaleString('en-IN')}–₹${Math.round(maxSum).toLocaleString('en-IN')}`;
+  return getOrderBudgetRange(items).formatted;
 }
 
 export default function WorkerMainPortal({

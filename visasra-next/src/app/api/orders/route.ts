@@ -229,7 +229,6 @@ export async function POST(req: Request) {
       const fullText = `${it.name} ${it.notes || ''} ${finalUrl}`.toLowerCase();
       const isMapsUrl = /maps\.app\.goo\.gl|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.google\./i.test(finalUrl);
 
-      // Catalog and custom upload ('mind') items are ALWAYS sourced in-store, never hijacked as online concierge
       const isExplicitMarket = it.sourceType === 'catalog' || it.sourceType === 'mind' || it.sourceType === 'market';
       const isOnline =
         it.sourceType === 'online' ||
@@ -259,13 +258,13 @@ export async function POST(req: Request) {
       return {
         name: it.name,
         category: it.category || it.categoryName || (isOnline ? 'Online Concierge' : 'General'),
-        qty: it.qty || 1,
+        qty: Math.max(1, Number(it.qty) || 1),
         estMin: resolvedMin,
         estMax: resolvedMax,
         image: cleanImage,
         notes: it.notes || null,
         sourceType: isOnline ? 'online' : (it.sourceType || 'catalog'),
-        sourceUrl: finalUrl || null,
+        sourceUrl: isExplicitMarket && it.sourceType === 'catalog' ? null : (finalUrl || null),
         onlinePlatform: isOnline ? (detectedPlatform || 'Online Store') : null,
         onlineOrderStatus: isOnline ? 'pending_admin' : 'none',
         status: 'waiting',

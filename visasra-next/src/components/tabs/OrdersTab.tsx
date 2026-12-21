@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { CustomOrder, Order } from '@/types/customer';
 import { isOrderShoppingDone } from '@/lib/orderStatus';
+import { getOrderBudgetRange } from '@/lib/priceFormat';
 
 interface OrdersTabProps {
   orders: Order[];
@@ -319,7 +320,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               const itemCount = activeOrder.items?.length || 1;
               const displayTitle = itemCount > 1 ? `${titleItem} and ${itemCount - 1} more item${itemCount > 2 ? 's' : ''}` : titleItem;
               const timingText = activeOrder.slotLabel || activeOrder.slotDate || 'Scheduled Slot';
-              const totalText = `₹${Number(activeOrder.totalAmount || 0).toLocaleString('en-IN')}`;
+              const totalText =
+                activeOrder.items && activeOrder.items.length > 0
+                  ? getOrderBudgetRange(activeOrder.items).formatted
+                  : `₹${Number(activeOrder.totalAmount || 0).toLocaleString('en-IN')}`;
 
               return (
                 <div style={{ marginBottom: 20 }}>
@@ -453,7 +457,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             {otherOrders.map((o) => {
               const primaryItem = (o.items || [])[0]?.name || 'Sourcing order';
               const timing = o.slotLabel || o.slotDate || 'Oct 16, 11 AM to 2 PM IST';
-              const total = `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`;
+              const total =
+                o.items && o.items.length > 0
+                  ? getOrderBudgetRange(o.items).formatted
+                  : `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`;
               const isComp = isCompletedOrder(o);
               const isInProg = isInProgressOrder(o);
               const hasPendingApproval = Boolean(o.items?.some((it) => it.status === 'options_ready' || (it.options && it.options.length > 0 && it.status === 'waiting')));

@@ -4,6 +4,7 @@ import React from 'react';
 import type { Address, CartItem } from '@/types/customer';
 import type { SlotDuration } from '@/lib/slotSchedule';
 import { resolveItemImage } from '@/lib/placeholders';
+import { formatRupeeRange, getItemBudgetTotals, getOrderBudgetRange } from '@/lib/priceFormat';
 
 interface SlotReviewSummaryProps {
   cart: CartItem[];
@@ -26,10 +27,8 @@ export function SlotReviewSummary({
   onEditCart,
   onEditAddress,
 }: SlotReviewSummaryProps) {
-  const merchandiseBudgetMin = cart.reduce(
-    (sum, item) => sum + (item.priceMin || 0) * (item.qty || 1),
-    0
-  );
+  const { minSum: merchandiseBudgetMin, maxSum: merchandiseBudgetSumMax } = getOrderBudgetRange(cart);
+  const resolvedBudgetMax = Math.max(merchandiseBudgetMin, merchandiseBudgetSumMax || merchandiseBudgetMax);
   const formattedAddress = activeAddress
     ? [
         activeAddress.line1,
@@ -140,7 +139,10 @@ export function SlotReviewSummary({
                     {item.qty > 1 ? ` ×${item.qty}` : ''}
                   </span>
                   <span style={{ fontSize: 11.5, color: '#64748B', flexShrink: 0 }}>
-                    ₹{(item.priceMin * (item.qty || 1)).toLocaleString('en-IN')}–₹{((item.priceMax || item.priceMin || 1000) * (item.qty || 1)).toLocaleString('en-IN')}
+                    {(() => {
+                      const t = getItemBudgetTotals(item);
+                      return formatRupeeRange(t.totalMin, t.totalMax);
+                    })()}
                   </span>
                 </div>
               </div>
@@ -174,7 +176,7 @@ export function SlotReviewSummary({
             Product budget <span style={{ color: '#64748B', fontWeight: 400 }}>· paid after live approval</span>
           </span>
           <b style={{ color: '#071D3A' }}>
-            ₹{merchandiseBudgetMin.toLocaleString('en-IN')} – ₹{merchandiseBudgetMax.toLocaleString('en-IN')}
+            {formatRupeeRange(merchandiseBudgetMin, resolvedBudgetMax)}
           </b>
         </div>
 

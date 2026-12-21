@@ -27,24 +27,46 @@ interface IncomingCartItem {
   categoryName?: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sanitizeItemImage(img?: string | null): string | null {
+  if (typeof img !== 'string') return null;
+  const trimmed = img.trim();
+  if (!trimmed || trimmed.startsWith('/images/categories/')) return null;
+  return trimmed;
+}
+
+function normalizeSourceType(rawType?: string | null): 'catalog' | 'mind' | 'online' {
+  if (rawType === 'online' || rawType === 'mind' || rawType === 'catalog') return rawType;
+  return 'catalog';
+}
+
 // Helper to format CartItem create/createMany payload consistently
 function buildCartItemData(cartId: string, raw: IncomingCartItem) {
   const hasMin = raw.priceMin !== undefined && raw.priceMin !== null && !Number.isNaN(Number(raw.priceMin));
   const hasMax = raw.priceMax !== undefined && raw.priceMax !== null && !Number.isNaN(Number(raw.priceMax));
   const minVal = hasMin ? Math.max(0, Number(raw.priceMin)) : 0;
   const maxVal = hasMax ? Math.max(minVal, Number(raw.priceMax)) : minVal;
+  const sourceType = normalizeSourceType(raw.sourceType);
+  const cleanImages = Array.isArray(raw.images)
+    ? raw.images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0 && !u.startsWith('/images/categories/'))
+    : [];
+  const cleanPrimaryImage = sanitizeItemImage(raw.image) || cleanImages[0] || null;
+  const validId = typeof raw.id === 'string' && UUID_RE.test(raw.id.trim()) ? raw.id.trim() : undefined;
+
   return {
+    ...(validId ? { id: validId } : {}),
     cartId,
     productId: raw.productId || null,
     name: raw.name.trim(),
     qty: Math.max(1, raw.qty || 1),
     priceMin: minVal,
     priceMax: maxVal,
-    image: raw.image || null,
-    images: raw.images && raw.images.length > 0 ? (raw.images as unknown as Prisma.InputJsonValue) : undefined,
+    image: cleanPrimaryImage,
+    images: cleanImages.length > 0 ? (cleanImages as unknown as Prisma.InputJsonValue) : undefined,
     notes: raw.notes?.trim() || null,
-    sourceType: raw.sourceType || 'catalog',
-    sourceUrl: raw.sourceUrl?.trim() || null,
+    sourceType,
+    sourceUrl: sourceType === 'catalog' ? null : (raw.sourceUrl?.trim() || null),
     categoryName: raw.categoryName?.trim() || null,
   };
 }
@@ -229,28 +251,34 @@ export async function POST(req: Request) {
         await Promise.all(ops);
       }
     } else if (item && typeof item === 'object') {
-      // 3. Add single item
+      // 3. Add single item (only increment qty when name, sourceType, notes, sourceUrl, and budget all match)
       const raw = item as IncomingCartItem;
-      if (!raw.name) {
+      if (!raw.name || !raw.name.trim()) {
         return NextResponse.json({ error: 'Item name is required' }, { status: 400 });
       }
 
+      const incomingData = buildCartItemData(cart.id, raw);
       const existing = cart.items.find(
         (i) =>
-          (raw.productId && i.productId === raw.productId) ||
-          (i.name.toLowerCase() === raw.name.toLowerCase() && i.sourceType === (raw.sourceType || 'catalog'))
+          (raw.id && i.id === raw.id) ||
+          ((raw.productId ? i.productId === raw.productId : i.name.toLowerCase() === incomingData.name.toLowerCase()) &&
+            i.sourceType === incomingData.sourceType &&
+            (i.notes || '') === (incomingData.notes || '') &&
+            (i.sourceUrl || '') === (incomingData.sourceUrl || '') &&
+            Number(i.priceMin) === incomingData.priceMin &&
+            Number(i.priceMax) === incomingData.priceMax)
       );
 
       if (existing) {
         await prisma.cartItem.update({
           where: { id: existing.id },
           data: {
-            qty: existing.qty + (raw.qty || 1),
+            qty: existing.qty + incomingData.qty,
           },
         });
       } else {
         await prisma.cartItem.create({
-          data: buildCartItemData(cart.id, raw),
+          data: incomingData,
         });
       }
     }
