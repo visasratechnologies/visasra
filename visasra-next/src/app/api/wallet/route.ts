@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { getUserFromRequest } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'sin1';
 
 export async function GET(req: Request) {
   try {

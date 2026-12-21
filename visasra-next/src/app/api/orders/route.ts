@@ -15,6 +15,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const preferredRegion = 'sin1';
 
 export async function GET(req: Request) {
   try {
@@ -245,12 +246,15 @@ export async function POST(req: Request) {
 
     const orderNumber = `VIS-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Parallelize independent worker lookup & slot uniqueness check
+    // Parallelize independent worker lookup & slot uniqueness check (minimal column projection)
     const [worker, existingSession] = await Promise.all([
       hasMarket
-        ? prisma.worker.findFirst({ where: { status: 'active', kycStatus: 'verified' } })
+        ? prisma.worker.findFirst({
+            where: { status: 'active', kycStatus: 'verified' },
+            select: { id: true, name: true },
+          })
         : Promise.resolve(null),
-      prisma.liveSession.findUnique({ where: { slotKey } }),
+      prisma.liveSession.findUnique({ where: { slotKey }, select: { id: true } }),
     ]);
 
     const finalSlotKey = existingSession ? `${slotKey}|${orderNumber}` : slotKey;
@@ -435,19 +439,32 @@ export async function POST(req: Request) {
     const updatedUser = txResults[0] as { walletBalance: unknown };
     const order = txResults[txResults.length - 1];
 
-    // Auto-save delivery address in background without delaying order confirmation response
-    if (shippingAddress && shippingAddress.line1 && shippingAddress.city && shippingAddress.zip) {
-      prisma.userAddress
-        .findFirst({
-          where: {
-            userId: targetUserId,
-            line1: String(shippingAddress.line1).trim(),
-            zip: String(shippingAddress.zip).trim(),
-          },
-        })
-        .then((existingAddr) => {
+    const formattedAddress = shippingAddress
+      ? [
+          shippingAddress.line1,
+          shippingAddress.line2,
+          shippingAddress.city,
+          shippingAddress.region,
+          shippingAddress.zip,
+          shippingAddress.country,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
+
+    after(async () => {
+      if (shippingAddress && shippingAddress.line1 && shippingAddress.city && shippingAddress.zip) {
+        try {
+          const existingAddr = await prisma.userAddress.findFirst({
+            where: {
+              userId: targetUserId,
+              line1: String(shippingAddress.line1).trim(),
+              zip: String(shippingAddress.zip).trim(),
+            },
+            select: { id: true },
+          });
           if (!existingAddr) {
-            return prisma.userAddress.create({
+            await prisma.userAddress.create({
               data: {
                 userId: targetUserId,
                 name: String(shippingAddress.name || 'Recipient').trim(),
@@ -463,26 +480,11 @@ export async function POST(req: Request) {
               },
             });
           }
-          return null;
-        })
-        .catch(() => {});
-    }
-
-    const formattedAddress = shippingAddress
-      ? [
-          shippingAddress.line1,
-          shippingAddress.line2,
-          shippingAddress.city,
-          shippingAddress.region,
-          shippingAddress.zip,
-          shippingAddress.country,
-        ]
-          .filter(Boolean)
-          .join(', ')
-      : '';
-
-    after(() =>
-      notifyAdminNewOrder({
+        } catch {
+          // Non-critical address auto-save
+        }
+      }
+      await notifyAdminNewOrder({
         orderNumber,
         customerName: authUser?.name || shippingAddress?.name || 'Customer',
         customerEmail: authUser?.email,
@@ -501,8 +503,8 @@ export async function POST(req: Request) {
           sourceType: it.sourceType,
           sourceUrl: it.sourceUrl,
         })),
-      })
-    );
+      });
+    });
 
     return NextResponse.json({
       success: true,

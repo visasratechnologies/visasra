@@ -6,6 +6,7 @@ import { verifyRazorpayPaymentSignature } from '@/lib/razorpayServer';
 import { notifyAdminCustomOrder } from '@/lib/orderEmails';
 
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'sin1';
 
 export async function POST(
   req: Request,

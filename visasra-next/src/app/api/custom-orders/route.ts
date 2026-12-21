@@ -5,6 +5,7 @@ import { serializeCustomOrder } from '@/lib/customOrderHelpers';
 import { notifyAdminCustomOrder } from '@/lib/orderEmails';
 
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'sin1';
 
 async function resolveAuthUser(req: Request, bodyUserId?: string, bodyEmail?: string) {
   let authUser = await getUserFromRequest(req);

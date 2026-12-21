@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { broadcastLiveEvent } from '@/lib/eventBus';
 
+export const preferredRegion = 'sin1';
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ slotKey: string; itemId: string; optionId: string }> }

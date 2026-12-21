@@ -2926,35 +2926,37 @@ body.in-flow .topbar {
 #toast,
 .toast {
   position: fixed !important;
-  top: 24px !important;
-  bottom: auto !important;
+  top: auto !important;
+  bottom: 84px !important;
   left: 50% !important;
-  transform: translate(-50%, -18px) scale(0.96) !important;
+  transform: translate(-50%, 14px) scale(0.96) !important;
   z-index: 9999999 !important;
-  background: rgba(15, 23, 42, 0.94) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  background: rgba(15, 23, 42, 0.92) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   color: #F8FAFC !important;
-  padding: 10px 18px !important;
+  padding: 9px 16px !important;
   border-radius: 999px !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  font-size: 13px !important;
+  font-size: 12.5px !important;
   font-weight: 600 !important;
   letter-spacing: -0.01em !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
   transition: opacity .15s cubic-bezier(0.16, 1, 0.3, 1), transform .15s cubic-bezier(0.16, 1, 0.3, 1), visibility .15s !important;
-  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
-  max-width: min(92vw, 440px) !important;
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.28) !important;
+  max-width: min(88vw, 360px) !important;
   width: auto !important;
   text-align: center !important;
-  white-space: normal !important;
-  line-height: 1.4 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.3 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 9px !important;
+  gap: 8px !important;
 }
 
 #toast.show,
@@ -14302,15 +14304,47 @@ html.logged-out body {
   font-weight: 600;
 }
 
+.slot-mockup-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slot-mockup-back-btn {
+  padding: 11px 18px;
+  min-height: 46px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  color: #334155;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.slot-mockup-back-btn:hover {
+  background: #F8FAFC;
+  border-color: #94A3B8;
+  color: #0B192E;
+}
+
 .slot-mockup-confirm-btn {
   background: #0B4F9C;
   color: #FFFFFF;
   font-size: 14px;
   font-weight: 700;
-  padding: 12px 30px;
+  padding: 12px 28px;
+  min-height: 46px;
   border-radius: 999px;
   border: none;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 4px 14px rgba(11, 79, 156, 0.25);
   transition: all 0.15s ease;
 }
@@ -14323,6 +14357,27 @@ html.logged-out body {
 .slot-mockup-confirm-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .slot-mockup-bottom-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .slot-mockup-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .slot-mockup-confirm-btn {
+    width: 100%;
+    padding: 12px 16px;
+    text-align: center;
+  }
 }
 
 /* ==========================================================================

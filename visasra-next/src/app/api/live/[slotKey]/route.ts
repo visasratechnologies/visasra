@@ -3,6 +3,7 @@ import { fetchSerializedLiveSession } from '@/lib/liveSessionHelpers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const preferredRegion = 'sin1';
 
 export async function GET(
   req: Request,

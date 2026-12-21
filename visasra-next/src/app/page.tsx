@@ -4100,9 +4100,9 @@ export default function CustomerApp() {
                   />
                 </label>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
-                  <label>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Min Budget (₹)</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 12, alignItems: 'end' }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Min (₹)</span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -4115,8 +4115,8 @@ export default function CustomerApp() {
                       }}
                     />
                   </label>
-                  <label>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Max Budget (₹)</span>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Max (₹)</span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -4129,8 +4129,8 @@ export default function CustomerApp() {
                       }}
                     />
                   </label>
-                  <label>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)' }}>Quantity</span>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Quantity</span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -4794,11 +4794,10 @@ export default function CustomerApp() {
                                   </div>
                                 )}
                               </div>
-                              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                              <div className="slot-mockup-actions">
                                 <button
                                   type="button"
-                                  className="btn-concierge-secondary"
-                                  style={{ padding: '10px 18px', borderRadius: 999, fontSize: 13 }}
+                                  className="slot-mockup-back-btn"
                                   onClick={() => {
                                     setIsBooking(false);
                                     goToBookingStep(2);
@@ -5028,7 +5027,7 @@ export default function CustomerApp() {
               categoryName: prod.categoryName,
             };
             commitCartChange(prev => [...prev, newItem]);
-            showToast(`Added ${prod.name} to cart`);
+            showToast('Added to cart');
           }}
           handleFileUpload={handleFileUpload}
         />

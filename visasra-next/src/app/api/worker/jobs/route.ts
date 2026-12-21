@@ -6,6 +6,7 @@ import { computeGoLiveTiming } from '@/lib/liveSessionHelpers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const preferredRegion = 'sin1';
 
 function getNextWednesdayLabel(from = new Date()) {
   const day = from.getDay(); // 0=Sun..3=Wed..6=Sat

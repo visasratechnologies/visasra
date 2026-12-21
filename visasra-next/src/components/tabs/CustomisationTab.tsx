@@ -397,28 +397,6 @@ export function CustomisationTab({
     });
   };
 
-  const handleDuplicateProduct = (index: number) => {
-    if (products.length >= 10) {
-      onShowToast('Maximum 10 products allowed per request');
-      return;
-    }
-    setProducts((prev) => {
-      const src = prev[index];
-      if (!src) return prev;
-      const copy: DraftProductItem = {
-        ...src,
-        localId: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        customisationTypes: [...src.customisationTypes],
-        designFiles: [...src.designFiles],
-      };
-      const next = [...prev];
-      next.splice(index + 1, 0, copy);
-      setExpandedIdx(index + 1);
-      return next;
-    });
-    onShowToast('Product duplicated');
-  };
-
   const handleRemoveProduct = (index: number) => {
     if (products.length <= 1) return;
     setProducts((prev) => {
@@ -1111,40 +1089,23 @@ export function CustomisationTab({
                           </strong>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        {products.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => handleDuplicateProduct(idx)}
+                            onClick={() => handleRemoveProduct(idx)}
                             style={{
                               border: 'none',
                               background: 'none',
-                              color: 'var(--gold)',
+                              color: '#B91C1C',
                               fontWeight: 700,
                               fontSize: 12.5,
                               cursor: 'pointer',
                               padding: 0,
                             }}
                           >
-                            Duplicate
+                            Remove
                           </button>
-                          {products.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveProduct(idx)}
-                              style={{
-                                border: 'none',
-                                background: 'none',
-                                color: '#B91C1C',
-                                fontWeight: 700,
-                                fontSize: 12.5,
-                                cursor: 'pointer',
-                                padding: 0,
-                              }}
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </div>
+                        )}
                       </div>
 
                       {/* Product Basics + Tall Reference Photo Dropzone */}
